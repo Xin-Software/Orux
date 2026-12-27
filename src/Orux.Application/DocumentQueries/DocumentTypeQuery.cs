@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
@@ -11,8 +10,8 @@ public sealed record DocumentTypeQuery(
     : IQuery<DocumentDefinition>;
 
 internal sealed class DocumentTypeHandler(
-    LedgerStorage writer,
-    DocumentStore ledger)
+    ILedgerReader ledgerReader,
+    IDocumentReader ledger)
     : IQueryHandler<DocumentTypeQuery, DocumentDefinition>
 {
     /// <inheritdoc />
@@ -20,16 +19,9 @@ internal sealed class DocumentTypeHandler(
         DocumentTypeQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
-        {
-            string body =
-                ledger.DocumentTypes.ReadDocumentType(
-                    message.Owner,
-                    message.Name,
-                    message.Version) as string
-                    ?? throw new ApiError(404, "unknown_definition");
+        lock (ledgerReader.Sync)
             return Result<DocumentDefinition>.Success(
-                JsonSerializer.Deserialize<DocumentDefinition>(body)!);
-        }
+                ledger.ReadDocumentType(message.Owner, message.Name, message.Version)
+                    ?? throw new ApiError(404, "unknown_definition"));
     }
 }

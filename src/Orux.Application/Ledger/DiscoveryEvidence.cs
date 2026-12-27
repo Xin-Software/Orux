@@ -14,7 +14,7 @@ public sealed partial class DiscoveryCycle
             throw new ApiError(403, "discovery_required");
         lock (writer.Sync)
         {
-            var source = writer.Discovery.DiscoveryItems.DiscoveryView(item.RunId).Select(r => new
+            var source = writer.Discovery.DiscoveryViewDiscoveryItems(item.RunId).Select(r => new
             {
                 Id = r.Id,
                 Origin = r.Origin,
@@ -40,7 +40,7 @@ public sealed partial class DiscoveryCycle
                 originEffort = Effort.ExperienceEffort(source.Origin),
                 priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
-                related = writer.Discovery.DiscoveryMembers.DiscoveryView(
+                related = writer.Discovery.DiscoveryViewDiscoveryMembers(
                               source.Id,
                               source.Origin).Select(r => new
                               {
@@ -55,7 +55,7 @@ public sealed partial class DiscoveryCycle
                 source.Message,
                 source.Reply,
                 selectedReminders = source.Run ==
-                    null ? null : writer.Document.MemoryPresentations.DiscoveryView(source.Run)
+                    null ? null : writer.Document.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
                 review = PromiseLedger.ReviewDetails(source.Reference),
@@ -74,18 +74,18 @@ public sealed partial class DiscoveryCycle
 
     private string? ImprovementEvidence(string reference)
     {
-        return writer.Brain.BrainInbox.ReadImprovementEvidence(reference) is string text
+        return writer.Brain.ReadImprovementEvidence(reference) is string text
             ? Excerpt(Catalog.Secrets.Redact(text), 512) : null;
     }
 
     private object DiscoveryProgress(string item) => new
     {
         documents =
-            writer.Brain.BrainInbox.DiscoveryProgress(item)
+            writer.Brain.DiscoveryProgress(item)
                 .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
-        relationships = writer.Relationship.RelationshipChanges.CountItem(item),
-        signal = writer.Discovery.DiscoverySignals.HasItem(item) != null,
-        followup = writer.Discovery.DiscoveryItems.GetIdByParent(item),
+        relationships = writer.Relationship.CountItem(item),
+        signal = writer.Discovery.HasItem(item) != null,
+        followup = writer.Discovery.GetIdByParent(item),
     };
 
     internal object? FindingCue(BrainReceipt item, string id, long revision)
@@ -136,12 +136,12 @@ public sealed partial class DiscoveryCycle
     // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
     internal void CheckTangent(string origin, string parent, string text)
     {
-        if (writer.Discovery.DiscoveryItems.ReadCheckTangent(origin, parent, text) != null)
+        if (writer.Discovery.ReadCheckTangent(origin, parent, text) != null)
             throw new ApiError(409, "interest_cycle");
     }
 
     internal object Assessments(string query) =>
-        writer.Discovery.DiscoveryItems.Assessments(query).Select(r => new
+        writer.Discovery.Assessments(query).Select(r => new
         {
             opportunity = r.Topic,
             motivation = r.Motivation,

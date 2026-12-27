@@ -14,13 +14,13 @@ internal sealed class DiscoveryBudgetAvailableHandler(
 }
 
 internal sealed class DiscoveryBudgetAvailableReader(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerAccounting accounting)
 {
     internal bool Read(DiscoveryBudgetAvailableQuery message)
     {
         int limit = message.Limit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return limit < 0 || accounting.RecentDiscoveryRequests() < limit;
     }
 }

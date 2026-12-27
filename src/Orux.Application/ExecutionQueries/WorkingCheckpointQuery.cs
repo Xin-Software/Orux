@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ExecutionQueries;
 
 /// <summary>Requests working checkpoint data.</summary>
@@ -7,7 +5,7 @@ public sealed record WorkingCheckpointQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class WorkingCheckpointHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerConversation ledger)
     : IQueryHandler<WorkingCheckpointQuery, object?>
 {
@@ -15,7 +13,7 @@ internal sealed class WorkingCheckpointHandler(
     public Result<object?> Handle(WorkingCheckpointQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (ledger.CurrentCheckpoint(item) is not { } note)
                 return Result<object?>.Success(null);

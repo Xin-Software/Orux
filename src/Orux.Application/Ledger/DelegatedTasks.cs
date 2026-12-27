@@ -52,7 +52,7 @@ internal sealed class DelegatedTasks(
     }
 
     internal List<TaskPermit> Permits(string brain, long offset, string? version = null) =>
-        writer.Brain.BrainPermits.Permits(brain, version, offset).Select(r => new TaskPermit(
+        writer.Brain.Permits(brain, version, offset).Select(r => new TaskPermit(
             r.Workflow,
             r.Version,
             r.Environment,

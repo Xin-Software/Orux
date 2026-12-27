@@ -10,7 +10,7 @@ public sealed record ReserveBrainSetupCommand(
     : ICommand<WorkflowDraft?>;
 
 internal sealed class ReserveBrainSetupHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     IWorkflowDefinitions Definitions,
     Catalog Catalog)
     : ICommandHandler<ReserveBrainSetupCommand, WorkflowDraft?>
@@ -26,11 +26,11 @@ internal sealed class ReserveBrainSetupHandler(
         string? active = Catalog.Active.GetValueOrDefault(message.Id);
         if (draft == null && active == null)
         {
-            brainStore.BrainInstall.InsertReserveBrainSetup();
+            brainStore.InsertReserveBrainSetup();
             return Result<WorkflowDraft?>.Success(null);
         }
         if (draft == null || draft.Basis != active
-            || brainStore.BrainInstall.ReadReserveBrainSetup() == null)
+            || brainStore.ReadReserveBrainSetup() == null)
             throw new ApiError(409, "brain_workflow_exists");
         if (!JsonElement.DeepEquals(draft.Design, message.Design))
             throw new ApiError(409, "brain_workflow_exists");

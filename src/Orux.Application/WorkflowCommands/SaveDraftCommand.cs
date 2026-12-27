@@ -1,4 +1,3 @@
-using Orux.Core;
 using System.Text.Json;
 
 namespace Orux.Application.WorkflowCommands;
@@ -10,7 +9,7 @@ internal sealed record SaveDraftCommand(
     JsonElement Design)
     : ICommand<WorkflowDraft>;
 
-internal sealed class SaveDraftHandler(WorkflowStore workflowStore)
+internal sealed class SaveDraftHandler(IWorkflowStore workflowStore)
     : ICommandHandler<SaveDraftCommand, WorkflowDraft>
 {
     /// <inheritdoc />

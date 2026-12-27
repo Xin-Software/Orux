@@ -86,12 +86,12 @@ internal sealed class Settlement(
         if (limits.Weekly is { Operating: true } && IsOperatorEvent(id))
             return;
         if (Convert.ToInt32(
-            writer.Brain.BrainInbox.GetAttemptsByEvent(id)) >= 3)
+            writer.Brain.GetAttemptsByEvent(id)) >= 3)
             throw new ApiError(409, "deferral_limit");
     }
 
     internal bool RetryReview(string id, string reason) =>
-        IsReview(id) && writer.Brain.BrainInbox.UpdateRetryReview(
+        IsReview(id) && writer.Brain.UpdateRetryReview(
                             id,
                             reason,
                             DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")) == 1;

@@ -11,7 +11,7 @@ internal sealed record StoreToolArtifactCommand(
 
 internal sealed class StoreToolArtifactHandler(
     Catalog Catalog,
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer)
     : ICommandHandler<StoreToolArtifactCommand, string>
 {
@@ -24,13 +24,13 @@ internal sealed class StoreToolArtifactHandler(
         int size = Encoding.UTF8.GetByteCount(text);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string root = writer.BudgetRoot(run);
-        dispatchTables.ToolArtifacts.DeleteStoreToolArtifact(now);
+        dispatchStore.DeleteStoreToolArtifact(now);
         if (size > 131072 || Convert.ToInt64(
-            dispatchTables.ToolArtifacts.ReadStoreToolArtifactCoalesce(root)) + size > 524288 ||
+            dispatchStore.ReadStoreToolArtifactCoalesce(root)) + size > 524288 ||
             Convert.ToInt64(
-                dispatchTables.ToolArtifacts.ReadStoreToolArtifact()) + size > 4194304)
+                dispatchStore.ReadStoreToolArtifact()) + size > 4194304)
             throw new InvalidOperationException("artifact_quota");
-        if (dispatchTables.ToolArtifacts.InsertStoreToolArtifact(
+        if (dispatchStore.InsertStoreToolArtifact(
                 message.Call,
                 run,
                 root,

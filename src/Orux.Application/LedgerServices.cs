@@ -43,6 +43,7 @@ public abstract partial class ApplicationLedger
             AddRuntime(services);
             AddDependencies(services);
             AddStorage(services);
+            ReaderRegistration.Register(services);
         }
 
         private static void AddRuntime(IServiceCollection services)
@@ -129,13 +130,9 @@ public abstract partial class ApplicationLedger
 
         private static void AddStorage(IServiceCollection services)
         {
-            Add(services, db => db.writer.Checkpoint);
-            Add(services, db => db.writer.Document);
-            Add(services, db => db.writer.Memory);
-            Add(services, db => db.writer.Session);
             Add(services, db => db.writer.Storage);
-            Add(services, db => db.writer.Brain);
             Add(services, db => db.writer.Storage.Brain);
+            Add(services, db => db.writer.Storage.Checkpoint);
             Add(services, db => db.writer.Storage.Context);
             Add(services, db => db.writer.Storage.Conversation);
             Add(services, db => db.writer.Storage.Discovery);
@@ -143,13 +140,12 @@ public abstract partial class ApplicationLedger
             Add(services, db => db.writer.Storage.Document);
             Add(services, db => db.writer.Storage.Execution);
             Add(services, db => db.writer.Storage.Grant);
-            Add(services, db => db.writer.Promise);
+            Add(services, db => db.writer.Storage.Memory);
             Add(services, db => db.writer.Storage.Promise);
             Add(services, db => db.writer.Storage.Relationship);
             Add(services, db => db.writer.Storage.Session);
-            Add(services, db => db.writer.Usage);
+            Add(services, db => db.writer.Storage.Task);
             Add(services, db => db.writer.Storage.Usage);
-            Add(services, db => db.writer.Workflow);
             Add(services, db => db.writer.Storage.Workflow);
         }
 

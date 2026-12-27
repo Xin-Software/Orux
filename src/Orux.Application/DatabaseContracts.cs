@@ -11,7 +11,6 @@ public abstract partial class ApplicationLedger
 
     internal IUnitOfWork UnitOfWork => storage.Transactions;
 
-
     /// <summary>Gets the handler for run lookups and cancellations.</summary>
     public IRunAdmission Admission => Runs;
 

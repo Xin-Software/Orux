@@ -6,8 +6,8 @@ public sealed record DiscoveryStatusQuery(long Offset)
 
 internal sealed class DiscoveryStatusHandler(
     DiscoveryBudgetAvailableReader discoveryBudgetAvailableReader,
-    DiscoveryTables discoveryTables,
-    LedgerStorage writer,
+    IDiscoveryReader discoveryReader,
+    ILedgerReader ledgerReader,
     BudgetPolicy Budget,
     DiscoveryCycle ledger)
     : IQueryHandler<DiscoveryStatusQuery, object>
@@ -16,25 +16,25 @@ internal sealed class DiscoveryStatusHandler(
     public Result<object> Handle(DiscoveryStatusQuery message, CancellationToken cancellation)
     {
         long offset = message.Offset;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (ledger.DiscoveryRevision() is not { } active)
                 return Result<object>.Success(new { configured = false });
-            int hourly = Convert.ToInt32(discoveryTables.DiscoveryConfig.ReadSaveDiscovery());
+            int hourly = Convert.ToInt32(discoveryReader.ReadSaveDiscovery());
             return Result<object>.Success(new
             {
                 configured = true,
-                intake = discoveryTables.DiscoveryConfig.ReadAgentIntake(),
+                intake = discoveryReader.ReadAgentIntake(),
                 active.Workflow,
                 active.Version,
-                paused = discoveryTables.DiscoveryConfig.ReadDiscoveryStatusPaused() is 1L,
+                paused = discoveryReader.ReadDiscoveryStatusPaused() is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
                 budgetAvailable =
                     discoveryBudgetAvailableReader.Read(new DiscoveryBudgetAvailableQuery(
                             hourly)) && Budget.WeeklyAvailable(),
-                overflow = discoveryTables.DiscoveryConfig.ReadDiscoveryStatus(),
+                overflow = discoveryReader.ReadDiscoveryStatus(),
                 items =
-                    discoveryTables.DiscoveryItems.DiscoveryStatus(Math.Max(0, offset))
+                    discoveryReader.DiscoveryStatus(Math.Max(0, offset))
                         .Select(r => new
                         {
                             id = r.Id,

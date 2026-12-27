@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.RunQueries;
 
 /// <summary>Requests stimulus kind data.</summary>

@@ -1,23 +1,23 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteExternalMap(SqliteWriteContext db) : ExternalMap
+[LedgerTable("External")]
+internal sealed partial class SqliteDispatchStore
 {
-
-    public override List<ExternalStatusRow> ExternalStatus(string run) =>
-        db.Query<ExternalStatusRow>(
+    public List<ExternalStatusProjection> ExternalStatus(string run) =>
+        db.Query<ExternalStatusProjection>(
             """
             SELECT remote,revision,polls,remote_checkpoint AS Checkpoint
             FROM external JOIN runs ON runs.id=external.run WHERE run=@run
             """,
             new { run });
 
-    public override object? GetKeyByRun(string run) =>
+    public object? GetKeyByRun(string run) =>
         db.Scalar("SELECT key FROM external WHERE run=@run", new { run });
 
-    public override object? GetValueByRun(string run) =>
+    public object? GetValueByRun(string run) =>
         db.Scalar("SELECT value FROM external WHERE run=@run", new { run });
 
-    public override object? ReadExternalInputTarget(string run, string revision) =>
+    public object? ReadExternalInputTarget(string run, string revision) =>
         db.Scalar(
             """
             SELECT remote FROM external JOIN runs ON runs.id=external.run WHERE run=@run AND
@@ -25,7 +25,7 @@ internal sealed class SqliteExternalMap(SqliteWriteContext db) : ExternalMap
             """,
             new { run, revision });
 
-    public override int InsertCreateExternalIntent(
+    public int InsertCreateExternalIntent(
         string run,
         string key,
         string revision,
@@ -37,17 +37,17 @@ internal sealed class SqliteExternalMap(SqliteWriteContext db) : ExternalMap
             """,
             new { run, key, revision, now });
 
-    public override int UpdateDueExternal(string runId, string due) =>
+    public int UpdateDueExternal(string runId, string due) =>
         db.Execute(
             "UPDATE external SET polls=polls+1,due=@due WHERE run=@runId",
             new { runId, due });
 
-    public override int UpdateExternalAccepted(string run, string id) =>
+    public int UpdateExternalAccepted(string run, string id) =>
         db.Execute("UPDATE external SET remote=@id WHERE run=@run", new { run, id });
 
-    public override int UpdateExternalDecisionOutcome(string run, string due) =>
+    public int ScheduleDecisionPoll(string run, string due) =>
         db.Execute("UPDATE external SET due=@due WHERE run=@run", new { run, due });
 
-    public override int UpdateExternalReady(string run, string value) =>
+    public int UpdateExternalReady(string run, string value) =>
         db.Execute("UPDATE external SET value=@value WHERE run=@run", new { run, value });
 }

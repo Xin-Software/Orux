@@ -10,7 +10,7 @@ internal sealed record RecordMetricCommand(
     : ICommand<Metric>;
 
 internal sealed class RecordMetricHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
     : ICommandHandler<RecordMetricCommand, Metric>
@@ -27,14 +27,14 @@ internal sealed class RecordMetricHandler(
             || !double.IsFinite(value))
             throw new ApiError(422, "invalid_metric");
 
-        if (Convert.ToInt64(executionTables.Metrics.CountRun(run))
+        if (Convert.ToInt64(executionStore.CountRun(run))
             >= 32)
             throw new ApiError(429, "metric_limit");
 
         writer.Changed(run);
         long seq = Convert.ToInt64(
-            executionTables.Metrics.ReadRecordMetric(run));
-        executionTables.Metrics.InsertRecordMetric(run, name, value, seq);
+            executionStore.ReadRecordMetric(run));
+        executionStore.InsertRecordMetric(run, name, value, seq);
         return Result<Metric>.Success(new Metric(name, value, seq));
     }
 }

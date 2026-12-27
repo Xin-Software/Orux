@@ -10,8 +10,8 @@ internal sealed record ReadVectorsQuery(
     : IQuery<List<VectorPageEntry>>;
 
 internal sealed class ReadVectorsHandler(
-    DocumentTables documentTables,
-    LedgerStorage writer)
+    IDocumentReader documentReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<ReadVectorsQuery, List<VectorPageEntry>>
 {
     /// <inheritdoc />
@@ -20,9 +20,9 @@ internal sealed class ReadVectorsHandler(
         CancellationToken cancellation)
     {
         DocumentFilter filter = message.Filter;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<List<VectorPageEntry>>.Success(
-                documentTables.DocumentEmbeddings.ReadVectors(
+                documentReader.ReadVectors(
                        filter.Owner,
                        filter.Personal,
                        filter.Name,

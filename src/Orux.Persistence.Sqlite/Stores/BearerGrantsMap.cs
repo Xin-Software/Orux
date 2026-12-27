@@ -1,24 +1,28 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrantsMap
+[LedgerTable("BearerGrants")]
+internal sealed partial class SqliteGrantStore
 {
-
-    public override List<GrantRow> ActiveGrant(string id) =>
-        db.Query<GrantRow>(
+    public List<Grant> ActiveGrant(string id) =>
+        db.Query<GrantProjection>(
             """
             SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
                    workflow,environment, id IN (SELECT approved FROM custom_brain_grants) AS
                 ApproveCustomBrain FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
                 WHERE id=@id
             """,
-            new { id });
+            new { id }).ConvertAll(ReadGrant);
 
-    public override List<GrantRow> CommandParent(
+    public List<Grant> CommandParent(
         string version,
         string environment,
         string revision,
         long expires) =>
-        db.Query<GrantRow>(
+        db.Query<GrantProjection>(
             """
             SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
                    workflow,environment, id IN (SELECT approved FROM custom_brain_grants) AS
@@ -26,10 +30,10 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
                 WHERE workflow=@version AND environment=@environment AND revision=@revision AND
                 revoked=0 AND expires>@expires
             """,
-            new { version, environment, revision, expires });
+            new { version, environment, revision, expires }).ConvertAll(ReadGrant);
 
-    public override List<GrantRow> ManageGrant(string? caller, string? target) =>
-        db.Query<GrantRow>(
+    public List<Grant> ManageGrant(string? caller, string? target) =>
+        db.Query<GrantProjection>(
             """
             WITH RECURSIVE tree(id) AS (
               SELECT id FROM bearer_grants WHERE id=@caller OR (@caller IS NULL AND parent IS
@@ -40,10 +44,10 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
                 ApproveCustomBrain FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
                 WHERE id=@target AND id IN tree
             """,
-            new { caller, target });
+            new { caller, target }).ConvertAll(ReadGrant);
 
-    public override List<GrantRow> ManageGrantId(string? caller) =>
-        db.Query<GrantRow>(
+    public List<Grant> ManageGrantId(string? caller) =>
+        db.Query<GrantProjection>(
             """
             WITH RECURSIVE tree(id) AS (
               SELECT id FROM bearer_grants WHERE id=@caller OR (@caller IS NULL AND parent IS
@@ -54,23 +58,23 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
                 ApproveCustomBrain FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
                 WHERE id IN tree ORDER BY bearer_grants.rowid DESC
             """,
-            new { caller });
+            new { caller }).ConvertAll(ReadGrant);
 
-    public override object? ReadAuthenticateGrant(byte[] digest, long expires) =>
+    public object? ReadAuthenticateGrant(byte[] digest, long expires) =>
         db.Scalar(
             """
             SELECT id FROM bearer_grants WHERE digest=@digest AND revoked=0 AND expires>@expires
             """,
             new { digest, expires });
 
-    public override long? ReadGrantCurrent(string id, long expires) =>
+    public long? ReadGrantCurrent(string id, long expires) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM bearer_grants WHERE id=@id AND revoked=0 AND expires>@expires
             """,
             new { id, expires });
 
-    public override int InsertStoreGrant(
+    private int InsertStoreGrant(
         string grantId,
         string? parent,
         byte[]? digest,
@@ -99,7 +103,7 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
                 depth,
             });
 
-    public override int UpdateChargeGrant(string grantId) =>
+    public int UpdateChargeGrant(string grantId) =>
         db.Execute(
             """
             WITH RECURSIVE lineage(id) AS (
@@ -112,7 +116,7 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
             """,
             new { grantId });
 
-    public override int UpdateManageGrant(string? target) =>
+    public int UpdateManageGrant(string? target) =>
         db.Execute(
             """
             WITH RECURSIVE tree(id) AS (
@@ -122,4 +126,61 @@ internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrant
             )UPDATE bearer_grants SET revoked=1 WHERE id IN tree
             """,
             new { target });
+
+    private static Grant ReadGrant(GrantProjection r) =>
+        new(
+            r.Id,
+            r.Parent,
+            r.Expires,
+            r.Issue,
+            JsonSerializer.Deserialize<GrantScope[]>(r.Scopes)!,
+            r.Version,
+            r.Remaining,
+            r.Revoked,
+            r.Depth)
+        {
+            ApproveCustomBrain = r.ApproveCustomBrain,
+            Command = r.Workflow is null ? null : new(r.Workflow!, r.Environment),
+        };
+
+    /// <summary>Projects grant data from bearer grants.</summary>
+    private sealed class GrantProjection
+    {
+        /// <summary>Gets the parent.</summary>
+        public string? Parent { get; init; }
+        /// <summary>Gets the version.</summary>
+        public string? Version { get; init; }
+        /// <summary>Gets the workflow.</summary>
+        public string? Workflow { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the expires.</summary>
+        public long Expires { get; init; }
+        /// <summary>Indicates whether issue applies.</summary>
+        public bool Issue { get; init; }
+        /// <summary>Gets the scopes.</summary>
+        public string Scopes { get; init; } = null!;
+        /// <summary>Gets the remaining.</summary>
+        public int Remaining { get; init; }
+        /// <summary>Indicates whether revoked applies.</summary>
+        public bool Revoked { get; init; }
+        /// <summary>Gets the depth.</summary>
+        public int Depth { get; init; }
+        /// <summary>Indicates whether approve custom brain applies.</summary>
+        public bool ApproveCustomBrain { get; init; }
+        /// <summary>Gets the environment.</summary>
+        public string Environment { get; init; } = null!;
+    }
+
+    public void Add(Grant grant, string? token) =>
+        InsertStoreGrant(
+            grant.Id,
+            grant.ParentId,
+            token == null ? null : SHA256.HashData(Encoding.UTF8.GetBytes(token)),
+            grant.ExpiresAt,
+            grant.CanIssue,
+            JsonSerializer.Serialize(grant.Scopes),
+            grant.BrainVersion,
+            grant.RemainingInputs,
+            grant.Depth);
 }

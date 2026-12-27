@@ -6,7 +6,7 @@ internal sealed record FocusConversationCommand(
     string Objective)
     : ICommand<object>;
 
-internal sealed class FocusConversationHandler(ConversationTables conversationTables)
+internal sealed class FocusConversationHandler(IConversationStore conversationStore)
     : ICommandHandler<FocusConversationCommand, object>
 {
     /// <inheritdoc />
@@ -14,7 +14,7 @@ internal sealed class FocusConversationHandler(ConversationTables conversationTa
     {
         string thread = message.Thread;
         string id = message.Id;
-        conversationTables.FocusRoutes.InsertFocusConversation(thread, id, message.Objective);
+        conversationStore.InsertFocusConversation(thread, id, message.Objective);
         return Result<object>.Success(new { conversationId = thread, contextId = id });
     }
 }

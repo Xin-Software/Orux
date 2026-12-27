@@ -8,8 +8,8 @@ internal sealed record RecordResourceCommand(
     : ICommand<int>;
 
 internal sealed class RecordResourceHandler(
-    ExecutionTables executionTables,
-    SessionTables sessionTables,
+    IExecutionStore executionStore,
+    ISessionStateStore sessionStore,
     LedgerToolOperations ledger)
     : ICommandHandler<RecordResourceCommand, int>
 {
@@ -20,14 +20,14 @@ internal sealed class RecordResourceHandler(
         Resource resource = message.Resource;
         ledger.DemandResource(run, resource.Type, resource.Id);
         if (resource.Type == "provider" && resource.Capabilities != null &&
-            executionTables.Runs.GetSessionById(run) is string session)
+            executionStore.GetSessionById(run) is string session)
         {
-            sessionTables.SessionProviders.InsertRecordResource(
+            sessionStore.InsertRecordResource(
                 session,
                 resource.Id,
                 resource.Revision);
             if (!Equals(
-                sessionTables.SessionProviders.ReadRecordResource(session, resource.Id),
+                sessionStore.ReadRecordResource(session, resource.Id),
                 resource.Revision))
                 throw new InvalidDataException("provider_binding_changed");
         }

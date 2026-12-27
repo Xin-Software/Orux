@@ -7,7 +7,7 @@ internal sealed record SetDefaultCommand(string Owner, string? Workflow)
 
 internal sealed class SetDefaultHandler(
     Catalog Catalog,
-    SessionTables sessionTables)
+    ISessionStateStore sessionStore)
     : ICommandHandler<SetDefaultCommand, string?>
 {
     /// <inheritdoc />
@@ -16,7 +16,7 @@ internal sealed class SetDefaultHandler(
         string? workflow = message.Workflow;
         if (workflow != null)
             Catalog.Version(workflow);
-        sessionTables.Preferences.InsertSetDefault(message.Owner, workflow);
+        sessionStore.InsertSetDefault(message.Owner, workflow);
         return Result<string?>.Success(workflow);
     }
 }

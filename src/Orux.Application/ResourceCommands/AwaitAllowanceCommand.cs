@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ResourceCommands;
 
 internal sealed record AwaitAllowanceCommand(
@@ -9,18 +7,18 @@ internal sealed record AwaitAllowanceCommand(
     : ICommand<bool>;
 
 internal sealed class AwaitAllowanceHandler(
-    BrainTables brainTables,
-    UsageTables usageTables)
+    IBrainStore brainStore,
+    IUsageStore usageStore)
     : ICommandHandler<AwaitAllowanceCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AwaitAllowanceCommand message, CancellationToken cancellation)
     {
-        usageTables.BudgetWaits.InsertAwaitAllowance(
+        usageStore.InsertAwaitAllowance(
             message.Run.RunId,
             message.Pending.EventId,
             message.Reset);
-        return Result<bool>.Success(brainTables.BrainInbox.UpdateAwaitAllowance(
+        return Result<bool>.Success(brainStore.UpdateAwaitAllowance(
                    message.Run.RunId,
                    DateTimeOffset.FromUnixTimeSeconds(message.Reset).ToString("O")) == 1);
     }

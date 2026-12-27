@@ -1,5 +1,4 @@
 using static Orux.Application.Ledger.EffortHistory;
-using Orux.Core;
 using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.LearningQueries;
@@ -14,8 +13,8 @@ public sealed record ComparableEffortQuery(
 
 internal sealed class ComparableEffortHandler(
     ActivationReader activationReader,
-    BrainStore brainStore,
-    LedgerStorage writer,
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader,
     EffortHistory ledger)
     : IQueryHandler<ComparableEffortQuery, object?>
 {
@@ -23,10 +22,10 @@ internal sealed class ComparableEffortHandler(
     public Result<object?> Handle(ComparableEffortQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (!ledger.CanCompareEffort(
-                item) || brainStore.RequireBrain().Settings.RecallLimit <= 0)
+                item) || brainReader.RequireBrain().Settings.RecallLimit <= 0)
                 return Result<object?>.Success(null);
             if (message.Compact
                 && activationReader.Read(new ActivationQuery(item.RunId!)).Item3)

@@ -19,14 +19,14 @@ internal sealed class DecisionJournal(
         Catalog.Secrets.Reject(decision);
         if (Runs.Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
-        writer.Brain.BrainOrigins.InsertSaveDecision(item.EventId, item.RunId, decision);
+        writer.Brain.InsertSaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)
             throw new ApiError(409, "decision_conflict");
         return true;
     }
 
     internal string? Decision(BrainReceipt item) =>
-        writer.Brain.BrainOrigins.GetDecisionByRun(item.RunId) as string;
+        writer.Brain.GetDecisionByRun(item.RunId) as string;
 
     private bool CanRecoverDecision(Run run)
     {
@@ -40,7 +40,7 @@ internal sealed class DecisionJournal(
             return false;
         // Only an unfinished, tool-free inference after the checkpoint can be abandoned.
         // Keep its reservation and uncertain run visible. Never repeat the provider request.
-        List<string?> blocks = writer.Usage.Attempts.CanRecoverDecision(run.RunId);
+        List<string?> blocks = writer.Usage.CanRecoverDecision(run.RunId);
         if (blocks is not [string block] || Catalog.DesignFor(run.WorkflowVersion)?
             .Rows.SingleOrDefault(r => r.Id == block)?.Kind != "Managed Inference")
             return false;
@@ -50,7 +50,7 @@ internal sealed class DecisionJournal(
     }
 
     internal void CapacityChanged() =>
-        writer.Brain.BrainInbox.UpdateCapacityChanged();
+        writer.Brain.UpdateCapacityChanged();
 
     internal void ApplyCommitments(BrainReceipt pending, BrainDisposition disposition)
     {

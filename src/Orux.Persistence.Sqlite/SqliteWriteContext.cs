@@ -38,6 +38,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
     public override SqliteExecutionStore Execution { get; }
     public override SqliteGrantStore Grant { get; }
     public override SqliteMemoryStore Memory { get; }
+    public override IMemoryReader Notes => Memory;
     public override SqlitePromiseStore Promise { get; }
     public override SqliteRelationshipStore Relationship { get; }
     public override SqliteSessionStore Session { get; }
@@ -124,7 +125,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
             if (accept != null && !accept(value))
                 return (value, false);
             foreach (string run in changed)
-                Execution.Runs.UpdateRecordRevision(run);
+                Execution.UpdateRecordRevision(run);
             return (value, true);
         }
         catch (SqliteException error) when (recoverable)

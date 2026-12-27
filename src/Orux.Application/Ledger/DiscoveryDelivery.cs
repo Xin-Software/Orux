@@ -14,12 +14,12 @@ public sealed partial class DiscoveryCycle
         {
             if (DiscoveryRevision() is not { } revision)
                 return null;
-            if (writer.Discovery.DiscoveryItems.ReadNextDiscovery() is string run)
+            if (writer.Discovery.NextDiscoveryItem() is string run)
             {
                 ReconcileDiscovery(Runs.Get("local", run));
                 return null;
             }
-            if (writer.Discovery.DiscoveryConfig.ReadNextDiscovery()
+            if (writer.Discovery.ReadHourlyLimit()
                 is not long limit || writer.Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
@@ -54,12 +54,12 @@ public sealed partial class DiscoveryCycle
 
     private string? EligibleOpportunity(BrainRevision revision)
     {
-        string? id = writer.Discovery.DiscoveryItems.ReadEligibleOpportunityId(
+        string? id = writer.Discovery.ReadEligibleOpportunityId(
                          accounting.OpenForNewWork(),
                          Experiments.CanReviewExperiments(revision)) as string;
         if (id == null)
             return null;
-        if (writer.Discovery.DiscoveryItems.ReadEligibleOpportunity(id) == null)
+        if (writer.Discovery.ReadEligibleOpportunity(id) == null)
             return id;
         _ = writer.Commands.Send<EligibleOpportunityCommand, int>(
             new EligibleOpportunityCommand(id)).Value;
@@ -77,7 +77,7 @@ public sealed partial class DiscoveryCycle
                 idempotencyKey = Guid.NewGuid().ToString("N"),
                 input = new { value = id },
             });
-        long step = (long)writer.Discovery.DiscoveryItems.GetStepById(id)!;
+        long step = (long)writer.Discovery.GetStepById(id)!;
         return Submission.Parse(request, null, null, Runs, "local") with
         {
             BrainEvent = DiscoveryPrefix + id + (step == 0 ? "" : "/" + step),
@@ -89,9 +89,9 @@ public sealed partial class DiscoveryCycle
         string id = DiscoveryItem(input.BrainEvent!);
         if (!writer.Brain.RequireBrain().Enabled
             || DiscoveryRevision()?.SessionId != input.SessionId
-            || writer.Discovery.DiscoveryItems.UpdateClaimDiscovery(run, id) != 1)
+            || writer.Discovery.UpdateClaimDiscovery(run, id) != 1)
             throw new ApiError(409, "brain_changed");
-        writer.Brain.BrainInbox.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());
+        writer.Brain.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());
     }
 
     private void ReconcileDiscovery(Run run)
@@ -102,14 +102,14 @@ public sealed partial class DiscoveryCycle
         string? detail = run.Reason ?? run.State;
         long? wake = null;
         string? reference =
-            writer.Discovery.DiscoveryItems.ReadReconcileDiscovery(run.RunId) as string;
+            writer.Discovery.ReadReconcileDiscovery(run.RunId) as string;
         BrainDisposition? verdict = null;
         if (run.State == "completed" && run.Result is { ValueKind: JsonValueKind.String } text)
         {
             try
             {
                 // Recovery may inspect a valid disposition after its wake time.
-                string completed = (string)writer.Execution.Runs.GetUpdatedById(run.RunId)!;
+                string completed = (string)writer.Execution.GetUpdatedById(run.RunId)!;
                 string output = text.GetString()!;
                 BrainDisposition decision = BrainDisposition.Read(
                     output,
@@ -152,15 +152,15 @@ public sealed partial class DiscoveryCycle
     }
 
     private string? CapacityWait(string root) =>
-        writer.Execution.Invocations.ReadCapacityWait(root) as string;
+        writer.Execution.ReadCapacityWait(root) as string;
 
     internal int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
         if (state == "deferred")
             Attention.CheckOperatingLease(run);
         // Only a successful disposition releases a staged interest. Earlier releases stand.
-        writer.Brain.BrainInbox.UpdateCompleteDiscovery(run, state);
-        return writer.Discovery.DiscoveryItems.UpdateCompleteDiscovery(
+        writer.Brain.UpdateCompleteDiscovery(run, state);
+        return writer.Discovery.UpdateCompleteDiscovery(
                    run,
                    state,
                    detail,

@@ -3,6 +3,7 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="Orux.Contracts" />
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
     <ProjectReference Include="../Orux.Hosting/Orux.Hosting.csproj" />

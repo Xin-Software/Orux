@@ -7,9 +7,9 @@ internal sealed record BeginCommandCommand(string Run, string Command)
     : ICommand<string>;
 
 internal sealed class BeginCommandHandler(
-    BrainTables brainTables,
-    DispatchTables dispatchTables,
-    PromiseTables promiseTables,
+    IBrainStore brainStore,
+    IDispatchStore dispatchStore,
+    IPromiseStore promiseStore,
     LedgerStorage writer,
     ExecutionLimits Limits,
     LedgerToolOperations ledger)
@@ -19,14 +19,14 @@ internal sealed class BeginCommandHandler(
     public Result<string> Handle(BeginCommandCommand message, CancellationToken cancellation)
     {
         string digest = CommandDigest(message.Command);
-        if (brainTables.BrainOrigins.ReadBeginCommand(
+        if (brainStore.ReadBeginCommand(
             writer.BudgetRoot(message.Run),
             digest) != null)
             throw new InvalidOperationException("command_already_completed");
         string call = ledger.AdmitLocalCall(message.Run, BuiltInTools.Shell);
-        promiseTables.ForecastIntentions.UpdateBeginCommand(call, digest);
+        promiseStore.UpdateBeginCommand(call, digest);
         if (Limits.Weekly != null)
-            dispatchTables.LocalCalls.InsertBeginCommand(call, digest);
+            dispatchStore.InsertBeginCommand(call, digest);
         return Result<string>.Success(call);
     }
 }

@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowCommands;
 
 internal sealed record FinishWorkflowPublicationCommand(
@@ -7,7 +5,7 @@ internal sealed record FinishWorkflowPublicationCommand(
     : ICommand<WorkflowDraft>, IRecoverableCommand;
 
 internal sealed class FinishWorkflowPublicationHandler(
-    WorkflowStore workflowStore,
+    IWorkflowStore workflowStore,
     LedgerWorkflowDefinitions ledger)
     : ICommandHandler<FinishWorkflowPublicationCommand, WorkflowDraft>
 {

@@ -14,8 +14,8 @@ internal sealed record StageToolApprovalCommand(
     : ICommand<int>;
 
 internal sealed class StageToolApprovalHandler(
-    DispatchTables dispatchTables,
-    ExecutionTables executionTables,
+    IDispatchStore dispatchStore,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerToolOperations ledger)
     : ICommandHandler<StageToolApprovalCommand, int>
@@ -30,7 +30,7 @@ internal sealed class StageToolApprovalHandler(
             id,
             message.Tool,
             message.Arguments);
-        executionTables.BlockQuestions.InsertStageToolApproval(
+        executionStore.InsertStageToolApproval(
             id,
             run,
             message.Block,
@@ -42,7 +42,7 @@ internal sealed class StageToolApprovalHandler(
                 1).ToString(
                     "O"),
             message.Visit);
-        dispatchTables.ToolApprovals.InsertStageToolApproval(id, digest);
+        dispatchStore.InsertStageToolApproval(id, digest);
         writer.Changed(run);
         return Result<int>.Success(0);
     }

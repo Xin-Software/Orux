@@ -1,48 +1,48 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteToolArtifactsMap(SqliteWriteContext db) : ToolArtifactsMap
+[LedgerTable("ToolArtifacts")]
+internal sealed partial class SqliteDispatchStore
 {
-
-    public override List<ArtifactPageRow> ArtifactPage(
+    public List<ArtifactPageProjection> ArtifactPage(
         string run,
         string id,
         long expires,
         long offset,
         int limit) =>
-        db.Query<ArtifactPageRow>(
+        db.Query<ArtifactPageProjection>(
             """
             SELECT substr(body,@offset+1,@limit) AS Content, length(body) AS Length FROM
                 tool_artifacts WHERE run=@run AND id=@id AND expires>@expires
             """,
             new { run, id, expires, offset, limit });
 
-    public override List<string> ArtifactText(string run, string call, long expires) =>
+    public List<string> ArtifactText(string run, string call, long expires) =>
         db.Query<string>(
             """
             SELECT body FROM tool_artifacts WHERE run=@run AND id=@call AND expires>@expires
             """,
             new { run, call, expires });
 
-    public override object? ReadStoreToolArtifact() =>
+    public object? ReadStoreToolArtifact() =>
         db.Scalar("SELECT coalesce(sum(size),0) FROM tool_artifacts");
 
-    public override object? ReadStoreToolArtifactCoalesce(string root) =>
+    public object? ReadStoreToolArtifactCoalesce(string root) =>
         db.Scalar(
             "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=@root",
             new { root });
 
-    public override List<ToolArtifactsRow> ToolArtifacts(string run, long expires) =>
-        db.Query<ToolArtifactsRow>(
+    public List<ToolArtifactsProjection> ToolArtifacts(string run, long expires) =>
+        db.Query<ToolArtifactsProjection>(
             """
             SELECT id,size,expires FROM tool_artifacts WHERE run=@run AND expires>@expires
                 ORDER BY rowid
             """,
             new { run, expires });
 
-    public override int DeleteStoreToolArtifact(long now) =>
+    public int DeleteStoreToolArtifact(long now) =>
         db.Execute("DELETE FROM tool_artifacts WHERE expires<=@now", new { now });
 
-    public override int InsertStoreToolArtifact(
+    public int InsertStoreToolArtifact(
         string call,
         string run,
         string root,

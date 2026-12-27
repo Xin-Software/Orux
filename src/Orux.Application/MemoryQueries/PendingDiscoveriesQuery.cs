@@ -9,21 +9,21 @@ public sealed record PendingDiscoveriesQuery(BrainReceipt Item)
 
 internal sealed class PendingDiscoveriesHandler(
     ActivationReader activationReader,
-    DocumentTables documentTables,
-    LedgerStorage writer)
+    IDocumentReader documentReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<PendingDiscoveriesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(PendingDiscoveriesQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             (_, BrainSettings settings, bool external) = activationReader.Read(
                 new ActivationQuery(item.RunId!));
             if (external)
                 throw new ApiError(403, "forbidden");
-            return Result<object>.Success(documentTables.Documents.PendingDiscoveries(
+            return Result<object>.Success(documentReader.PendingDiscoveries(
                        FindingType,
                        Math.Min(4, settings.RecallLimit)).Select(r => new
                        {

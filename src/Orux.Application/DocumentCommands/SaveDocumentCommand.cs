@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DocumentCommands;
 
 /// <summary>Requests the save document operation.</summary>
@@ -10,7 +8,7 @@ public sealed record SaveDocumentCommand(
     string? Model)
     : ICommand<StoredDocument>;
 
-internal sealed class SaveDocumentHandler(DocumentStore ledger)
+internal sealed class SaveDocumentHandler(IDocumentStore ledger, IExecutionReader execution)
     : ICommandHandler<SaveDocumentCommand, StoredDocument>
 {
     /// <inheritdoc />
@@ -19,6 +17,11 @@ internal sealed class SaveDocumentHandler(DocumentStore ledger)
         CancellationToken cancellation)
     {
         return Result<StoredDocument>.Success(
-            ledger.WriteDocument(message.Owner, message.Edit, message.Migrate, message.Model));
+            ledger.WriteDocument(
+                execution,
+                message.Owner,
+                message.Edit,
+                message.Migrate,
+                message.Model));
     }
 }

@@ -13,7 +13,7 @@ internal sealed record ConsumeToolApprovalCommand(
 
 internal sealed class ConsumeToolApprovalHandler(
     Catalog Catalog,
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer,
     LedgerToolOperations ledger)
     : ICommandHandler<ConsumeToolApprovalCommand, int>
@@ -28,7 +28,7 @@ internal sealed class ConsumeToolApprovalHandler(
         string id = ToolInvocationScope.ApprovalId ?? block.Value.Visit;
         (string _, string? digest) = ledger.ToolProposal(run, id, message.Tool, message.Arguments);
         if (!ledger.OperationAdmitted(
-            run) || dispatchTables.ToolApprovals.UpdateConsumeToolApproval(
+            run) || dispatchStore.UpdateConsumeToolApproval(
                             message.Call,
                             digest,
                             id,

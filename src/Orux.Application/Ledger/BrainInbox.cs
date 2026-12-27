@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Application.Ledger;
@@ -16,17 +15,6 @@ public sealed partial class BrainInbox
         this.writer = writer;
         this.Catalog = Catalog;
     }
-
-    internal static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
-        new(
-            row.Event,
-            row.Thread,
-            row.Message,
-            row.State,
-            row.Run,
-            row.Reply,
-            row.Reason,
-            JsonSerializer.Deserialize<BrainEvidence[]>(row.Sources)!);
 
     internal static string? EventGrant(string eventId) =>
         eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
@@ -52,7 +40,7 @@ public sealed partial class BrainInbox
     }
 
     internal bool Remember(string id) => Convert.ToBoolean(
-        writer.Brain.BrainInbox.GetRememberByEvent(id));
+        writer.Brain.GetRememberByEvent(id));
 
     // Reviews can pass at most three direct requests in the same arrival group.
 }

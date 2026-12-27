@@ -13,7 +13,7 @@ internal sealed record ReserveAttemptCommand(
 
 internal sealed class ReserveAttemptHandler(
     Catalog catalog,
-    UsageTables usageTables,
+    IUsageStore usageStore,
     LedgerStorage writer,
     LedgerAccounting ledger)
     : ICommandHandler<ReserveAttemptCommand, ModelReservation>
@@ -49,7 +49,7 @@ internal sealed class ReserveAttemptHandler(
             inputCap,
             output,
             message.AllowReduction);
-        usageTables.Attempts.InsertReserveAttempt(
+        usageStore.ReserveAttempt(
             id,
             run,
             inputCap,
@@ -62,14 +62,14 @@ internal sealed class ReserveAttemptHandler(
             effective.Source);
         ledger.RecordWindow(run, visit, id, output);
         if (tariff != null)
-            usageTables.WeeklyCharges.InsertReserveAttempt(
+            usageStore.ReserveWeeklyCharge(
                 id,
                 period,
                 tariff.PriceVersion,
                 Rate(tariff.InputPerMillion),
                 Rate(tariff.OutputPerMillion));
         if (ledger.Limits.Weekly is { Operating: true } terms)
-            usageTables.OperatingPeriods.InsertReserveAttempt(
+            usageStore.RecordOperatingPeriod(
                 period,
                 terms.OperatingTokens,
                 (long?)(terms.OperatingGbp * Scale));

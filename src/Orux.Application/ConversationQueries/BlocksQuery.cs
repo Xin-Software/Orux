@@ -1,5 +1,4 @@
 using static Orux.Application.Ledger.LedgerConversation;
-using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
@@ -8,19 +7,19 @@ public sealed record BlocksQuery(BrainReceipt Item, int Recent)
     : IQuery<object[]>;
 
 internal sealed class BlocksHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer,
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader,
     LedgerConversation ledger)
     : IQueryHandler<BlocksQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(BlocksQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             string thread = message.Item.ConversationId;
             string? route = ledger.Route(message.Item.EventId);
-            long count = (long)conversationTables.DialogueTurns.ReadBlocks(thread, route)!;
+            long count = (long)conversationReader.ReadBlocks(thread, route)!;
             long end = (count - message.Recent) / BlockSize * BlockSize;
             var blocks = new List<object>();
             while (end >= BlockSize && blocks.Count < 6)

@@ -1,5 +1,3 @@
-using Orux.Domain;
-
 namespace Orux.Application.RunCommands;
 
 internal sealed record CancelRunCommand(string Owner, string Id) : ICommand<Run>;

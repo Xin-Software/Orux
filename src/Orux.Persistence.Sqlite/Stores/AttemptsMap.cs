@@ -1,15 +1,15 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
+[LedgerTable("Attempts")]
+internal sealed partial class SqliteUsageStore
 {
-
-    public override List<string?> CanRecoverDecision(string runId) =>
+    public List<string?> CanRecoverDecision(string runId) =>
         db.Query<string?>(
             "SELECT block FROM attempts WHERE run=@runId AND state!='settled'",
             new { runId });
 
-    public override List<ChargesRow> Charges(string? cursor) =>
-        db.Query<ChargesRow>(
+    public List<ChargesProjection> Charges(string? cursor) =>
+        db.Query<ChargesProjection>(
             """
             SELECT a.id,a.run,a.provider,a.model,w.period,w.price,w.ri,w.ro, a.input_cap AS
                 InputCap , a.output_cap AS OutputCap,a.input,a.output, v.billing_state AS
@@ -25,10 +25,10 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { cursor });
 
-    public override List<CheckReservationRow> CheckReservation(
+    public List<CheckReservationProjection> CheckReservation(
         string root,
         bool reuseSettledReservations) =>
-        db.Query<CheckReservationRow>(
+        db.Query<CheckReservationProjection>(
             """
             SELECT coalesce(sum(CASE WHEN state<>'settled' THEN input_cap
                                   WHEN @reuseSettledReservations THEN input ELSE max(input,
@@ -39,17 +39,17 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { root, reuseSettledReservations });
 
-    public override List<CheckUnsettledAttemptsRow> CheckUnsettledAttempts(string run) =>
-        db.Query<CheckUnsettledAttemptsRow>(
+    public List<CheckUnsettledAttemptsProjection> CheckUnsettledAttempts(string run) =>
+        db.Query<CheckUnsettledAttemptsProjection>(
             """
             SELECT a.state,a.visit FROM attempts a WHERE a.run=@run AND a.state<>'settled'
             """,
             new { run });
 
-    public override List<CumulativeProgressRow> CumulativeProgress(
+    public List<CumulativeProgressProjection> CumulativeProgress(
         bool discovery,
         string item) =>
-        db.Query<CumulativeProgressRow>(
+        db.Query<CumulativeProgressProjection>(
             """
             WITH RECURSIVE roots AS (
                 SELECT run FROM brain_origins WHERE @discovery AND discovery_item=@item
@@ -68,8 +68,8 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { discovery, item });
 
-    public override List<ExecutionPressureRow> ExecutionPressure(string run) =>
-        db.Query<ExecutionPressureRow>(
+    public List<ExecutionPressureProjection> ExecutionPressure(string run) =>
+        db.Query<ExecutionPressureProjection>(
             """
             SELECT a.id,a.block,a.proposal_tools AS Tools,a.proposal_count AS Count
             FROM attempts a WHERE a.run=@run AND a.proposal_tools IS NOT NULL ORDER BY a.rowid
@@ -77,11 +77,11 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run });
 
-    public override List<ModelInvocationsRow> ModelInvocations(
+    public List<ModelInvocationsProjection> ModelInvocations(
         string run,
         long cursor,
         int pageLimit) =>
-        db.Query<ModelInvocationsRow>(
+        db.Query<ModelInvocationsProjection>(
             """
             SELECT a.id,a.run,a.visit,a.block,a.state,a.started,a.settled,a.provider,a.model,
                 a.input_cap AS InputCap, a.output_cap AS OutputCap,a.input,a.output,a.cached,
@@ -98,7 +98,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run, cursor, pageLimit });
 
-    public override long? ReadCheckUnsettledAttempts(string root) =>
+    public long? ReadCheckUnsettledAttempts(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts WHERE state='uncertain' AND (run=@root OR run IN (SELECT
@@ -106,18 +106,18 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { root });
 
-    public override object? ReadExecutionPressure(string run) =>
+    public object? ReadExecutionPressure(string run) =>
         db.Scalar(
             """
             SELECT finish FROM attempts WHERE run=@run ORDER BY rowid DESC LIMIT 1
             """,
             new { run });
 
-    public override long? ReadModelEvidence(string run, string attempt) =>
+    public long? ReadModelEvidence(string run, string attempt) =>
         db.Scalar<long?>(
             "SELECT 1 FROM attempts WHERE run=@run AND id=@attempt", new { run, attempt });
 
-    public override long? ReadOperationUncertain(string run, string visit) =>
+    public long? ReadOperationUncertain(string run, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts a WHERE a.run=@run AND (a.visit=@visit OR a.visit IS NULL)
@@ -125,7 +125,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run, visit });
 
-    public override object? ReadRecentDiscoveryRequests(string started) =>
+    public object? ReadRecentDiscoveryRequests(string started) =>
         db.Scalar(
             """
             SELECT count(*) FROM attempts a
@@ -135,17 +135,17 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { started });
 
-    public override object? ReadRecordCursor(string run, string after) =>
+    public object? ReadRecordCursor(string run, string after) =>
         db.Scalar("SELECT rowid FROM attempts WHERE run=@run AND id=@after", new { run, after });
 
-    public override object? ReadRecordProposals(string attempt) =>
+    public object? ReadRecordProposals(string attempt) =>
         db.Scalar(
             """
             SELECT r.version FROM attempts a JOIN runs r ON r.id=a.run WHERE a.id=@attempt
             """,
             new { attempt });
 
-    public override long? ReadSettleReported(
+    private long? ReadReportedUsage(
         string attempt,
         long? input,
         long? output,
@@ -164,13 +164,13 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { attempt, input, output, cached, reasoning, total, brief, extended });
 
-    public override object? ReadSettleReportedState(string run, string attempt) =>
+    private object? ReadSettleReportedState(string run, string attempt) =>
         db.Scalar(
             "SELECT state FROM attempts WHERE run=@run AND id=@attempt",
             new { run, attempt });
 
-    public override List<UsageForRunRow> UsageForRun(string run, bool inclusive) =>
-        db.Query<UsageForRunRow>(
+    public Usage UsageForRun(string run, bool inclusive) =>
+        db.Query<UsageForRunProjection>(
             """
             SELECT count(*) AS Calls, COALESCE(sum(input_cap),0) AS ReservedInput,
                 COALESCE(sum(output_cap),0) AS ReservedOutput, COALESCE(sum(input),0) AS
@@ -181,9 +181,17 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             WHERE run=@run OR (@inclusive AND run IN (SELECT child FROM run_lineage WHERE
                 ancestor=@run))
             """,
-            new { run, inclusive });
+            new { run, inclusive }).Select(r => new Usage(
+                r.Calls,
+                r.ReservedInput,
+                r.ReservedOutput,
+                r.ReportedInput,
+                r.ReportedOutput,
+                r.Unsettled,
+                r.ReportedCachedInput,
+                r.ReportedReasoning)).Single();
 
-    public override int InsertReserveAttempt(
+    public int ReserveAttempt(
         string id,
         string run,
         int inputCap,
@@ -204,7 +212,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { id, run, inputCap, outputCap, block, visit, started, provider, model, source });
 
-    public override int UpdateSettleReported(
+    private int UpdateSettleReported(
         string run,
         string attempt,
         string? settled,
@@ -217,7 +225,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run, attempt, settled, elapsedMs, finish });
 
-    public override int UpdateSettleReportedInput(
+    private int UpdateSettleReportedInput(
         string run,
         string attempt,
         long? input,
@@ -237,7 +245,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run, attempt, input, output, cached, reasoning, allowOverflow });
 
-    public override int UpdateSettleReportedState(
+    private int UpdateSettleReportedState(
         string run,
         string attempt,
         long? input,
@@ -249,7 +257,7 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             """,
             new { run, attempt, input, output });
 
-    public override int RecordPromptChange(
+    public int RecordPromptChange(
         string attempt,
         string previous,
         string section,
@@ -259,16 +267,16 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             "WHERE id=@attempt",
             new { attempt, previous, section, bytes });
 
-    public override int RecordWindow(string attempt, string? report) =>
+    public int RecordWindow(string attempt, string? report) =>
         db.Execute("UPDATE attempts SET report=@report WHERE id=@attempt", new { attempt, report });
 
-    public override int RecordProposals(string attempt, string tools, int callsLength) =>
+    public int RecordProposals(string attempt, string tools, int callsLength) =>
         db.Execute(
             "UPDATE attempts SET proposal_tools=@tools,proposal_count=@callsLength " +
             "WHERE id=@attempt AND proposal_tools IS NULL",
             new { attempt, tools, callsLength });
 
-    public override int Report(
+    private int Report(
         string attempt,
         long? cached,
         long? reasoning,
@@ -282,4 +290,78 @@ internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
             WHERE id=@attempt AND state='reserved' AND reported=0
             """,
             new { attempt, cached, reasoning, total, brief, extended });
+
+    public UsageAttempt? Load(string run, string attempt) =>
+        ReadSettleReportedState(run, attempt) is string state
+            ? new UsageAttempt(run, attempt, state) : null;
+
+    public bool Matches(UsageAttempt attempt, UsageReport report) =>
+        ReadReportedUsage(
+            attempt.Id,
+            report.Input,
+            report.Output,
+            report.Cached,
+            report.Reasoning,
+            report.CacheTotal,
+            report.Brief,
+            report.Extended) != null;
+
+    public bool Save(
+        UsageAttempt attempt,
+        UsageReport report,
+        bool estimatedInput,
+        double? elapsed,
+        string? finish)
+    {
+        string id = attempt.Id;
+        string run = attempt.Run;
+        if (!attempt.Reserved || HasReportedCharge(id, report.Input, report.Output) != null)
+            throw new InvalidOperationException("settlement_conflict");
+        if (Report(
+            id,
+            report.Cached,
+            report.Reasoning,
+            report.CacheTotal,
+            report.Brief,
+            report.Extended) != 1)
+            throw new InvalidOperationException("settlement_conflict");
+        bool settled = UpdateSettleReportedInput(
+            run,
+            id,
+            report.Input,
+            report.Output,
+            report.Cached,
+            report.Reasoning,
+            estimatedInput && HasAttempt(id) == null) == 1;
+        if (!settled)
+            UpdateSettleReportedState(run, id, report.Input, report.Output);
+        UpdateSettleReported(
+            run,
+            id,
+            settled ? DateTimeOffset.UtcNow.ToString("O") : null,
+            elapsed,
+            finish);
+        return settled;
+    }
+
+    /// <summary>Projects usage for run data from attempts.</summary>
+    private sealed class UsageForRunProjection
+    {
+        /// <summary>Gets the calls.</summary>
+        public long Calls { get; init; }
+        /// <summary>Gets the reserved input.</summary>
+        public long ReservedInput { get; init; }
+        /// <summary>Gets the reserved output.</summary>
+        public long ReservedOutput { get; init; }
+        /// <summary>Gets the reported input.</summary>
+        public long ReportedInput { get; init; }
+        /// <summary>Gets the reported output.</summary>
+        public long ReportedOutput { get; init; }
+        /// <summary>Gets the unsettled.</summary>
+        public long Unsettled { get; init; }
+        /// <summary>Gets the reported cached input.</summary>
+        public long ReportedCachedInput { get; init; }
+        /// <summary>Gets the reported reasoning.</summary>
+        public long ReportedReasoning { get; init; }
+    }
 }

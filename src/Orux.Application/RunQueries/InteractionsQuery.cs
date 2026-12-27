@@ -9,14 +9,14 @@ internal sealed record InteractionsQuery(
     : IQuery<List<Decision>>;
 
 internal sealed class InteractionsHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerBlockState Blocks)
     : IQueryHandler<InteractionsQuery, List<Decision>>
 {
     /// <inheritdoc />
     public Result<List<Decision>> Handle(InteractionsQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<List<Decision>>.Success(Blocks.Questions(
                 message.Owner,
                 message.Id,

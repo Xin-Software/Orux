@@ -1,13 +1,15 @@
+using Orux.Core;
+
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
+[LedgerTable("Sessions")]
+internal sealed partial class SqliteSessionStore
 {
-
-    public override long Count() =>
+    public long Count() =>
         db.Scalar<long>("SELECT count(*) FROM sessions");
 
-    public override List<SessionRow> Session(string owner, string id) =>
-        db.Query<SessionRow>(
+    private List<SessionProjection> Details(string owner, string id) =>
+        db.Query<SessionProjection>(
             """
             SELECT s.id,s.workflow,s.revision,s.draft_version AS Version,s.title,
                 coalesce(s.archived,0) AS Archived,s.workspace,s.environment FROM sessions s WHERE
@@ -15,8 +17,8 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             new { owner, id });
 
-    public override List<SessionRow> List(string owner, bool archived) =>
-        db.Query<SessionRow>(
+    private List<SessionProjection> List(string owner, bool archived) =>
+        db.Query<SessionProjection>(
             """
             SELECT s.id,s.workflow,s.revision,s.draft_version AS Version,s.title,
                 coalesce(s.archived,0) AS Archived,s.workspace,s.environment, r.workflow AS
@@ -34,7 +36,7 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             new { owner, archived });
 
-    public override void Insert(NewSession session) =>
+    public void Insert(NewSession session) =>
         db.Execute(
             """
             INSERT INTO sessions(id,owner,workflow,draft_version,workspace,workspace_revision,
@@ -44,21 +46,65 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             session);
 
-    public override int UpdatePublishContext(string session) =>
+    public int UpdatePublishContext(string session) =>
         db.Execute("UPDATE sessions SET revision=revision+1 WHERE id=@session", new { session });
 
-    public override void SetLabel(string id, string? title, bool archived) =>
-        db.Execute(
-            "UPDATE sessions SET title=@title,archived=@archived WHERE id=@id",
-            new { id, title, archived });
+    public Session? Load(string owner, string id) =>
+        Details(owner, id).Select(r => new Session(owner, r.Id, r.Title, r.Archived))
+            .SingleOrDefault();
 
-    public override void PinEnvironment(string id, string environment, string revision) =>
+    public void Save(Session session)
+    {
+        if (db.Execute(
+            """
+            UPDATE sessions SET title=@Title,archived=@Archived WHERE id=@Id AND owner=@Owner
+            """,
+            session) != 1)
+            throw new InvalidOperationException("Session ownership changed.");
+    }
+
+    public RunSession? Get(Catalog catalog, string owner, string id) =>
+        Details(owner, id).Select(r => Project(catalog, r)).SingleOrDefault();
+
+    public List<RunSession> List(Catalog catalog, string owner, bool archived) =>
+        List(owner, archived).ConvertAll(r => Project(catalog, r));
+
+    private static RunSession Project(Catalog catalog, SessionProjection r)
+    {
+        string workflow = r.Workflow;
+        bool draft = r.Version is not null;
+        string? version = draft
+            ? r.Version!
+            : catalog.Active.GetValueOrDefault(workflow)
+                ?? catalog.Builtins.GetValueOrDefault(workflow);
+        return new(r.Id, workflow, r.Revision, version)
+        {
+            Draft = draft,
+            LatestRun = r.LatestWorkflow is null
+                ? null : new SessionRunSummary(r.LatestWorkflow, r.State, r.Created),
+            EnvironmentId = r.Environment,
+            Title = r.Title,
+            Archived = r.Archived,
+            Entry = catalog.Entry(version),
+            WorkspaceId = r.Workspace,
+            Workspace =
+                workflow == "workspace-agent"
+                || catalog
+                    .DesignFor(version)
+                    ?.Rows.Any(
+                        row =>
+                        row.Tools?.Any(t => t is "list_files" or "read_file" or "write_file")
+                        == true) == true,
+        };
+    }
+
+    public void PinEnvironment(string id, string environment, string revision) =>
         Pin(
             "UPDATE sessions SET environment=@environment,environment_revision=@revision " +
             "WHERE id=@id AND environment IS NULL",
             new { id, environment, revision });
 
-    public override void MarkBrainSession(string id) =>
+    public void MarkBrainSession(string id) =>
         Pin("UPDATE sessions SET is_brain=1 WHERE id=@id AND is_brain=0", new { id });
 
     private void Pin(string sql, object parameters)
@@ -67,30 +113,30 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             throw new InvalidDataException("Cannot pin a missing or previously pinned session.");
     }
 
-    public override long? HasSession(string id) =>
+    public long? HasSession(string id) =>
         db.Scalar<long?>("SELECT 1 FROM sessions WHERE id=@id AND is_brain=1", new { id });
 
-    public override long? ReadProtectedWorkflow(string id) =>
+    public long? ReadProtectedWorkflow(string id) =>
         db.Scalar<long?>(
             "SELECT 1 FROM sessions WHERE workflow=@id AND is_brain=1 LIMIT 1",
             new { id });
 
-    public override string? GetEnvironmentBySession(string id) =>
+    public string? GetEnvironmentBySession(string id) =>
         db.Scalar<string>("SELECT environment FROM sessions WHERE id=@id", new { id });
 
-    public override string? GetRevisionBySession(string id) =>
+    public string? GetRevisionBySession(string id) =>
         db.Scalar<string>("SELECT environment_revision FROM sessions WHERE id=@id", new { id });
 
-    public override string? ReadObjectiveProgress(string run) =>
+    public string? ReadObjectiveProgress(string run) =>
         db.Scalar<string>(
             "SELECT substr(environment,2) FROM sessions s " +
             "JOIN runs r ON s.id=r.session WHERE r.id=@run",
             new { run });
 
-    public override string? ReadSessionProfile(string id) =>
+    public string? ReadSessionProfile(string id) =>
         db.Scalar<string>("SELECT substr(environment,2) FROM sessions WHERE id=@id", new { id });
 
-    public override List<string> Request(string session) =>
+    public List<string> Request(string session) =>
         db.Query<string>(
             """
             SELECT 'session/'||@session UNION ALL SELECT 'workspace/'||workspace FROM
@@ -99,4 +145,31 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
                 WHERE id=@session AND environment IS NOT NULL
             """,
             new { session });
+
+    /// <summary>Projects session data from sessions.</summary>
+    private sealed class SessionProjection
+    {
+        /// <summary>Gets the environment.</summary>
+        public string? Environment { get; init; }
+        /// <summary>Gets the title.</summary>
+        public string? Title { get; init; }
+        /// <summary>Gets the workspace.</summary>
+        public string? Workspace { get; init; }
+        /// <summary>Gets the version.</summary>
+        public string? Version { get; init; }
+        /// <summary>Gets the workflow.</summary>
+        public string Workflow { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Indicates whether archived applies.</summary>
+        public bool Archived { get; init; }
+        /// <summary>Gets the latest workflow.</summary>
+        public string? LatestWorkflow { get; init; }
+        /// <summary>Gets the state.</summary>
+        public string State { get; init; } = null!;
+        /// <summary>Gets the created.</summary>
+        public string Created { get; init; } = null!;
+    }
 }

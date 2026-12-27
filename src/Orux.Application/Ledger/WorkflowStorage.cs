@@ -5,7 +5,6 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class LedgerBlockState
 {
-
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
     public int BeginVisit(string run, string visit, WorkflowRow row) =>
         writer.Commands.Send<BeginVisitCommand, int>(
@@ -34,7 +33,7 @@ public sealed partial class LedgerBlockState
         string resultCase)
     {
         long? payload = Records.EvidencePayload(visit, evidence.Body);
-        return writer.Execution.OccurrenceEvidence.InsertWriteEvidence(
+        return writer.Execution.InsertWriteEvidence(
                    visit,
                    direction,
                    port,
@@ -85,7 +84,7 @@ public sealed partial class LedgerBlockState
         {
             ActivityOccurrence observed = Records.Occurrence(owner, run, occurrence);
             JsonElement? contract = EvidenceContract(run, observed, direction, port);
-            return writer.Execution.OccurrenceEvidence.EvidenceValue(
+            return writer.Execution.EvidenceValue(
                        occurrence,
                        direction,
                        port,

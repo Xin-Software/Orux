@@ -10,21 +10,21 @@ public sealed record ReleasePromiseCommand(string Id)
 
 internal sealed class ReleasePromiseHandler(
     PromisesReader promisesReader,
-    BrainTables brainTables,
-    PromiseTables promiseTables)
+    IBrainStore brainStore,
+    IPromiseStore promiseStore)
     : ICommandHandler<ReleasePromiseCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ReleasePromiseCommand message, CancellationToken cancellation)
     {
         string id = message.Id;
-        if (promiseTables.BrainPromises.UpdateReleasePromise(
+        if (promiseStore.UpdateReleasePromise(
                 Now(),
                 id,
                 ReviewPrefix + id,
                 ReconsiderPrefix + id) == 0)
             throw new ApiError(409, "promise_conflict");
-        brainTables.BrainInbox.UpdateReleasePromise(ReviewPrefix + id, ReconsiderPrefix + id);
+        brainStore.UpdateReleasePromise(ReviewPrefix + id, ReconsiderPrefix + id);
         return Result<object>.Success(
             promisesReader.Read(new PromisesQuery(id, Offset: 0, Limit: 100)).Single());
     }

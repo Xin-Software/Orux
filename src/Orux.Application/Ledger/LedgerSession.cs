@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
@@ -8,37 +7,24 @@ internal sealed class LedgerSession
     internal LedgerStorage Storage { get; }
     internal object Sync => Storage.Sync;
 
-    internal LedgerSession(LedgerStorage storage, Catalog catalog)
-    {
-        Storage = storage;
-        Brain = new(this);
-        Checkpoint = new(this);
-        Document = new(this);
-        Execution = new(this);
-        Grant = new(this);
-        Memory = new(this);
-        Promise = new(this);
-        Session = new(this, catalog);
-        Usage = new(this);
-        Workflow = new(this);
-    }
+    internal LedgerSession(LedgerStorage storage) => Storage = storage;
 
-    internal BrainStore Brain { get; }
-    internal CheckpointStore Checkpoint { get; }
-    internal ContextTables Context => Storage.Context;
-    internal ConversationTables Conversation => Storage.Conversation;
-    internal DiscoveryTables Discovery => Storage.Discovery;
-    internal DispatchTables Dispatch => Storage.Dispatch;
-    internal DocumentStore Document { get; }
-    internal ExecutionStore Execution { get; }
-    internal GrantStore Grant { get; }
-    internal MemoryStore Memory { get; }
-    internal PromiseStore Promise { get; }
-    internal RelationshipTables Relationship => Storage.Relationship;
-    internal SessionStore Session { get; }
-    internal TaskTables Task => Storage.Task;
-    internal UsageStore Usage { get; }
-    internal WorkflowStore Workflow { get; }
+    internal IBrainStore Brain => Storage.Brain;
+    internal ICheckpointStore Checkpoint => Storage.Checkpoint;
+    internal IContextStore Context => Storage.Context;
+    internal IConversationStore Conversation => Storage.Conversation;
+    internal IDiscoveryStore Discovery => Storage.Discovery;
+    internal IDispatchStore Dispatch => Storage.Dispatch;
+    internal IDocumentStore Document => Storage.Document;
+    internal IExecutionStore Execution => Storage.Execution;
+    internal IGrantStore Grant => Storage.Grant;
+    internal IMemoryStore Memory => Storage.Memory;
+    internal IPromiseStore Promise => Storage.Promise;
+    internal IRelationshipStore Relationship => Storage.Relationship;
+    internal ISessionStateStore Session => Storage.Session;
+    internal ITaskStore Task => Storage.Task;
+    internal IUsageStore Usage => Storage.Usage;
+    internal IWorkflowStore Workflow => Storage.Workflow;
 
     internal void Changed(string run) => Storage.Changed(run);
     internal void AfterCommit(Action action) => Storage.AfterCommit(action);

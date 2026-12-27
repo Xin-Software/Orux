@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
 using static Orux.Application.Ledger.MemoryRecallIndex;
 
@@ -20,7 +19,7 @@ public sealed partial class ConversationAttention
         HashSet<string> terms = Anchors(query);
         if (terms.Count < 2)
             return null;
-        var turns = writer.Conversation.DialogueTurns.ActivateDialogue(
+        var turns = writer.Conversation.ActivateDialogue(
                         thread,
                         route,
                         before ?? long.MaxValue).Select(r => new

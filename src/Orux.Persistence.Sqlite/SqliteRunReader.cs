@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Orux.Application;
-using Orux.Contracts;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -22,7 +21,7 @@ internal sealed partial class SqliteRunReader(SqliteWriteContext db)
         lock (db.Sync)
         {
             Row? row = db.Query<Row>(Details + " AND id=@id", new { owner, id }).SingleOrDefault();
-            return row == null ? null : Project(row, db.Session.CheckoutRequests.Status(id));
+            return row == null ? null : Project(row, db.Session.Status(id));
         }
     }
 
@@ -34,7 +33,7 @@ internal sealed partial class SqliteRunReader(SqliteWriteContext db)
             Row? row = db.Query<Row>(Details + " AND key=@key", new { owner, key })
                 .SingleOrDefault();
             return row == null ? null : new(
-                row.Fingerprint, Project(row, db.Session.CheckoutRequests.Status(row.Id)));
+                row.Fingerprint, Project(row, db.Session.Status(row.Id)));
         }
     }
 

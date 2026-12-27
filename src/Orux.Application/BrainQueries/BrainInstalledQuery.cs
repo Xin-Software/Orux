@@ -5,14 +5,14 @@ public sealed record BrainInstalledQuery()
     : IQuery<bool>;
 
 internal sealed class BrainInstalledHandler(
-    BrainStore brainStore,
-    LedgerStorage writer)
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<BrainInstalledQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(BrainInstalledQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
-            return Result<bool>.Success(brainStore.Config() != null);
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(brainReader.Config() != null);
     }
 }

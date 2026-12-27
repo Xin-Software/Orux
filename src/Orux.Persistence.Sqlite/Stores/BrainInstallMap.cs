@@ -1,13 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBrainInstallMap(SqliteWriteContext db) : BrainInstallMap
+[LedgerTable("BrainInstall")]
+internal sealed partial class SqliteBrainStore
 {
-    public override object? ReadReserveBrainSetup() =>
+    public object? ReadReserveBrainSetup() =>
         db.Scalar("SELECT id FROM brain_install");
 
-    public override int DeleteConfigureBrain() =>
+    public int DeleteConfigureBrain() =>
         db.Execute("DELETE FROM brain_install");
 
-    public override int InsertReserveBrainSetup() =>
+    public int InsertReserveBrainSetup() =>
         db.Execute("INSERT OR IGNORE INTO brain_install(id) VALUES(1)");
 }

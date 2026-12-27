@@ -96,7 +96,7 @@ internal sealed partial class SchemaInitialization
                         WHEN s.archived=0 THEN s.focus END AS focus
                 FROM brain_promises p JOIN brain_origins o ON o.run=p.source
                 LEFT JOIN followup_subjects s ON s.work='{{Orux
-                    .Core.Storage.SubjectKeys.ReviewPrefix}}'||p.id
+                    .Application.Persistence.SubjectKeys.ReviewPrefix}}'||p.id
                 LEFT JOIN focus_episodes e ON e.event=o.event AND e.archived=0
                 WHERE p.state IN ('open','queued');
             """);

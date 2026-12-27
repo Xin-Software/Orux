@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBudgetWaitsMap(SqliteWriteContext db) : BudgetWaitsMap
+[LedgerTable("BudgetWaits")]
+internal sealed partial class SqliteUsageStore
 {
-    public override int InsertAwaitAllowance(string run, string eventArg, long reset) =>
+    public int InsertAwaitAllowance(string run, string eventArg, long reset) =>
         db.Execute(
             """
             INSERT INTO budget_waits(run, event, reset) VALUES(@run,@eventArg,@reset)

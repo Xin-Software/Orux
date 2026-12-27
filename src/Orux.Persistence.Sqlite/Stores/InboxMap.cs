@@ -1,14 +1,15 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteInboxMap(SqliteWriteContext db) : InboxMap
+[LedgerTable("Inbox")]
+internal sealed partial class SqliteExecutionStore
 {
-    public override object? GetEventByRun(string run) =>
+    public object? GetEventByRun(string run) =>
         db.Scalar("SELECT event FROM inbox WHERE run=@run", new { run });
 
-    public override object? GetValueByRun(string run) =>
+    public object? GetValueByRun(string run) =>
         db.Scalar("SELECT value FROM inbox WHERE run=@run", new { run });
 
-    public override object? ReadReceiveEvent(string id) =>
+    public object? ReadReceiveEventInbox(string id) =>
         db.Scalar(
             """
             SELECT digest FROM inbox WHERE event=@id UNION ALL SELECT digest FROM callbacks
@@ -16,7 +17,7 @@ internal sealed class SqliteInboxMap(SqliteWriteContext db) : InboxMap
             """,
             new { id });
 
-    public override int InsertReceiveEvent(
+    public int InsertReceiveEvent(
         string eventArg,
         string run,
         string value,

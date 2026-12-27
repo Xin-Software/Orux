@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
 internal sealed partial class ResourceAccounting(
@@ -11,7 +9,7 @@ internal sealed partial class ResourceAccounting(
 {
     // The two indexes bind continuations to an event or item, independent of session reuse.
     internal object CumulativeProgress(BrainReceipt item, bool discovery) =>
-        writer.Usage.Attempts.CumulativeProgress(
+        writer.Usage.CumulativeProgress(
                                 discovery,
                                 discovery ? item.Text : item.EventId).Select(r => new
                                 {
@@ -25,7 +23,7 @@ internal sealed partial class ResourceAccounting(
                                 }).Single();
 
     internal object RecentCommands(string run) =>
-        writer.Dispatch.LocalCalls.RecentCommands(run).Select(r => new
+        writer.Dispatch.RecentCommands(run).Select(r => new
         {
             callId = r.Id,
             status = r.Status,
@@ -36,6 +34,6 @@ internal sealed partial class ResourceAccounting(
 
     internal object? CurrentObjective(BrainReceipt item, bool discovery) =>
         discovery
-            ? writer.Discovery.DiscoveryItems.ReadCurrentObjective(item.RunId)
-            : writer.Conversation.FocusPins.GetObjectiveByEvent(item.EventId);
+            ? writer.Discovery.ReadCurrentObjective(item.RunId)
+            : writer.Conversation.GetObjectiveByEvent(item.EventId);
 }

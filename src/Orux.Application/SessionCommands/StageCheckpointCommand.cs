@@ -12,7 +12,7 @@ internal sealed record StageCheckpointCommand(
     : ICommand<int>;
 
 internal sealed class StageCheckpointHandler(
-    ContextTables contextTables,
+    IContextStore contextStore,
     LedgerSessions ledger)
     : ICommandHandler<StageCheckpointCommand, int>
 {
@@ -21,7 +21,7 @@ internal sealed class StageCheckpointHandler(
     {
         string run = message.Run;
         if (
-            contextTables.Contexts.ReadStageCheckpoint(run) == null
+            contextStore.ReadStageCheckpoint(run) == null
     )
             return Result<int>.Success(0);
         ledger.Checkpoint(run, message.Activity, message.Binding);

@@ -13,7 +13,7 @@ internal sealed partial class ResourceAccounting
             throw new ApiError(422, "invalid_layer");
         lock (writer.Sync)
         {
-            var rows = writer.Brain.BrainOrigins.BrainResources(
+            var rows = writer.Brain.BrainResources(
                            Fields.Text(request, "eventId", 512),
                            Fields.Text(request, "itemId", 128),
                            Fields.Text(request, "runId", 128),
@@ -49,7 +49,7 @@ internal sealed partial class ResourceAccounting
     private object DirectUsage(string run)
     {
         RecordPage<ModelInvocationRecord> page = Records.ModelInvocations("local", run, limit: 64);
-        var recalls = writer.Usage.RecallReceipts.DirectUsage(run).Select(r => new
+        var recalls = writer.Usage.DirectUsage(run).Select(r => new
         {
             id = r.Id,
             visit = r.Visit,
@@ -63,7 +63,7 @@ internal sealed partial class ResourceAccounting
             attempts = page.Items,
             attemptCursor = page.NextCursor,
             pressure = Effort.ExecutionPressure(run),
-            toolCalls = writer.Dispatch.LocalCalls.ReadDirectUsage(run),
+            toolCalls = writer.Dispatch.ReadDirectUsage(run),
             recalls,
             cost = (decimal?)null,
             currency = (string?)null,
@@ -75,12 +75,12 @@ internal sealed partial class LedgerAccounting
 {
     // Count reservations including interrupted calls. A replayed settlement never adds a charge.
     internal long RecentDiscoveryRequests() =>
-        (long)writer.Usage.Attempts.ReadRecentDiscoveryRequests(
+        (long)writer.Usage.ReadRecentDiscoveryRequests(
                                 DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))!;
 
     private void CheckDiscoveryBudget(string root)
     {
-        if (writer.Discovery.DiscoveryConfig.ReadCheckDiscoveryBudget(root)
+        if (writer.Discovery.ReadCheckDiscoveryBudget(root)
             is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }

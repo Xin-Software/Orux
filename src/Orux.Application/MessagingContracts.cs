@@ -1,5 +1,3 @@
-using Orux.Domain;
-
 namespace Orux.Application;
 
 /// <summary>Identifies a state transition and its result type.</summary>

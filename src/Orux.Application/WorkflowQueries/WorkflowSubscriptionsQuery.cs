@@ -5,17 +5,17 @@ public sealed record WorkflowSubscriptionsQuery(string Thread)
     : IQuery<object>;
 
 internal sealed class WorkflowSubscriptionsHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<WorkflowSubscriptionsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(WorkflowSubscriptionsQuery message, CancellationToken cancellation)
     {
         string thread = message.Thread;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<object>.Success(
-                executionTables.WorkflowSubscriptions.WorkflowSubscriptions(thread)
+                executionReader.WorkflowSubscriptions(thread)
                 .Select(r => new
                 {
                     runId = r.Id,

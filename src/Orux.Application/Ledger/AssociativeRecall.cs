@@ -54,7 +54,7 @@ public sealed partial class MemoryRecallIndex
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
                 return [];
             string[] words = Words(situation).Take(128).ToArray();
-            if (words.Length == 0 || writer.Document.MemoryTerms.ReadReminders() == null)
+            if (words.Length == 0 || writer.Document.ReadReminders() == null)
                 return [];
             string profile = IsDiscovery(item.EventId)
                 ? OriginProfile(item.RunId) : Profiles.CommandProfile(item.RunId) ?? "none";
@@ -78,10 +78,10 @@ public sealed partial class MemoryRecallIndex
 
     // Discovery uses the environment of the original event, never its own command authority.
     internal string OriginProfile(string run) =>
-        writer.Discovery.DiscoveryItems.ReadOriginProfile(run) as string ?? "none";
+        writer.Discovery.ReadOriginProfile(run) as string ?? "none";
 
     private List<Reminder> Associated(string[] words, string profile, string run) =>
-        writer.Document.MemoryTerms.Associated(
+        writer.Document.Associated(
                                 JsonSerializer.Serialize(words.Distinct()),
                                 " " + string.Join(' ', words) + " ",
                                 profile,
@@ -101,7 +101,7 @@ public sealed partial class MemoryRecallIndex
         Func<Reminder, ExperienceSummary?> history)
     {
         (int count, int spent) =
-            writer.Document.MemoryPresentations.Present(run)
+            writer.Document.Present(run)
                 .Select(r => (r.Count, r.Bytes)).Single();
         // Reserve the JSON property, brackets and separators once per response.
         const int overhead = 24;
@@ -117,7 +117,7 @@ public sealed partial class MemoryRecallIndex
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;
-            writer.Document.MemoryPresentations.InsertPresent(
+            writer.Document.InsertPresent(
                 run,
                 match.Id,
                 match.Revision,

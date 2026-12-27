@@ -17,7 +17,7 @@ internal sealed record RecordActivityCommand(
     : ICommand<int>;
 
 internal sealed class RecordActivityHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
     : ICommandHandler<RecordActivityCommand, int>
@@ -35,7 +35,7 @@ internal sealed class RecordActivityHandler(
         string now = Now();
         if (message.Authored && ownerOccurrence == null)
         {
-            executionTables.ActivityOccurrences.InsertRecordActivity(
+            executionStore.InsertRecordActivity(
                 run,
                 message.Occurrence,
                 message.Activity,
@@ -49,7 +49,7 @@ internal sealed class RecordActivityHandler(
         else if (ownerOccurrence != null && message.OwnerActivity != null &&
             message.Phase is "dispatch" or "background" or "delivery")
         {
-            executionTables.ActivityOccurrences.UpdateRecordActivity(
+            executionStore.UpdateRecordActivity(
                 run,
                 ownerOccurrence,
                 now,

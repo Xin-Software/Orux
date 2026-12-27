@@ -11,14 +11,14 @@ public sealed record CandidatesQuery(
     : IQuery<object>;
 
 internal sealed class CandidatesHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     MemoryRecallIndex ledger)
     : IQueryHandler<CandidatesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(CandidatesQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<object>.Success(new
             {
                 message.Matches.SemanticComplete,

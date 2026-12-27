@@ -8,8 +8,8 @@ public sealed record AttentionCuesQuery(string? Previous)
 
 internal sealed class AttentionCuesHandler(
     LimitsForAttentionReader limitsForAttentionReader,
-    ConversationTables conversationTables,
-    LedgerStorage writer,
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader,
     ConversationAttention ledger)
     : IQueryHandler<AttentionCuesQuery, object>
 {
@@ -17,10 +17,10 @@ internal sealed class AttentionCuesHandler(
     public Result<object> Handle(AttentionCuesQuery message, CancellationToken cancellation)
     {
         string? previous = message.Previous;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             var cues =
-                conversationTables.FocusEpisodes.AttentionCues(previous, RecentSubjects)
+                conversationReader.AttentionCues(previous, RecentSubjects)
                     .Select(r => new
                     {
                         id = r.Id,

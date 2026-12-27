@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainQueries;
 
 /// <summary>Requests installed settings data.</summary>
@@ -7,8 +5,8 @@ public sealed record InstalledSettingsQuery()
     : IQuery<BrainSettings>;
 
 internal sealed class InstalledSettingsHandler(
-    BrainStore brainStore,
-    LedgerStorage writer)
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<InstalledSettingsQuery, BrainSettings>
 {
     /// <inheritdoc />
@@ -16,7 +14,7 @@ internal sealed class InstalledSettingsHandler(
         InstalledSettingsQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
-            return Result<BrainSettings>.Success(brainStore.RequireBrain().Settings);
+        lock (ledgerReader.Sync)
+            return Result<BrainSettings>.Success(brainReader.RequireBrain().Settings);
     }
 }

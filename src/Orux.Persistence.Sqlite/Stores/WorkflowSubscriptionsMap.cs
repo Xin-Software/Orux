@@ -1,11 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWorkflowSubscriptionsMap(
-    SqliteWriteContext db) : WorkflowSubscriptionsMap
+[LedgerTable("WorkflowSubscriptions")]
+internal sealed partial class SqliteExecutionStore
 {
-
-    public override List<OutstandingWorkRow> OutstandingWork(string thread) =>
-        db.Query<OutstandingWorkRow>(
+    public List<OutstandingWorkProjection> OutstandingWork(string thread) =>
+        db.Query<OutstandingWorkProjection>(
             """
             SELECT r.id,r.state FROM workflow_subscriptions s JOIN runs r ON s.run=r.id
             WHERE s.thread=@thread AND r.state NOT IN ('completed','cancelled','failed')
@@ -13,7 +12,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { thread });
 
-    public override object? ReadNotifySubscribers(string run) =>
+    public object? ReadNotifySubscribers(string run) =>
         db.Scalar(
             """
             SELECT s.run,s.thread FROM workflow_subscriptions s
@@ -21,9 +20,9 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { run });
 
-    public override List<WorkflowSubscriptionsRow> WorkflowSubscriptions(
+    public List<WorkflowSubscriptionsProjection> WorkflowSubscriptions(
         string thread) =>
-        db.Query<WorkflowSubscriptionsRow>(
+        db.Query<WorkflowSubscriptionsProjection>(
             """
             SELECT r.id,r.state,i.parent,r.session,r.version
             FROM workflow_subscriptions s JOIN runs r ON r.id=s.run
@@ -32,7 +31,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { thread });
 
-    public override int InsertSubscribeInitiator(string run, string eventId) =>
+    public int InsertSubscribeInitiator(string run, string eventId) =>
         db.Execute(
             """
             INSERT INTO workflow_subscriptions(run, thread) SELECT @run,thread FROM brain_inbox
@@ -40,7 +39,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { run, eventId });
 
-    public override int InsertSubscribeWorkflow(string run, string thread) =>
+    public int InsertSubscribeWorkflow(string run, string thread) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_subscriptions(run, thread) VALUES(@run,@thread)

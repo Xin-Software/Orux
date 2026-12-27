@@ -14,7 +14,7 @@ public sealed record ExploreCommand(
     : ICommand<object>;
 
 internal sealed class ExploreHandler(
-    DocumentTables documentTables,
+    IDocumentStore documentStore,
     ReferenceCollection ledger)
     : ICommandHandler<ExploreCommand, object>
 {
@@ -36,7 +36,7 @@ internal sealed class ExploreHandler(
         if (offset is < 0 or >= 64)
             throw new ApiError(422, "invalid_offset");
         string now = Now();
-        var claims = documentTables.ApprovedReferences.Explore(
+        var claims = documentStore.Explore(
                          terms,
                          offset,
                          Guid.NewGuid().ToString("N")).Select(r => new

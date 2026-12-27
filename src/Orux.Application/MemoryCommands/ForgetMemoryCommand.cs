@@ -8,7 +8,7 @@ internal sealed record ForgetMemoryCommand(
     long ExpectedRevision)
     : ICommand<MemoryRevision>;
 
-internal sealed class ForgetMemoryHandler(MemoryStore ledger)
+internal sealed class ForgetMemoryHandler(IMemoryStore ledger)
     : ICommandHandler<ForgetMemoryCommand, MemoryRevision>
 {
     /// <inheritdoc />
@@ -16,15 +16,9 @@ internal sealed class ForgetMemoryHandler(MemoryStore ledger)
         ForgetMemoryCommand message,
         CancellationToken cancellation)
     {
-        long id = ledger.OperatorMemories.FindVisibleId(
-                        message.Owner,
-                        message.Run,
-                        message.ExpectedRevision) ?? throw new ApiError(409, "memory_conflict");
-        ledger.MemorySearch.Delete(id);
-        ledger.MemoryRevisions.Delete(id);
-        // Preserve the revision so an old edit cannot recreate forgotten content.
-        ledger.OperatorMemories.MarkForgotten(id);
-        return Result<MemoryRevision>.Success(
-            new MemoryRevision(message.Run, message.ExpectedRevision + 1));
+        MemoryNote? current = ledger.Load(message.Owner, message.Run);
+        if (current?.Forget(message.ExpectedRevision) is not { } next || !ledger.Save(next))
+            throw new ApiError(409, "memory_conflict");
+        return Result<MemoryRevision>.Success(new MemoryRevision(next.Run, next.Revision));
     }
 }

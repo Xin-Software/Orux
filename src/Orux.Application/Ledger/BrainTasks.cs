@@ -13,7 +13,7 @@ internal sealed partial class WorkflowCalls
             ? ":" + Profiles.CurrentProfile(writer.Brain.RequireBrain().Active)
                 : permit.Environment;
         bool special = id is ":host" or ":sandbox";
-        writer.Execution.Invocations.UpdateStartTask(child);
+        writer.Execution.UpdateStartTask(child);
         Sessions.DelegateSession(
             "local",
             parent,
@@ -27,7 +27,7 @@ internal sealed partial class WorkflowCalls
     }
 
     internal bool ApprovedTaskSession(string run, string session) =>
-        writer.Execution.Invocations.ReadApprovedTaskSession(run, session) != null;
+        writer.Execution.ReadApprovedTaskSession(run, session) != null;
 
     internal JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {

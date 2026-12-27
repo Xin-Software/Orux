@@ -1,20 +1,20 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpisodesMap
+[LedgerTable("FocusEpisodes")]
+internal sealed partial class SqliteConversationStore
 {
-
-    public override List<AccessesRow> Accesses(string id) =>
-        db.Query<AccessesRow>(
+    public List<AccessesProjection> Accesses(string id) =>
+        db.Query<AccessesProjection>(
             """
             SELECT seq,event,accessed FROM focus_episodes
             WHERE focus=@id AND archived=0 ORDER BY seq DESC LIMIT 8
             """,
             new { id });
 
-    public override List<AttentionCuesRow> AttentionCues(
+    public List<AttentionCuesProjection> AttentionCues(
         string? previous,
         int recentSubjects) =>
-        db.Query<AttentionCuesRow>(
+        db.Query<AttentionCuesProjection>(
             """
             SELECT id,objective,revision, substr(cue,1,128) AS Cue, (SELECT count(*) FROM
                 focus_episodes
@@ -24,12 +24,12 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { previous, recentSubjects });
 
-    public override List<ContextHistoryRow> ContextHistory(
+    public List<FocusEpisodesContextHistoryProjection> ContextHistoryFocusEpisodes(
         string id,
         long after,
         bool archive,
         bool pendingOnly) =>
-        db.Query<ContextHistoryRow>(
+        db.Query<FocusEpisodesContextHistoryProjection>(
             """
             SELECT e.seq,e.event,b.message,b.reply,e.processed,e.archived,b.run
             FROM focus_episodes e JOIN brain_inbox b USING(event)
@@ -38,7 +38,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id, after, archive, pendingOnly });
 
-    public override List<string> EmergencyCue(string id, int pageLimit) =>
+    public List<string> EmergencyCue(string id, int pageLimit) =>
         db.Query<string>(
             """
             SELECT substr(b.message,1,64)||' → '||substr(b.reply,1,96)
@@ -47,8 +47,8 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id, pageLimit });
 
-    public override List<ExperiencesRow> Experiences(string id) =>
-        db.Query<ExperiencesRow>(
+    public List<ExperiencesProjection> Experiences(string id) =>
+        db.Query<ExperiencesProjection>(
             """
             SELECT e.event,e.focus,i.run,i.created, CASE WHEN length(i.message)<=1024 THEN
                 i.message
@@ -67,11 +67,11 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id });
 
-    public override long? HasEvent(string eventId) =>
+    public long? HasEventFocusEpisodes(string eventId) =>
         db.Scalar<long?>("SELECT 1 FROM focus_episodes WHERE event=@eventId", new { eventId });
 
-    public override IEnumerable<AttentionRow> ReadAttention(string id, int limit) =>
-        db.Stream<AttentionRow>(
+    public IEnumerable<AttentionProjection> ReadAttentionFocusEpisodes(string id, int limit) =>
+        db.Stream<AttentionProjection>(
             """
             SELECT b.event,b.message,b.reply FROM focus_episodes e
             JOIN brain_inbox b ON b.event=e.event
@@ -79,7 +79,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id, limit });
 
-    public override object? ReadConsolidate(string events) =>
+    public object? ReadConsolidate(string events) =>
         db.Scalar(
             """
             SELECT count(*) FROM focus_episodes WHERE event IN
@@ -87,7 +87,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { events });
 
-    public override object? ReadDiscoverySources(string events) =>
+    public object? ReadDiscoverySources(string events) =>
         db.Scalar(
             """
             SELECT count(*) FROM focus_episodes JOIN brain_inbox USING(event)
@@ -96,7 +96,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { events });
 
-    public override object? ReadOfferReduction(string id) =>
+    public object? ReadOfferReduction(string id) =>
         db.Scalar(
             """
             SELECT event FROM focus_episodes WHERE focus=@id AND archived=0
@@ -104,7 +104,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id });
 
-    public override object? ReadPreviousSubject(string thread) =>
+    public object? ReadPreviousSubject(string thread) =>
         db.Scalar(
             """
             SELECT e.focus FROM focus_episodes e JOIN brain_inbox b USING(event)
@@ -114,7 +114,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { thread });
 
-    public override object? ReadRetainedRun(string id) =>
+    public object? ReadRetainedRun(string id) =>
         db.Scalar(
             """
             SELECT b.run FROM focus_episodes JOIN brain_inbox b USING(event)
@@ -122,11 +122,11 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id });
 
-    public override List<RelatedEpisodesRow> RelatedEpisodes(
+    public List<RelatedEpisodesProjection> RelatedEpisodes(
         string events,
         string topic,
         int limit) =>
-        db.Query<RelatedEpisodesRow>(
+        db.Query<RelatedEpisodesProjection>(
             """
             WITH recent AS (
                 SELECT event FROM focus_episodes ORDER BY rowid DESC LIMIT 128
@@ -143,7 +143,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { events, topic, limit });
 
-    public override List<string> ReplaceFocus(string id) =>
+    public List<string> ReplaceFocus(string id) =>
         db.Query<string>(
             """
             SELECT event FROM focus_episodes WHERE focus=@id AND processed=0 AND archived=0
@@ -151,8 +151,8 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id });
 
-    public override List<SourceEdgesRow> SourceEdges(string eventId) =>
-        db.Query<SourceEdgesRow>(
+    public List<SourceEdgesProjection> SourceEdges(string eventId) =>
+        db.Query<SourceEdgesProjection>(
             """
             SELECT 'inSubject' AS Kind, 'subject:'||focus AS Target FROM focus_episodes WHERE
                 event=@eventId AND archived=0
@@ -166,11 +166,11 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { eventId });
 
-    public override List<WorkingContextsRow> WorkingContexts(
+    public List<WorkingContextsProjection> WorkingContexts(
         long limit,
         long offset,
         string? previous) =>
-        db.Query<WorkingContextsRow>(
+        db.Query<WorkingContextsProjection>(
             """
             SELECT id,objective,revision,level,size,cue,visits, last_use AS LastUse, (SELECT
                 coalesce(max(seq),0) FROM focus_episodes)-activity AS Intervening, (SELECT
@@ -181,7 +181,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { limit, offset, previous });
 
-    public override int InsertRecordEpisode(
+    public int InsertRecordEpisode(
         string eventId,
         string focus,
         string reply,
@@ -209,7 +209,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { eventId, focus, reply, lastUse, objective });
 
-    public override int UpdateReduceFocus(string id, string next) =>
+    public int UpdateReduceFocus(string id, string next) =>
         db.Execute(
             """
             UPDATE focus_episodes SET detail=0 WHERE focus=@id
@@ -217,7 +217,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id, next });
 
-    public override int UpdateReplaceFocus(string id, string events, string level) =>
+    public int UpdateReplaceFocus(string id, string events, string level) =>
         db.Execute(
             """
             UPDATE focus_episodes SET processed=1 WHERE focus=@id
@@ -228,7 +228,7 @@ internal sealed class SqliteFocusEpisodesMap(SqliteWriteContext db) : FocusEpiso
             """,
             new { id, events, level });
 
-    public override int UpdateStoreRepresentation(string id) =>
+    public int UpdateEpisode(string id) =>
         db.Execute(
             """
             UPDATE focus_episodes SET archived=1,detail=0 WHERE focus=@id;

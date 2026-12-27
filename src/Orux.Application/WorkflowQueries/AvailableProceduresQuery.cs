@@ -8,7 +8,7 @@ public sealed record AvailableProceduresQuery(string Run)
     : IQuery<object>;
 
 internal sealed class AvailableProceduresHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     ProcedureAuthority ledger)
     : IQueryHandler<AvailableProceduresQuery, object>
 {
@@ -16,7 +16,7 @@ internal sealed class AvailableProceduresHandler(
     public Result<object> Handle(AvailableProceduresQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (ledger.AuthorityFor(run) is not { } grant)
                 return Result<object>.Success(Array.Empty<object>());

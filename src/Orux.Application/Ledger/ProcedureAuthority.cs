@@ -1,13 +1,11 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.Ledger;
 
 internal sealed partial class ProcedureAuthority
 {
-    internal sealed record ProcedureBinding(string Version, string GrantId);
     internal const string CreateOperation = "workflow/manage/create";
     internal const string ReviseOperation = "workflow/manage/revise";
 
@@ -19,7 +17,7 @@ internal sealed partial class ProcedureAuthority
                 != config.Active.Version || !writer.Queries.Get<GrantCurrentQuery, bool>(
                     new GrantCurrentQuery(binding.GrantId)).Value)
             return null;
-        if (writer.Brain.BrainInbox.ReadProcedureAuthority(run, config.Active.SessionId)
+        if (writer.Brain.ReadProcedureAuthority(run, config.Active.SessionId)
             is not string source || !IsOperatorEvent(source))
             return null;
         return Access.ActiveGrant(binding.GrantId);
@@ -39,14 +37,14 @@ internal sealed partial class ProcedureAuthority
         if (Catalog.Available(target))
             return true;
         // The unpublished binding is visible only to this activation while its grant is current.
-        return writer.Workflow.ProcedureTrials.CallableAvailable(parent, target.Binding)
+        return writer.Workflow.CallableAvailable(parent, target.Binding)
             .Select(r => (Grant: r.GrantId, Create: r.Creation)).ToList().Any(
                 trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant);
     }
 
     internal bool ProtectedWorkflow(string id) =>
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
-            || writer.Session.Sessions.ReadProtectedWorkflow(id) != null;
+            || writer.Session.ReadProtectedWorkflow(id) != null;
 
     internal bool Vacant(string id)
     {

@@ -7,8 +7,8 @@ internal sealed record ClaimCommand(bool Foreground, bool? Discovery)
 
 internal sealed class ClaimHandler(
     IRunDispatchReader reader,
-    ExecutionTables executionTables,
-    UsageTables usageTables,
+    IExecutionStore executionStore,
+    IUsageStore usageStore,
     LedgerAccounting accounting,
     BudgetPolicy Budget,
     LedgerToolOperations Tools,
@@ -20,7 +20,7 @@ internal sealed class ClaimHandler(
     public Result<(Run, string)?> Handle(ClaimCommand message, CancellationToken cancellation)
     {
         ledger.ExpireExecutions();
-        bool allowStart = usageTables.OperatingHolds.ReadClaim() == null
+        bool allowStart = usageStore.ReadClaim() == null
             || accounting.OpenForNewWork();
         if (reader.Next(message.Foreground, message.Discovery, allowStart) is not { } next
             || !Budget.ReleaseExecution(next.Run))
@@ -31,12 +31,12 @@ internal sealed class ClaimHandler(
             || next.Run.State == "resuming"
             && (
                 Catalog.DesignFor(next.Run.WorkflowVersion) != null
-                || executionTables.Invocations.ReadClaim(next.Run.RunId) != null))
+                || executionStore.ReadClaim(next.Run.RunId) != null))
         {
             ledger.Change(next.Run.RunId, "running");
             next.Run = next.Run with { State = "running" };
         }
-        executionTables.Dispatching.InsertClaim(next.Run.RunId);
+        executionStore.InsertClaim(next.Run.RunId);
         return Result<(Run, string)?>.Success(next);
     }
 }

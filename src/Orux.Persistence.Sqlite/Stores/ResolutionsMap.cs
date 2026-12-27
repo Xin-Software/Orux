@@ -1,16 +1,16 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteResolutionsMap(SqliteWriteContext db) : ResolutionsMap
+[LedgerTable("Resolutions")]
+internal sealed partial class SqliteExecutionStore
 {
-
-    public override List<ResolvedRow> Resolved(string run) =>
-        db.Query<ResolvedRow>(
+    public List<ResolvedProjection> Resolved(string run) =>
+        db.Query<ResolvedProjection>(
             """
             SELECT type,id,revision FROM resolutions WHERE run=@run ORDER BY rowid LIMIT 128
             """,
             new { run });
 
-    public override int InsertWriteResolution(
+    public int InsertWriteResolution(
         string run,
         string type,
         string resourceId,

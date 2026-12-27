@@ -1,6 +1,4 @@
-using static Orux.Application.Ledger.BrainInbox;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.BrainCommands;
@@ -11,7 +9,7 @@ internal sealed record ReceiveBrainMessageCommand(
     : ICommand<BrainReceipt>;
 
 internal sealed class ReceiveBrainMessageHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     LedgerStorage writer,
     GrantAuthority Access,
     BudgetPolicy Budget,
@@ -28,8 +26,8 @@ internal sealed class ReceiveBrainMessageHandler(
         BrainMessage message = requestData.Message;
         string? grant = requestData.Grant;
         BrainReceipt? prior =
-            brainStore.BrainInbox.ReceiveBrainMessage(message.EventId)
-                .Select(Receipt).SingleOrDefault();
+            brainStore.ReceiveBrainMessage(message.EventId)
+                .SingleOrDefault();
         if (prior != null)
             return Result<BrainReceipt>.Success(ledger.CheckRetry(message, prior));
         BrainConfig config = brainStore.RequireBrain();
@@ -43,7 +41,7 @@ internal sealed class ReceiveBrainMessageHandler(
             Budget.CheckSource(message, grant);
             Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
         }
-        brainStore.BrainInbox.InsertReceiveBrainMessage(
+        brainStore.InsertReceiveBrainMessage(
             message.EventId,
             message.ConversationId,
             message.Text,
@@ -53,7 +51,7 @@ internal sealed class ReceiveBrainMessageHandler(
             Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
         writer.AfterCommit(Runs.Wake);
         return Result<BrainReceipt>.Success(
-            brainStore.BrainInbox.ReceiveBrainMessage(message.EventId)
-            .Select(Receipt).Single());
+            brainStore.ReceiveBrainMessage(message.EventId)
+            .Single());
     }
 }

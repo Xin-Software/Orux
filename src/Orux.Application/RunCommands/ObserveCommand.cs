@@ -10,7 +10,7 @@ internal sealed record ObserveCommand(
     : ICommand<int>;
 
 internal sealed class ObserveHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     Catalog catalog,
     LedgerToolOperations tools,
     WorkflowCalls calls,
@@ -23,7 +23,7 @@ internal sealed class ObserveHandler(
         Run run = message.Run;
         string state = message.State;
         JsonElement? result = message.Result;
-        if ((string?)executionTables.Runs.GetStateById(run.RunId) != run.State)
+        if ((string?)executionStore.GetStateById(run.RunId) != run.State)
             return Result<int>.Success(0);
         if (state == "completed")
             (state, result) = ledger.CompleteRun(run, result);

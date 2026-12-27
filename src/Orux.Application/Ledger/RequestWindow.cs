@@ -8,12 +8,12 @@ internal sealed partial class LedgerAccounting
     internal void RecordWindow(string run, string? visit, string attempt, OutputLimit output)
     {
         if (output.Sections is { } report)
-            writer.Usage.Attempts.RecordWindow(
+            writer.Usage.RecordWindow(
                 attempt,
                 System.Text.Json.JsonSerializer.Serialize(report));
         if (visit == null || output.Context is not { } context)
             return;
-        writer.Execution.ActivityOccurrences.UpdateRecordWindow(
+        writer.Execution.UpdateRecordWindow(
             run,
             visit,
             attempt,

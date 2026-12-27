@@ -1,11 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteMemoryRevisionsMap(SqliteWriteContext db) : MemoryRevisionsMap
+[LedgerTable("MemoryRevisions")]
+internal sealed partial class SqliteMemoryStore
 {
-    public override int Delete(long id) =>
+    private int RemoveRevisions(long id) =>
         db.Execute("DELETE FROM memory_revisions WHERE memory=@id", new { id });
 
-    public override int Insert(long memory, long revision, string text) =>
+    private int RecordRevision(long memory, long revision, string text) =>
         db.Execute(
             """
             INSERT INTO memory_revisions(memory,revision,document) VALUES(@memory,@revision,

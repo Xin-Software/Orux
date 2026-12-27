@@ -9,7 +9,7 @@ internal sealed record ChildSessionsCommand(
     : ICommand<object>;
 
 internal sealed class ChildSessionsHandler(
-    SessionTables sessionTables,
+    ISessionStateStore sessionStore,
     LedgerSessions ledger)
     : ICommandHandler<ChildSessionsCommand, object>
 {
@@ -21,18 +21,18 @@ internal sealed class ChildSessionsHandler(
         if (message.Close != null)
         {
             string child =
-                sessionTables.ChildSessions.ReadChildSessionsSession(
+                sessionStore.ReadChildSessionsSession(
                     parent,
                     message.Close) as string
                 ?? throw new ApiError(404, "unknown_child_session");
             if (
-                sessionTables.ChildSessions.ReadChildSessions(child, parent) != null
+                sessionStore.ReadChildSessions(child, parent) != null
             )
                 throw new ApiError(409, "child_session_busy");
-            sessionTables.ChildSessions.UpdateChildSessions(child);
+            sessionStore.UpdateChildSessions(child);
         }
         return Result<object>.Success(
-            sessionTables.ChildSessions.ChildSessions(parent).Select(r => new
+            sessionStore.ChildSessions(parent).Select(r => new
             {
                 name = r.Name,
                 sessionId = r.Session,

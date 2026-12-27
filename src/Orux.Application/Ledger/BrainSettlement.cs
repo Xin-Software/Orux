@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.Ledger;
@@ -10,6 +9,6 @@ internal sealed partial class BrainDispositionStore(
     {
         if (EventGrant(item.EventId) != null)
             return false;
-        return writer.Conversation.FocusPins.ReadRetainEpisode(item.EventId, run.RunId) != null;
+        return writer.Conversation.ReadRetainEpisode(item.EventId, run.RunId) != null;
     }
 }

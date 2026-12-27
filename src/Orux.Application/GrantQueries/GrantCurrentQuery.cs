@@ -5,16 +5,16 @@ public sealed record GrantCurrentQuery(string? Id)
     : IQuery<bool>;
 
 internal sealed class GrantCurrentHandler(
-    GrantTables grantTables,
-    LedgerStorage writer)
+    IGrantReader grantReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<GrantCurrentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(GrantCurrentQuery message, CancellationToken cancellation)
     {
         string? id = message.Id;
-        lock (writer.Sync)
-            return Result<bool>.Success(id == null || grantTables.BearerGrants.ReadGrantCurrent(
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(id == null || grantReader.ReadGrantCurrent(
                                 id,
                                 DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != null);
     }

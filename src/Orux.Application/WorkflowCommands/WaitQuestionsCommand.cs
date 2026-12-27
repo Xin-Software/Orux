@@ -7,7 +7,7 @@ internal sealed record WaitQuestionsCommand(
     : ICommand<int>;
 
 internal sealed class WaitQuestionsHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerBlockState ledger)
     : ICommandHandler<WaitQuestionsCommand, int>
@@ -22,17 +22,17 @@ internal sealed class WaitQuestionsHandler(
         // A native completion may commit after this dispatcher's state read.
         // Preserve its durable wakeup; the next dispatch reconciles the fresh checkpoint.
         if (run.State == "running"
-            && executionTables.Runs.GetStateById(run.RunId) is string current && current ==
+            && executionStore.GetStateById(run.RunId) is string current && current ==
                 "resuming")
             return Result<int>.Success(0);
         if (message.Quiescent)
-            executionTables.Runs.MarkQuiet(run.RunId);
+            executionStore.MarkQuiet(run.RunId);
         else
-            executionTables.Runs.ClearQuiet(run.RunId);
+            executionStore.ClearQuiet(run.RunId);
         ledger.Calls.ArmCalls(run.RunId, visits);
         foreach (string v in visits)
             if (
-                executionTables.BlockQuestions.UpdateWaitQuestions(v, run.RunId) > 0
+                executionStore.UpdateWaitQuestions(v, run.RunId) > 0
             )
                 writer.DescendantProjectionChanged(run.RunId);
         ledger.Runs.Change(

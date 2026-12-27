@@ -1,16 +1,17 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteOperatingAdmissionsMap(SqliteWriteContext db) : OperatingAdmissionsMap
+[LedgerTable("OperatingAdmissions")]
+internal sealed partial class SqliteUsageStore
 {
-    public override long? HasRoot(string root) =>
+    public long? HasRoot(string root) =>
         db.Scalar<long?>("SELECT 1 FROM operating_admissions WHERE root=@root", new { root });
 
-    public override long? ReadAdmitted(string stimulus) =>
+    public long? ReadAdmitted(string stimulus) =>
         db.Scalar<long?>(
             "SELECT 1 FROM active_admissions WHERE stimulus=@stimulus LIMIT 1",
             new { stimulus });
 
-    public override int InsertAdmitOperating(string root, string stimulus, long period) =>
+    public int InsertAdmitOperating(string root, string stimulus, long period) =>
         db.Execute(
             """
             INSERT INTO operating_admissions(root, stimulus, period) VALUES(@root,@stimulus,
@@ -18,7 +19,7 @@ internal sealed class SqliteOperatingAdmissionsMap(SqliteWriteContext db) : Oper
             """,
             new { root, stimulus, period });
 
-    public override int UpdateCheckOperatingLease(string run, int runAgeSeconds) =>
+    public int UpdateCheckOperatingLease(string run, int runAgeSeconds) =>
         db.Execute(
             """
             WITH lease AS MATERIALIZED (

@@ -15,13 +15,13 @@ internal sealed class PromisesHandler(
         Result<object[]>.Success(reader.Read(query));
 }
 
-internal sealed class PromisesReader(PromiseTables promiseTables,
-    LedgerStorage writer)
+internal sealed class PromisesReader(IPromiseReader promiseReader,
+    ILedgerReader ledgerReader)
 {
     internal object[] Read(PromisesQuery message)
     {
-        lock (writer.Sync)
-            return promiseTables.BrainPromises.Promises(
+        lock (ledgerReader.Sync)
+            return promiseReader.Promises(
                        ReviewPrefix,
                        message.Id,
                        message.Offset,

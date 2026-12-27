@@ -1,29 +1,29 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : ProcedureDecisionsMap
+[LedgerTable("ProcedureDecisions")]
+internal sealed partial class SqliteWorkflowStore
 {
-
-    public override List<CommitProcedureRow> CommitProcedure(
+    public List<CommitProcedureProjection> CommitProcedure(
         string fileId,
         string version) =>
-        db.Query<CommitProcedureRow>(
+        db.Query<CommitProcedureProjection>(
             """
             SELECT run,decision FROM procedure_decisions
             WHERE workflow=@fileId AND version=@version AND decision IS NOT NULL
             """,
             new { fileId, version });
 
-    public override object? GetFingerprintByRun(string run) =>
+    public object? GetFingerprintByRun(string run) =>
         db.Scalar("SELECT fingerprint FROM procedure_decisions WHERE run=@run", new { run });
 
-    public override long? ReadProcedureCommitted(string run) =>
+    public long? ReadProcedureCommitted(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions WHERE run=@run AND decision IS NULL
             """,
             new { run });
 
-    public override long? ReadPublishingProcedure(string run) =>
+    public long? ReadPublishingProcedure(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions
@@ -31,7 +31,7 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run });
 
-    public override object? ReadStageProcedure(
+    public object? ReadStageProcedure(
         string run,
         string fileId,
         string grant,
@@ -44,7 +44,7 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run, fileId, grant, version });
 
-    public override int InsertPrepareProcedure(
+    public int InsertPrepareProcedure(
         string run,
         string workflow,
         string grantId,
@@ -60,6 +60,6 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run, workflow, grantId, fingerprint, decision });
 
-    public override int UpdateCommitProcedure(string run) =>
+    public int UpdateCommitProcedure(string run) =>
         db.Execute("UPDATE procedure_decisions SET decision=NULL WHERE run=@run", new { run });
 }

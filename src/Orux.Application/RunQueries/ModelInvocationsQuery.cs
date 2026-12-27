@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
@@ -11,8 +10,8 @@ internal sealed record ModelInvocationsQuery(
     : IQuery<RecordPage<ModelInvocationRecord>>;
 
 internal sealed class ModelInvocationsHandler(
-    UsageTables usageTables,
-    LedgerStorage writer,
+    IUsageReader usageReader,
+    ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
     : IQueryHandler<ModelInvocationsQuery, RecordPage<ModelInvocationRecord>>
 {
@@ -22,11 +21,11 @@ internal sealed class ModelInvocationsHandler(
         CancellationToken cancellation)
     {
         int limit = message.Limit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             long cursor = ledger.RecordCursor(message.Owner, message.Run, message.After, limit);
             List<ModelInvocationRecord> rows =
-                usageTables.Attempts.ModelInvocations(message.Run, cursor, limit + 1)
+                usageReader.ModelInvocations(message.Run, cursor, limit + 1)
                     .Select(r => new ModelInvocationRecord(
                         r.Id,
                         r.Run,

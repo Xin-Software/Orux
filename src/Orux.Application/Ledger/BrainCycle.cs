@@ -14,8 +14,8 @@ internal sealed class BrainCycle(
         lock (writer.Sync)
         {
             BrainReceipt? pending =
-                writer.Brain.BrainInbox.NextBrainActivationEvent()
-                    .Select(Receipt).SingleOrDefault();
+                writer.Brain.NextBrainActivationEvent()
+                    .SingleOrDefault();
             if (pending != null && !settlement.SettleBrain(pending))
                 return null;
             if (writer.Brain.Config() is not { Enabled: true } config)
@@ -23,11 +23,11 @@ internal sealed class BrainCycle(
             WakeDeferred();
             brain.RefreshBrainQueue(config);
             BrainReceipt? next =
-                writer.Brain.BrainInbox.NextBrainActivation().Select(Receipt).SingleOrDefault();
+                writer.Brain.NextBrainActivation().SingleOrDefault();
             if (next == null)
                 return null;
             if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
-                || writer.Conversation.FocusPins.HasEvent(next.EventId) == null))
+                || writer.Conversation.HasEventFocusPins(next.EventId) == null))
                 _ = writer.Commands.Send<PinBrainFocusCommand, bool>(
             new PinBrainFocusCommand(next)).Value;
             return brain.PrepareActivation(config, next);
@@ -37,7 +37,7 @@ internal sealed class BrainCycle(
     private void WakeDeferred()
     {
         string now = Now();
-        if (writer.Brain.BrainInbox.ReadWakeDeferred(now) == null)
+        if (writer.Brain.ReadWakeDeferred(now) == null)
             return;
         _ = writer.Commands.Send<WakeDeferredCommand, int>(
             new WakeDeferredCommand(now)).Value;

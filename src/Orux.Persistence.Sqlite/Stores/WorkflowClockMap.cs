@@ -1,13 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWorkflowClockMap(SqliteWriteContext db) : WorkflowClockMap
+[LedgerTable("WorkflowClock")]
+internal sealed partial class SqliteWorkflowStore
 {
-    public override object? LastRevision() =>
+    private object? LastRevision() =>
         db.Scalar("SELECT last_insert_rowid()");
 
-    public override int TrimClock(long revision) =>
+    private int TrimClock(long revision) =>
         db.Execute("DELETE FROM workflow_clock WHERE tick<@revision", new { revision });
 
-    public override int InsertDraft() =>
+    private int AdvanceClock() =>
         db.Execute("INSERT INTO workflow_clock DEFAULT VALUES");
 }

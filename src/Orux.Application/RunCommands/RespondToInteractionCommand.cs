@@ -13,7 +13,7 @@ internal sealed record RespondToInteractionCommand(
 
 internal sealed class RespondToInteractionHandler(
     Catalog Catalog,
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerBlockState Blocks,
     LedgerRunLifecycle ledger)
@@ -36,7 +36,7 @@ internal sealed class RespondToInteractionHandler(
         if (interaction.State == "resolved"
             && interaction.Response == response
             && message.Revision == 1
-            && executionTables.BlockQuestions.ReadRespond(id, owner) as string == message.Key)
+            && executionStore.ReadRespond(id, owner) as string == message.Key)
             return Result<Decision>.Success(interaction);
         if (interaction.State != "pending" || message.Revision != 1 || DateTimeOffset.Parse(
             interaction.ExpiresAt) <= DateTimeOffset.UtcNow)
@@ -44,9 +44,9 @@ internal sealed class RespondToInteractionHandler(
                 409,
                 "interaction_closed_or_stale");
         ValidateResponse(interaction, response);
-        executionTables.BlockQuestions.UpdateRespond(id, response, message.Key, owner);
+        executionStore.UpdateRespond(id, response, message.Key, owner);
         writer.DescendantProjectionChanged(interaction.RunId);
-        if ((string?)executionTables.Runs.GetStateById(interaction.RunId) == "suspended")
+        if ((string?)executionStore.GetStateById(interaction.RunId) == "suspended")
             ledger.Change(
                 interaction.RunId,
                 "resuming");

@@ -14,7 +14,7 @@ internal sealed record EndLocalCallCommand(
 internal sealed class EndLocalCallHandler(
     EvidencePolicy evidencePolicy,
     Catalog Catalog,
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer)
     : ICommandHandler<EndLocalCallCommand, int>
 {
@@ -28,7 +28,7 @@ internal sealed class EndLocalCallHandler(
             evidencePolicy.Capture,
             Catalog.Secrets,
             original);
-        dispatchTables.LocalCalls.UpdateEndLocalCall(
+        dispatchStore.UpdateEndLocalCall(
             message.Run,
             message.Call,
             message.Completed,

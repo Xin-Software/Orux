@@ -1,11 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLearnedTypesMap(SqliteWriteContext db) : LearnedTypesMap
+[LedgerTable("LearnedTypes")]
+internal sealed partial class SqliteDocumentStore
 {
-    public override long? HasName(string name) =>
+    public long? HasName(string name) =>
         db.Scalar<long?>("SELECT 1 FROM learned_types WHERE name=@name", new { name });
 
-    public override int InsertLearnType(string name, string origin) =>
+    public int InsertLearnType(string name, string origin) =>
         db.Execute(
             "INSERT INTO learned_types(name, origin) VALUES(@name,@origin)",
             new { name, origin });

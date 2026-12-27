@@ -1,5 +1,4 @@
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.BrainCommands;
@@ -11,7 +10,7 @@ internal sealed record CommitDispositionCommand(
     : ICommand<bool>;
 
 internal sealed class CommitDispositionHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     ConversationAttention Attention,
     LedgerConversation Conversation,
     ProcedureAuthority Procedures,
@@ -26,7 +25,7 @@ internal sealed class CommitDispositionHandler(
         BrainReceipt pending = message.Pending;
         Run run = message.Run;
         BrainDisposition disposition = message.Disposition;
-        brainStore.BrainInbox.UpdateCommitDisposition(
+        brainStore.UpdateCommitDisposition(
             disposition.State,
             disposition.Reply,
             disposition.Reason,
@@ -44,9 +43,9 @@ internal sealed class CommitDispositionHandler(
         if (disposition.State == "deferred")
             Attention.CheckOperatingLease(run.RunId);
         Discovery.OfferExperience(pending, disposition);
-        brainStore.BrainOrigins.DeleteCommitDisposition(run.RunId);
+        brainStore.DeleteCommitDisposition(run.RunId);
         if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
-            brainStore.StoreBrain(config with { Failures = 0 });
+            brainStore.Save(config with { Failures = 0 });
         return Result<bool>.Success(true);
     }
 }

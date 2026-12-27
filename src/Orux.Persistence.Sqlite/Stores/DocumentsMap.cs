@@ -1,9 +1,14 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Orux.Core;
+
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
+[LedgerTable("Documents")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override List<string> MatchDocuments(
+    public List<string> MatchDocuments(
         string owner,
         bool personal,
         string? name,
@@ -16,7 +21,7 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { owner, personal, name, terms });
 
-    public override List<string> MatchDocumentsId(
+    public List<string> MatchDocumentsId(
         string owner,
         bool personal,
         string? name,
@@ -30,8 +35,8 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { owner, personal, name, query });
 
-    public override List<NextEmbeddingRow> NextEmbedding(string owner, string model) =>
-        db.Query<NextEmbeddingRow>(
+    public List<NextEmbeddingProjection> NextEmbedding(string owner, string model) =>
+        db.Query<NextEmbeddingProjection>(
             """
             SELECT e.id,e.revision,e.hash,e.input FROM documents d JOIN document_embeddings e
             ON e.id=d.id AND d.revision=e.revision AND d.hash=e.hash
@@ -40,10 +45,10 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { owner, model });
 
-    public override List<PendingDiscoveriesRow> PendingDiscoveries(
+    public List<PendingDiscoveriesProjection> PendingDiscoveries(
         string findingType,
         int pageLimit) =>
-        db.Query<PendingDiscoveriesRow>(
+        db.Query<PendingDiscoveriesProjection>(
             """
             WITH current AS (
                 SELECT d.rowid AS seq,d.id,d.name,d.revision,v.payload,v.links
@@ -61,7 +66,7 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { findingType, pageLimit });
 
-    public override long? ReadCheckForecastProcedure(
+    public long? ReadCheckForecastProcedure(
         string procedureMemory,
         string procedureId,
         long revision,
@@ -83,7 +88,7 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { procedureMemory, procedureId, revision, run, profile });
 
-    public override object? ReadCurrentDocument(
+    public object? ReadCurrentDocument(
         string owner,
         bool personal,
         string? name,
@@ -95,8 +100,8 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { owner, personal, name, id });
 
-    public override List<DocumentRow> ReadDocument(string owner, string id, long? revision) =>
-        db.Query<DocumentRow>(
+    private List<DocumentProjection> Details(string owner, string id, long? revision) =>
+        db.Query<DocumentProjection>(
             """
             SELECT d.run,d.name,d.personal,v.revision,v.version,v.payload,v.links,
                 v.created,l.evidence,c.citations
@@ -107,10 +112,10 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { owner, id, revision });
 
-    public override int DeleteForgetDocument(string id) =>
+    private int DeleteForgetDocumentDocuments(string id) =>
         db.Execute("DELETE FROM documents WHERE id=@id", new { id });
 
-    public override int InsertAddDocument(
+    private int InsertAddDocument(
         string id,
         string owner,
         string run,
@@ -124,10 +129,112 @@ internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
             """,
             new { id, owner, run, name, hash, personal });
 
-    public override int UpdateReviseDocument(string? editId, string hash) =>
+    private int UpdateReviseDocument(string? editId, string hash) =>
         db.Execute(
             """
             UPDATE documents SET revision=revision+1, hash=@hash WHERE id=@editId
             """,
             new { editId, hash });
+
+    public StoredDocument? ReadDocument(string owner, string id, long? revision) =>
+        Details(owner, id, revision)
+                .Select(r => new StoredDocument(
+                    id,
+                    r.Run,
+                    r.Revision,
+                    r.Name,
+                    r.Version,
+                    JsonSerializer.Deserialize<JsonElement>(r.Payload),
+                    JsonSerializer.Deserialize<DocumentLink[]>(r.Links)!,
+                    r.Created,
+                    r.Personal,
+                    r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!),
+                    r.Citations is null ? null : JsonSerializer.Deserialize<SourceReference[]>(
+                        r.Citations!))).SingleOrDefault();
+
+    public Document? Load(string owner, string id) =>
+        Details(owner, id, null).Select(r =>
+            new Document(id, r.Run, r.Name, r.Personal, r.Version, r.Revision)).SingleOrDefault();
+
+    public bool Forget(Document document)
+    {
+        DeleteForgetDocumentDocumentSearch(document.Id);
+        return DeleteForgetDocumentDocuments(document.Id) == 1;
+    }
+
+    public void Save(
+        string owner,
+        Document document,
+        JsonElement payload,
+        DocumentLink[] links,
+        DocumentIndex? index,
+        string? model)
+    {
+        string id = document.Id;
+        string text = payload.GetRawText();
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        if (document.Revision == 1)
+            InsertAddDocument(id, owner, document.Run, document.Name, hash, document.Personal);
+        else
+        {
+            UpdateReviseDocument(id, hash);
+            ClearExactIndex(id);
+            ClearEmbeddings(id);
+        }
+        InsertWriteDocument(
+            id,
+            document.Revision,
+            document.Version,
+            text,
+            JsonSerializer.Serialize(links));
+        IndexDocument(id, index, payload, model);
+    }
+
+    private void IndexDocument(
+        string id,
+        DocumentIndex? index,
+        JsonElement payload,
+        string? model)
+    {
+        IndexText(id, payload.GetRawText());
+        if (index == null)
+            return;
+        foreach (string field in index.Exact)
+            if (payload.TryGetProperty(field, out JsonElement value)
+                && value.ValueKind == JsonValueKind.String)
+                IndexValue(id, value.GetString());
+        if (index.Semantic.Length == 0)
+            return;
+        string input = string.Join(
+            "\n",
+            index.Semantic.Where(k => payload.TryGetProperty(k, out _)).Select(
+                k => payload.GetProperty(k).ToString()));
+        if (!string.IsNullOrWhiteSpace(input))
+            IndexEmbedding(id, model ?? "", input);
+    }
+
+    /// <summary>Projects document data from documents.</summary>
+    private sealed class DocumentProjection
+    {
+        /// <summary>Gets the evidence.</summary>
+        public string? Evidence { get; init; }
+        /// <summary>Gets the citations.</summary>
+        public string? Citations { get; init; }
+        /// <summary>Gets the run.</summary>
+        public string Run { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the name.</summary>
+        public string Name { get; init; } = null!;
+        /// <summary>Gets the version.</summary>
+        public int Version { get; init; }
+        /// <summary>Gets the payload.</summary>
+        public string Payload { get; init; } = null!;
+        /// <summary>Gets the links.</summary>
+        public string Links { get; init; } = null!;
+        /// <summary>Gets the created.</summary>
+        public string Created { get; init; } = null!;
+        /// <summary>Indicates whether personal applies.</summary>
+        public bool Personal { get; init; }
+    }
 }

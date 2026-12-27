@@ -23,16 +23,16 @@ public sealed partial class LedgerBlockState
 
     internal int SetReplyCore(string run, string visit, string? outcome)
     {
-        int inserted = writer.Execution.BlockValues.InsertSetReplyCoreRun(run, visit);
-        string? priorVisit = writer.Execution.BlockValues.ReadSetReplyCoreValue(run) as string;
-        string? priorOutcome = writer.Execution.BlockValues.ReadSetReplyCore(run) as string;
+        int inserted = writer.Execution.InsertSetReplyCoreRun(run, visit);
+        string? priorVisit = writer.Execution.ReadSetReplyCoreValue(run) as string;
+        string? priorOutcome = writer.Execution.ReadSetReplyCore(run) as string;
         if (priorVisit != visit)
             throw new InvalidDataException("competing_replies");
         if (inserted == 0 && priorOutcome != outcome)
             throw new InvalidDataException(
                 "terminal_outcome_conflict");
         if (outcome != null)
-            writer.Execution.BlockValues.InsertSetReplyCore(run, outcome);
+            writer.Execution.InsertSetReplyCore(run, outcome);
         writer.ChildProjectionChanged(run);
         return 0;
     }
@@ -40,7 +40,7 @@ public sealed partial class LedgerBlockState
     internal string? PriorMutation(string run, string visit, string key)
     {
         // Empty text cannot encode a JSON value. A retired receipt still prevents replay.
-        return writer.Execution.MutationReceipts.PriorMutation(run, visit)
+        return writer.Execution.PriorMutation(run, visit)
             .Select(row => (Variable: row.Variable, Value: row.Value)).SingleOrDefault() switch
         {
             (null, _) => null,
@@ -107,7 +107,7 @@ public sealed partial class LedgerBlockState
             new WaitQuestionsCommand(run, visits, quiescent)).Value;
 
     internal List<Decision> Questions(string owner, string? id, string? run) =>
-        writer.Execution.BlockQuestions.Questions(owner, id, run).Select(r => new Decision(
+        writer.Execution.Questions(owner, id, run).Select(r => new Decision(
             r.Id,
             r.Run,
             r.State == "pending" ? 1 : 2,

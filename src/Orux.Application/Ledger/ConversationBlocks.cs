@@ -18,13 +18,13 @@ public sealed partial class LedgerConversation
 
     // Only an explicit route partitions dialogue. The current subject can change mid-turn.
     internal string? Route(string eventId) =>
-        writer.Conversation.FocusPins.ReadRoute(eventId) as string;
+        writer.Conversation.ReadRoute(eventId) as string;
     // Positions are immutable within a conversation and route. Never duplicate source text.
 
     internal const int BlockSize = 4;
 
     internal bool ClosedBlock(string origin) =>
-        writer.Conversation.DialogueTurns.ReadClosedBlock(
+        writer.Conversation.ReadClosedBlock(
                                 origin,
                                 BlockSize) != null;
 
@@ -35,7 +35,7 @@ public sealed partial class LedgerConversation
     {
         long start = end - size + 1;
         long middle = start + size / 2;
-        return writer.Conversation.DialogueTurns.ExtractBlock(
+        return writer.Conversation.ExtractBlock(
                    thread,
                    route,
                    start,
@@ -50,7 +50,7 @@ public sealed partial class LedgerConversation
     internal object? DiscoveryBlock(BrainReceipt item)
     {
         var scope =
-            writer.Discovery.DiscoveryItems.DiscoveryBlock(item.RunId, BlockSize).Select(r => new
+            writer.Discovery.DiscoveryBlock(item.RunId, BlockSize).Select(r => new
             {
                 Thread = r.Thread,
                 Route = r.Route,

@@ -7,8 +7,8 @@ internal sealed record ExecutionQuery(string Owner, string Id)
     : IQuery<ExecutionRecord>;
 
 internal sealed class ExecutionHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerBlockState Blocks,
     LedgerAccounting accounting,
     LedgerExecutionRecords ledger)
@@ -20,11 +20,11 @@ internal sealed class ExecutionHandler(
         CancellationToken cancellationToken)
     {
         string id = message.Id;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             Run run = ledger.Runs.Get(message.Owner, id);
             (string Updated, string? Checkpoint, string? Parent, string? Visit) metadata =
-                executionTables.Runs.Execution(id)
+                executionReader.Execution(id)
                     .Select(r => (r.Updated, r.CheckpointAt, r.Parent, r.Visit)).Single();
             string? terminal = Blocks.BlockValue(id, "reply.operation");
             OperationalValue<JsonElement>? operation = terminal == null

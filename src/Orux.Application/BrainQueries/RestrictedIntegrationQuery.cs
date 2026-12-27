@@ -6,7 +6,7 @@ internal sealed record RestrictedIntegrationQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class RestrictedIntegrationHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     WorkflowCalls Calls)
     : IQueryHandler<RestrictedIntegrationQuery, bool>
 {
@@ -14,7 +14,7 @@ internal sealed class RestrictedIntegrationHandler(
     public Result<bool> Handle(RestrictedIntegrationQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
                 Calls.FindInitiator(run) is { } source && EventGrant(source.EventId) != null);
     }

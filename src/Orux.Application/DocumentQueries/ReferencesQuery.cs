@@ -12,13 +12,13 @@ internal sealed class ReferencesHandler(
         Result<object>.Success(reader.Read(query));
 }
 
-internal sealed class ReferencesReader(DocumentTables documentTables,
-    LedgerStorage writer)
+internal sealed class ReferencesReader(IDocumentReader documentReader,
+    ILedgerReader ledgerReader)
 {
     internal object Read(ReferencesQuery message)
     {
-        lock (writer.Sync)
-            return documentTables.ApprovedReferences.References()
+        lock (ledgerReader.Sync)
+            return documentReader.References()
                 .Select(r => new { id = r.Id, revision = r.Revision }).ToList();
     }
 }

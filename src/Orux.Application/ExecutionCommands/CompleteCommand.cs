@@ -7,8 +7,8 @@ internal sealed record CompleteCommand(
     : ICommand<bool>;
 
 internal sealed class CompleteHandler(
-    CheckpointStore checkpointStore,
-    ExecutionTables executionTables,
+    ICheckpointStore checkpointStore,
+    IExecutionStore executionStore,
     LedgerBlockState ledger)
     : ICommandHandler<CompleteCommand, bool>
 {
@@ -16,8 +16,8 @@ internal sealed class CompleteHandler(
     public Result<bool> Handle(CompleteCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        bool inserted = checkpointStore.RecordReceipt(run, message.Visit, message.Body);
-        if (inserted && executionTables.Runs.GetStateById(run) is "suspended")
+        bool inserted = checkpointStore.InsertReceipt(run, message.Visit, message.Body) == 1;
+        if (inserted && executionStore.GetStateById(run) is "suspended")
             ledger.Runs.Change(run, "resuming");
         return Result<bool>.Success(inserted);
     }

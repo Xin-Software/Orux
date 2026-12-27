@@ -1,3 +1,4 @@
+using Run = Orux.Domain.Runs.Run;
 using Orux.Application;
 using Orux.Domain.Runs;
 
@@ -7,7 +8,7 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
 {
     /// <inheritdoc />
     public RunCapacity Capacity() => new(
-        db.Scalar<long>($"SELECT count(*) FROM runs WHERE {SqliteRunsMap.Unfinished}"),
+        db.Scalar<long>($"SELECT count(*) FROM runs WHERE {SqliteExecutionStore.Unfinished}"),
         db.Scalar<long>("SELECT count(*) FROM runs"));
 
     /// <inheritdoc />

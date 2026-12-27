@@ -1,9 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesMap
+[LedgerTable("TaskUpdates")]
+internal sealed partial class SqliteTaskStore
 {
-
-    public override object? ReadTrackTask(string task) =>
+    private object? ReadTrackTask(string task) =>
         db.Scalar(
             """
             SELECT json_extract(record,'$.objective') FROM task_updates
@@ -11,8 +11,8 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { task });
 
-    public override List<TaskSamplesRow> TaskSamples(string tId) =>
-        db.Query<TaskSamplesRow>(
+    public List<TaskSamplesProjection> TaskSamples(string tId) =>
+        db.Query<TaskSamplesProjection>(
             """
             WITH estimates AS (
                 SELECT seq,created,record FROM task_updates WHERE task=@tId AND
@@ -26,10 +26,10 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { tId });
 
-    public override List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
+    public List<TaskObjectiveTaskSamplesProjection> TaskSamplesTask(
         string? task,
         string query) =>
-        db.Query<TaskObjectiveTaskSamplesRow>(
+        db.Query<TaskObjectiveTaskSamplesProjection>(
             """
             WITH first AS (
                 SELECT task,min(seq) AS start,max(seq) AS latest FROM task_updates
@@ -42,7 +42,7 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { task, query });
 
-    public override int InsertTrackTask(
+    private int AppendEstimate(
         string task,
         string eventArg,
         string? run,
@@ -53,4 +53,15 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             VALUES(@task,@eventArg,@run,@record,unixepoch())
             """,
             new { task, eventArg, run, record });
+
+    public TrackedTask Load(string task) => new(task, ReadTrackTask(task) as string);
+
+    public bool Save(TrackedTask task, string eventId, string? run, string record)
+    {
+        BindTaskEvent(eventId, task.Id);
+        if (GetTaskByEvent(eventId) as string != task.Id)
+            return false;
+        AppendEstimate(task.Id, eventId, run, record);
+        return true;
+    }
 }

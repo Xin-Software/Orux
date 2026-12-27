@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DocumentQueries;
 
 /// <summary>Requests recall personal data.</summary>
@@ -10,7 +8,7 @@ public sealed record RecallPersonalQuery(
     : IQuery<IReadOnlyList<StoredDocument>>;
 
 internal sealed class RecallPersonalHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     DocumentLibrary ledger)
     : IQueryHandler<RecallPersonalQuery, IReadOnlyList<StoredDocument>>
 {
@@ -19,7 +17,7 @@ internal sealed class RecallPersonalHandler(
         RecallPersonalQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<IReadOnlyList<StoredDocument>>.Success(
                 ledger.MatchDocuments(new(message.Owner, true), message.Query, out _)
                 .Select(id => ledger.ReadDocument(message.Owner, id))

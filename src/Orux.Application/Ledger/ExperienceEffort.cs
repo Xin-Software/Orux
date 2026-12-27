@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
 using static Orux.Application.Ledger.DiscoveryCycle;
 
@@ -27,7 +26,7 @@ public sealed partial class EffortHistory
     }
 
     internal Effort ExperienceEffort(string? origin, string? task = null) =>
-        writer.Task.TaskEvents.ExperienceEffort(origin, ReviewPrefix, ReconsiderPrefix, task)
+        writer.Task.ExperienceEffort(origin, ReviewPrefix, ReconsiderPrefix, task)
             .Select(row => new Effort
             {
                 Commands = row.Commands,
@@ -47,5 +46,5 @@ public sealed partial class EffortHistory
 
     internal bool CanCompareEffort(BrainReceipt item) =>
         (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
-            && writer.Brain.BrainInbox.ReadCanCompareEffort(item.RunId, item.EventId) != null;
+            && writer.Brain.ReadCanCompareEffort(item.RunId, item.EventId) != null;
 }

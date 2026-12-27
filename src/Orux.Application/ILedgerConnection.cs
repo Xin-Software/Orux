@@ -12,7 +12,7 @@ public interface ILedgerConnection : IDisposable
     /// <summary>Gets the run store that participates in the command transaction.</summary>
     IRunStore RunStore { get; }
 
-    /// <summary>Gets the connected table groups.</summary>
+    /// <summary>Gets the aggregate stores that share this ledger.</summary>
     LedgerStorage Writer { get; }
 
     /// <summary>Gets the transaction boundary shared by all writers.</summary>

@@ -4,18 +4,18 @@ internal sealed record ToolArtifactsQuery(string Owner, string Run)
     : IQuery<object>;
 
 internal sealed class ToolArtifactsHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
     : IQueryHandler<ToolArtifactsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ToolArtifactsQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, message.Run);
-            return Result<object>.Success(dispatchTables.ToolArtifacts.ToolArtifacts(
+            return Result<object>.Success(dispatchReader.ToolArtifacts(
                        message.Run,
                        DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Select(r =>
                            new

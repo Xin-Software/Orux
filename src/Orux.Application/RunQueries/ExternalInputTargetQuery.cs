@@ -8,15 +8,15 @@ internal sealed record ExternalInputTargetQuery(
     : IQuery<string>;
 
 internal sealed class ExternalInputTargetHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer)
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<ExternalInputTargetQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ExternalInputTargetQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
-            return Result<string>.Success(dispatchTables.External.ReadExternalInputTarget(
+        lock (ledgerReader.Sync)
+            return Result<string>.Success(dispatchReader.ReadExternalInputTarget(
                 message.Run,
                 message.Revision) as string
                 ?? throw new ApiError(409, "external_input_unavailable"));

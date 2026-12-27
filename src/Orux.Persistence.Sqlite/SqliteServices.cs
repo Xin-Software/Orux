@@ -31,7 +31,7 @@ public static class SqliteServices
         string? writeOwner = null)
     {
         services.AddScoped(_ => new SqliteAdministration(path, writeOwner));
-        services.AddScoped<IAdministrationStore>(
+        services.AddScoped<IAdministrationReader>(
             sp => sp.GetRequiredService<SqliteAdministration>());
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SqliteAdministration>());
     }
@@ -41,7 +41,7 @@ public static class SqliteServices
         error is SqliteException { SqliteErrorCode: 13 };
 }
 
-internal sealed class SqliteAdministration : IAdministrationStore, IUnitOfWork, IDisposable
+internal sealed class SqliteAdministration : IAdministrationReader, IUnitOfWork, IDisposable
 {
     private readonly SqliteConnection? connection;
     private readonly SqliteWriteContext? writer;
@@ -96,7 +96,7 @@ internal sealed class SqliteAdministration : IAdministrationStore, IUnitOfWork, 
     /// <inheritdoc />
     public LedgerStatus Status()
     {
-        RunsMap.Status counts = SqliteRunsMap.ReadStatusCounts(Database);
+        StatusProjection counts = SqliteExecutionStore.ReadStatusCounts(Database);
         return new(counts.Published, counts.Active, counts.Pending);
     }
 
@@ -105,7 +105,7 @@ internal sealed class SqliteAdministration : IAdministrationStore, IUnitOfWork, 
     {
         try
         {
-            return SqliteExecutionCheckpointsMap.Exists(Database);
+            return SqliteCheckpointStore.Exists(Database);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26)
         {
@@ -124,22 +124,22 @@ internal sealed class SqliteAdministration : IAdministrationStore, IUnitOfWork, 
     }
 
     /// <inheritdoc />
-    public bool HasCheckout() => SqliteCheckoutsMap.HasHolder(Database);
+    public bool HasCheckout() => SqliteSessionStore.HasHolder(Database);
 
     /// <inheritdoc />
-    public bool RequiresDrain() => SqliteRunsMap.RequiresDrain(Database);
+    public bool RequiresDrain() => SqliteExecutionStore.RequiresDrain(Database);
 
     /// <inheritdoc />
     public bool ProtectsProvider(string name) =>
-        writer?.Execution.Runs.ProtectsProvider(name) ?? false;
+        writer?.Execution.ProtectsProvider(name) ?? false;
 
     /// <inheritdoc />
     public IEnumerable<string> PublishedBodies() =>
-        writer?.Workflow.WorkflowFiles.PublishedBodies() ?? [];
+        writer?.Workflow.PublishedBodies() ?? [];
 
     /// <inheritdoc />
     public List<string> TypeConsumers(string id) =>
-        SqliteWorkflowRevisionsMap.TypeConsumers(Database, "global:" + id + "@*", "global:" + id);
+        SqliteWorkflowStore.TypeConsumers(Database, "global:" + id + "@*", "global:" + id);
 
     /// <inheritdoc />
     public void Dispose() => connection?.Dispose();

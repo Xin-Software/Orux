@@ -8,18 +8,18 @@ internal sealed record TranscriptQuery(string Owner, string Id)
     : IQuery<object>;
 
 internal sealed class TranscriptHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader,
     LedgerSessions ledger)
     : IQueryHandler<TranscriptQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(TranscriptQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Session(message.Owner, message.Id);
-            return Result<object>.Success(dispatchTables.LocalCalls.Transcript(
+            return Result<object>.Success(dispatchReader.Transcript(
                 message.Id,
                 message.Owner,
                 BuiltInTools.Shell).Select(r =>

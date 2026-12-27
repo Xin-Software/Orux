@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessionsMap
+[LedgerTable("ChildSessions")]
+internal sealed partial class SqliteSessionStore
 {
-
-    public override List<ChildSessionsRow> ChildSessions(string parent) =>
-        db.Query<ChildSessionsRow>(
+    public List<ChildSessionsProjection> ChildSessions(string parent) =>
+        db.Query<ChildSessionsProjection>(
             """
             SELECT name,c.session,closed,environment FROM child_sessions c LEFT JOIN
                 sessions e ON e.id=c.session AND e.environment IS NOT NULL
@@ -12,11 +12,11 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { parent });
 
-    public override long? HasSession(string sessionId) =>
+    public long? HasSessionChildSessions(string sessionId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM child_sessions WHERE session=@sessionId", new { sessionId });
 
-    public override long? ReadChildSessions(string child, string parent) =>
+    public long? ReadChildSessions(string child, string parent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM child_sessions WHERE parent=@child AND closed=0
@@ -28,14 +28,14 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { child, parent });
 
-    public override object? ReadChildSessionsSession(string parent, string close) =>
+    public object? ReadChildSessionsSession(string parent, string close) =>
         db.Scalar(
             """
             SELECT session FROM child_sessions WHERE parent=@parent AND name=@close
             """,
             new { parent, close });
 
-    public override long? ReadDelegatedReadOnly(string id) =>
+    public long? ReadDelegatedReadOnly(string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM child_sessions JOIN runs ON runs.session=child_sessions.session WHERE
@@ -43,7 +43,7 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { id });
 
-    public override long? ReadValidateChildAccess(
+    public long? ReadValidateChildAccess(
         string session,
         string? directory,
         bool readOnly) =>
@@ -54,12 +54,12 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { session, directory, readOnly });
 
-    public override long? ReadValidateChildAccessSession(string session) =>
+    public long? ReadValidateChildAccessSession(string session) =>
         db.Scalar<long?>(
             "SELECT 1 FROM child_sessions WHERE session=@session AND closed=1",
             new { session });
 
-    public override object? ReadWorkspaceDirectory(string id) =>
+    public object? ReadWorkspaceDirectory(string id) =>
         db.Scalar(
             """
             SELECT directory FROM child_sessions JOIN runs ON
@@ -67,7 +67,7 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { id });
 
-    public override int InsertDelegateSession(
+    public int InsertDelegateSession(
         string parent,
         string name,
         string session,
@@ -80,6 +80,6 @@ internal sealed class SqliteChildSessionsMap(SqliteWriteContext db) : ChildSessi
             """,
             new { parent, name, session, directory, readonlyArg });
 
-    public override int UpdateChildSessions(string child) =>
+    public int UpdateChildSessions(string child) =>
         db.Execute("UPDATE child_sessions SET closed=1 WHERE session=@child", new { child });
 }

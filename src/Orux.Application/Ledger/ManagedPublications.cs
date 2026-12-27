@@ -43,7 +43,7 @@ internal sealed partial class LedgerWorkflowDefinitions
         ManagedPublication publication)
     {
         checkPublication(publication, file);
-        return writer.Workflow.PendingPublications.InsertStagePublication(
+        return writer.Workflow.InsertStagePublication(
                    file.Id,
                    file.Version,
                    draft.Basis ?? "",
@@ -56,11 +56,11 @@ internal sealed partial class LedgerWorkflowDefinitions
     }
 
     internal int ClearPublication(string id) =>
-        writer.Workflow.PendingPublications.DeleteClearPublication(id);
+        writer.Workflow.DeleteClearPublication(id);
 
     internal WorkflowDraft? CompletePublication(DefinitionFile file)
     {
-        WorkflowDraft? pending = writer.Workflow.PendingPublications.CompletePublication(
+        WorkflowDraft? pending = writer.Workflow.CompletePublication(
                                 file.Id,
                                 file.Version).Select(r => new WorkflowDraft(
                                     file.Id,
@@ -69,7 +69,7 @@ internal sealed partial class LedgerWorkflowDefinitions
 JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
         if (pending == null)
             return null;
-        writer.Workflow.ManagedPublications.InsertCompletePublication(file.Id);
+        writer.Workflow.InsertCompletePublication(file.Id);
         commitProcedure(file);
         ClearPublication(file.Id);
         return writer.Workflow.WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);
@@ -108,7 +108,7 @@ internal sealed class PublicationPolicy(
         string? id = Fields.Text(data, "id", 64);
         string? version = Fields.Text(data, "version", 100);
         lock (writer.Sync)
-            return writer.Workflow.ManagedPublications.ComparePublication(id, version)
+            return writer.Workflow.ComparePublication(id, version)
                 .Select(row => new
                 {
                     previous = row.Previous is "" ? null : row.Previous,

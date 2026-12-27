@@ -14,13 +14,13 @@ internal sealed class BeliefsHandler(BeliefsReader reader) : IQueryHandler<Belie
         Result<object[]>.Success(reader.Read(query));
 }
 
-internal sealed class BeliefsReader(ConversationTables conversationTables,
-    LedgerStorage writer)
+internal sealed class BeliefsReader(IConversationReader conversationReader,
+    ILedgerReader ledgerReader)
 {
     internal object[] Read(BeliefsQuery message)
     {
-        lock (writer.Sync)
-            return conversationTables.BrainBeliefs.Beliefs(
+        lock (ledgerReader.Sync)
+            return conversationReader.Beliefs(
                        LearningPrefix.Length + 1,
                        message.Topic,
                        message.Offset).Select(row => (object)new

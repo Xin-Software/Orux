@@ -34,17 +34,17 @@ internal sealed class LearningChanges(
     // The receipt survives forgetting a document. Only surviving revisions carry payloads.
     internal StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
     {
-        string? prior = (string?)writer.Document.LearningReceipts.ReadReplayLearning(
+        string? prior = (string?)writer.Document.ReadReplayLearning(
                                 activation,
                                 operation);
         if (prior != null && prior != digest)
             throw new ApiError(409, "idempotency_conflict");
         if (prior == null)
         {
-            writer.Document.LearningReceipts.InsertReplayLearning(activation, operation, digest);
+            writer.Document.InsertReplayLearning(activation, operation, digest);
             return null;
         }
-        return writer.Document.LearnedDocuments.ReplayLearning(activation, operation)
+        return writer.Document.ReplayLearning(activation, operation)
             .Select(r => Documents.ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
     }
 
@@ -60,7 +60,7 @@ internal sealed class LearningChanges(
             change.Id == null ? null : Documents.ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
-        if (writer.Document.LearnedTypes.HasName(change.Name) == null)
+        if (writer.Document.HasName(change.Name) == null)
             throw new ApiError(403, "protected_definition");
         foreach (DocumentLink link in change.Links ?? [])
             if (link == null || !Documents.ReadDocument("local", link.Id).Personal)
@@ -75,6 +75,7 @@ internal sealed class LearningChanges(
             change.Links,
             true);
         StoredDocument document = writer.Document.WriteDocument(
+            writer.Execution,
             "local",
             edit,
             prior != null && prior.Version != change.Version,
@@ -82,7 +83,7 @@ internal sealed class LearningChanges(
         string[] sources =
             (prior?.EvidenceEvents ?? []).Union(Effort.DiscoverySources(change, events))
             .TakeLast(64).ToArray();
-        writer.Document.LearnedDocuments.InsertLearnDocument(
+        writer.Document.InsertLearnDocument(
             document.Id,
             document.Revision,
             item.EventId,
@@ -100,10 +101,10 @@ internal sealed class LearningChanges(
         if (definition.Version == 1)
         {
             writer.Document.AddType("local", definition);
-            writer.Document.LearnedTypes.InsertLearnType(definition.Name, source);
+            writer.Document.InsertLearnType(definition.Name, source);
             return;
         }
-        if (writer.Document.LearnedTypes.HasName(definition.Name) == null)
+        if (writer.Document.HasName(definition.Name) == null)
             throw new ApiError(403, "protected_definition");
         writer.Document.AddType("local", definition);
     }

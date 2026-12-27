@@ -42,7 +42,7 @@ public sealed partial class EffortHistory
     }
 
     private List<object> RelatedEpisodes(string topic, string[] events, int limit) =>
-        writer.Conversation.FocusEpisodes.RelatedEpisodes(
+        writer.Conversation.RelatedEpisodes(
             JsonSerializer.Serialize(events),
             topic,
             limit).Select(row => (object)new
@@ -65,7 +65,7 @@ public sealed partial class EffortHistory
         if (selection.Length is 0 or > 32 || (requireCurrent && !selection.Intersect(events).Any()))
             throw new ApiError(422, "invalid_evidence");
         string[] prior = selection.Except(events).ToArray();
-        if (writer.Conversation.FocusEpisodes.ReadDiscoverySources(
+        if (writer.Conversation.ReadDiscoverySources(
                 JsonSerializer.Serialize(prior)) is not long count || count != prior.Length)
             throw new ApiError(422, "invalid_evidence");
         return selection.Distinct().ToArray();

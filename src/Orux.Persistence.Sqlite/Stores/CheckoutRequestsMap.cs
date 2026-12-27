@@ -1,14 +1,12 @@
-using Orux.Contracts;
-
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteCheckoutRequestsMap(SqliteWriteContext db) : CheckoutRequestsMap
+[LedgerTable("CheckoutRequests")]
+internal sealed partial class SqliteSessionStore
 {
-
-    public override List<string> Acquire(string root) =>
+    public List<string> Acquire(string root) =>
         db.Query<string>("SELECT resource FROM checkout_requests WHERE root=@root", new { root });
 
-    public override CheckoutStatus? Status(string root)
+    public CheckoutStatus? Status(string root)
     {
         List<StatusRow> rows = db.Query<StatusRow>(
             """
@@ -39,19 +37,19 @@ internal sealed class SqliteCheckoutRequestsMap(SqliteWriteContext db) : Checkou
         public bool Modified { get; init; }
     }
 
-    public override int DeleteReleaseChild(string key, string root) =>
+    public int DeleteReleaseChild(string key, string root) =>
         db.Execute(
             "DELETE FROM checkout_requests WHERE resource=@key AND root=@root",
             new { key, root });
 
-    public override int InsertRequest(string root, string resource) =>
+    public int InsertRequestCheckoutRequests(string root, string resource) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO checkout_requests(root,resource) VALUES(@root,@resource)
             """,
             new { root, resource });
 
-    public override int UpdateAcquire(string root) =>
+    public int UpdateAcquireCheckoutRequests(string root) =>
         db.Execute(
             """
             UPDATE checkout_requests AS q SET seen=c.generation, modified=q.modified OR

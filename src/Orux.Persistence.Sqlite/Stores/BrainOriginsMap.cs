@@ -1,15 +1,15 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOriginsMap
+[LedgerTable("BrainOrigins")]
+internal sealed partial class SqliteBrainStore
 {
-
-    public override List<BrainResourcesRow> BrainResources(
+    public List<BrainResourcesProjection> BrainResources(
         string? eventArg,
         string? item,
         string? id,
         string? layer,
         string? cursor) =>
-        db.Query<BrainResourcesRow>(
+        db.Query<BrainResourcesProjection>(
             """
             WITH origins AS (
                 SELECT o.run,o.event,NULL item,'foreground' layer FROM brain_origins o
@@ -33,15 +33,15 @@ internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOrigin
             """,
             new { eventArg, item, id, layer, cursor });
 
-    public override List<FindInitiatorRow> FindInitiator(string run) =>
-        db.Query<FindInitiatorRow>(
+    public List<FindInitiatorProjection> FindInitiator(string run) =>
+        db.Query<FindInitiatorProjection>(
             """
             SELECT event,run FROM brain_origins JOIN run_lineage ON ancestor=run WHERE
                 child=@run
             """,
             new { run });
 
-    public override long? ReadBeginCommand(string run, string digest) =>
+    public long? ReadBeginCommand(string run, string digest) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_origins b JOIN budget_waits w USING(event)
@@ -50,7 +50,7 @@ internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOrigin
             """,
             new { run, digest });
 
-    public override object? ReadBudgetProgress(string eventId, string? runId) =>
+    public object? ReadBudgetProgress(string eventId, string? runId) =>
         db.Scalar(
             """
             SELECT b.run FROM brain_origins b JOIN runs r ON r.id=b.run
@@ -63,12 +63,12 @@ internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOrigin
             """,
             new { eventId, runId });
 
-    public override int InsertAttachActivation(string run, string? eventArg) =>
+    public int InsertAttachActivation(string run, string? eventArg) =>
         db.Execute(
             "INSERT INTO brain_origins(run, event) VALUES(@run,@eventArg)",
             new { run, eventArg });
 
-    public override string? ReadAdmitOperating(string root) =>
+    public string? ReadAdmitOperating(string root) =>
         db.Scalar<string>(
             """
             SELECT coalesce('discovery:'||discovery_item,'event:'||event)
@@ -76,10 +76,10 @@ internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOrigin
             """,
             new { root });
 
-    public override string? GetDecisionByRun(string? runId) =>
+    public string? GetDecisionByRun(string? runId) =>
         db.Scalar<string>("SELECT decision FROM brain_origins WHERE run=@runId", new { runId });
 
-    public override long? ReadRejectBrainEvent(string id) =>
+    public long? HasDecisionCheckpoint(string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_origins JOIN brain_inbox USING(run)
@@ -87,10 +87,10 @@ internal sealed class SqliteBrainOriginsMap(SqliteWriteContext db) : BrainOrigin
             """,
             new { id });
 
-    public override void DeleteCommitDisposition(string runId) =>
+    public void DeleteCommitDisposition(string runId) =>
         db.Execute("UPDATE brain_origins SET decision=NULL WHERE run=@runId", new { runId });
 
-    public override int InsertSaveDecision(string eventId, string? runId, string decision) =>
+    public int InsertSaveDecision(string eventId, string? runId, string decision) =>
         db.Execute(
             """
             UPDATE brain_origins SET decision=@decision WHERE run=@runId AND decision IS NULL

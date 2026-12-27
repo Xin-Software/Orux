@@ -13,7 +13,7 @@ public sealed record InvestigateQuery(
 
 internal sealed class InvestigateHandler(
     ActivationReader activationReader,
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     DiscoveryCycle Discovery,
     ReflectionEvidence ledger)
     : IQueryHandler<InvestigateQuery, object>
@@ -23,7 +23,7 @@ internal sealed class InvestigateHandler(
     {
         BrainReceipt item = message.Item;
         JsonObject request = message.Request;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (activationReader.Read(new ActivationQuery(item.RunId!)).External)
                 throw new ApiError(403, "forbidden");

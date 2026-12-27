@@ -1,4 +1,3 @@
-using static Orux.Application.Ledger.BrainConfiguration;
 using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
@@ -8,7 +7,7 @@ public sealed record RestoreBrainCommand(string Target)
     : ICommand<int>;
 
 internal sealed class RestoreBrainHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     Catalog Catalog,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
@@ -31,7 +30,12 @@ internal sealed class RestoreBrainHandler(
         string name = Profiles.CurrentProfile(config.Active);
         if (!Profiles.MatchesProfile(revision, name))
             revision = ledger.PinBrain(revision.Workflow, revision.Version, name);
-        return Result<int>.Success(brainStore.StoreBrain(
-            config with { Active = revision, Enabled = true, Failures = 0 }));
+        return Result<int>.Success(brainStore.Save(
+            config with
+            {
+                Active = revision,
+                Enabled = BrainHealth.Activated.Enabled,
+                Failures = BrainHealth.Activated.Failures,
+            }));
     }
 }

@@ -40,6 +40,6 @@ public sealed partial class LedgerExecutionRecords
     {
         if (Calls.TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
-        writer.Execution.Runs.ChargeActivation(run);
+        writer.Execution.ChargeActivation(run);
     }
 }

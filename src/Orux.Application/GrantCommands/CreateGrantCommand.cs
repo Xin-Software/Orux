@@ -8,8 +8,8 @@ public sealed record CreateGrantCommand(string? Caller, Grant Requested)
     : ICommand<object>;
 
 internal sealed class CreateGrantHandler(
-    BrainStore brainStore,
-    GrantTables grantTables,
+    IBrainStore brainStore,
+    IGrantStore grantStore,
     GrantAuthority ledger)
     : ICommandHandler<CreateGrantCommand, object>
 {
@@ -26,7 +26,7 @@ internal sealed class CreateGrantHandler(
             ledger.CheckBrainRevision(grant, brainStore.RequireBrain());
         string? token = ledger.StoreGrant(grant);
         if (grant.ApproveCustomBrain)
-            grantTables.CustomBrainGrants.InsertCreateGrant(grant.Id);
+            grantStore.InsertCreateGrant(grant.Id);
         if (grant.Command != null)
             ledger.Tools.BindCommand(grant.Id, grant.Command);
         return Result<object>.Success(new { token, grant });

@@ -4,8 +4,8 @@ internal sealed record CallableRevisionsQuery()
     : IQuery<List<string>>;
 
 internal sealed class CallableRevisionsHandler(
-    WorkflowTables workflowTables,
-    LedgerStorage writer)
+    IWorkflowReader workflowReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<CallableRevisionsQuery, List<string>>
 {
     /// <inheritdoc />
@@ -13,8 +13,8 @@ internal sealed class CallableRevisionsHandler(
         CallableRevisionsQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<List<string>>.Success(
-                workflowTables.WorkflowRevisions.CallableRevisions());
+                workflowReader.CallableRevisions());
     }
 }

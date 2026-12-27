@@ -55,9 +55,9 @@ public sealed partial class LedgerExecutionRecords
             long cursor = after == null
                 ? long.MaxValue
                 : Convert.ToInt64(
-                    writer.Execution.Runs.ReadExecutions(owner, after)
+                    writer.Execution.ReadExecutions(owner, after)
                         ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<(string Id, long Bytes)> ids = writer.Execution.Runs.Executions(
+            List<(string Id, long Bytes)> ids = writer.Execution.Executions(
                                 owner,
                                 cursor,
                                 workflow,

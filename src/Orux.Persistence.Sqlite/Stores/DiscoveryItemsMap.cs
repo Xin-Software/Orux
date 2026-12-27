@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : DiscoveryItemsMap
+[LedgerTable("DiscoveryItems")]
+internal sealed partial class SqliteDiscoveryStore
 {
-
-    public override List<AssessmentsRow> Assessments(string query) =>
-        db.Query<AssessmentsRow>(
+    public List<AssessmentsProjection> Assessments(string query) =>
+        db.Query<AssessmentsProjection>(
             """
             WITH notes AS (
                 SELECT rowid AS seq,origin,json_extract(interest,'$.opportunity') AS topic,
@@ -24,10 +24,10 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { query });
 
-    public override List<DiscoveryBlockRow> DiscoveryBlock(
+    public List<DiscoveryBlockProjection> DiscoveryBlock(
         string? runId,
         int blockSize) =>
-        db.Query<DiscoveryBlockRow>(
+        db.Query<DiscoveryBlockProjection>(
             """
             SELECT d.thread,d.route,d.position FROM discovery_items i
             JOIN dialogue_turns d ON d.event=i.origin
@@ -35,8 +35,8 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId, blockSize });
 
-    public override List<DiscoveryStatusRow> DiscoveryStatus(long offset) =>
-        db.Query<DiscoveryStatusRow>(
+    public List<DiscoveryStatusProjection> DiscoveryStatus(long offset) =>
+        db.Query<DiscoveryStatusProjection>(
             """
             SELECT id,origin,reason,subject,reference,revision,parent,state,
                 attempts,run,detail,created,due,step,failures, json_extract(interest,
@@ -47,8 +47,8 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { offset });
 
-    public override List<DiscoveryViewRow> DiscoveryView(string? runId) =>
-        db.Query<DiscoveryViewRow>(
+    public List<DiscoveryItemsDiscoveryViewProjection> DiscoveryViewDiscoveryItems(string? runId) =>
+        db.Query<DiscoveryItemsDiscoveryViewProjection>(
             """
             SELECT d.id,d.origin,d.reason,d.subject,d.reference,d.revision,d.parent,d.interest,
                 CASE WHEN e.event IS NOT NULL THEN substr(b.message,1,512) END AS Message,
@@ -62,17 +62,17 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId });
 
-    public override object? GetIdByParent(string item) =>
+    public object? GetIdByParent(string item) =>
         db.Scalar("SELECT id FROM discovery_items WHERE parent=@item", new { item });
 
-    public override object? GetInterestById(string id) =>
+    public object? GetInterestById(string id) =>
         db.Scalar("SELECT interest FROM discovery_items WHERE id=@id", new { id });
 
-    public override object? GetStepById(string id) =>
+    public object? GetStepById(string id) =>
         db.Scalar("SELECT step FROM discovery_items WHERE id=@id", new { id });
 
-    public override List<InvestigationCostsRow> InvestigationCosts() =>
-        db.Query<InvestigationCostsRow>(
+    public List<InvestigationCostsProjection> InvestigationCosts() =>
+        db.Query<InvestigationCostsProjection>(
             """
             WITH RECURSIVE recent AS (
             SELECT id,coalesce(json_extract(interest,'$.topic'),subject,reason) AS topic,rowid
@@ -89,8 +89,8 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             GROUP BY recent.id ORDER BY recent.rowid DESC
             """);
 
-    public override List<LinkTurnsRow> LinkTurns(string? runId) =>
-        db.Query<LinkTurnsRow>(
+    public List<DiscoveryItemsLinkTurnsProjection> LinkTurns(string? runId) =>
+        db.Query<DiscoveryItemsLinkTurnsProjection>(
             """
             SELECT t.thread,t.route,t.seq, substr(b.message,1,384) AS Message FROM
                 discovery_items i
@@ -100,8 +100,8 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId });
 
-    public override List<OpportunitiesRow> Opportunities() =>
-        db.Query<OpportunitiesRow>(
+    public List<DiscoveryItemsOpportunitiesProjection> OpportunitiesDiscoveryItems() =>
+        db.Query<DiscoveryItemsOpportunitiesProjection>(
             """
             WITH latest AS (
                 SELECT json_extract(interest,'$.opportunity') AS key,max(rowid) AS seq
@@ -114,7 +114,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             ORDER BY seq DESC LIMIT 2
             """);
 
-    public override long? ReadCheckTangent(string origin, string parent, string text) =>
+    public long? ReadCheckTangent(string origin, string parent, string text) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE origin=@origin AND interest IS NOT NULL
@@ -123,7 +123,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { origin, parent, text });
 
-    public override object? ReadCurrentObjective(string? runId) =>
+    public object? ReadCurrentObjective(string? runId) =>
         db.Scalar(
             """
             SELECT coalesce(substr(json_extract(interest,'$.topic'),1,256),subject,reason)
@@ -131,7 +131,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId });
 
-    public override object? ReadDiscoveryOrigin(string id) =>
+    public object? ReadDiscoveryOrigin(string id) =>
         db.Scalar(
             """
             SELECT origin FROM discovery_items d JOIN brain_inbox b ON b.event=d.origin
@@ -141,7 +141,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id });
 
-    public override long? ReadEligibleOpportunity(string id) =>
+    public long? ReadEligibleOpportunity(string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items d WHERE id=@id AND
@@ -151,7 +151,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id });
 
-    public override object? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction) =>
+    public object? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction) =>
         db.Scalar(
             """
             SELECT d.id FROM discovery_items d
@@ -169,7 +169,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { allowReview, allowPrediction });
 
-    public override object? ReadEvidenceRun(string? runId, string id) =>
+    public object? ReadEvidenceRun(string? runId, string id) =>
         db.Scalar(
             """
             SELECT b.run FROM discovery_items d JOIN brain_inbox b ON d.origin=b.event
@@ -178,7 +178,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId, id });
 
-    public override object? ReadExperimentReference(string? runId) =>
+    public object? ReadExperimentReference(string? runId) =>
         db.Scalar(
             """
             SELECT reference FROM discovery_items
@@ -186,7 +186,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { runId });
 
-    public override object? ReadFinishManualExperiment(string first, string late) =>
+    public object? ReadFinishManualExperiment(string first, string late) =>
         db.Scalar(
             """
             SELECT state FROM discovery_items WHERE reason='prediction'
@@ -194,10 +194,10 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { first, late });
 
-    public override object? ReadNextDiscovery() =>
+    public object? NextDiscoveryItem() =>
         db.Scalar("SELECT run FROM discovery_items WHERE state='running'");
 
-    public override object? ReadOfferDiscovery(
+    public object? ReadOfferDiscovery(
         string origin,
         string reason,
         string reference,
@@ -210,14 +210,14 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { origin, reason, reference, revision });
 
-    public override long? ReadOfferDiscoveryState() =>
+    public long? ReadOfferDiscoveryState() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE state IN ('pending','running')
             AND due<=unixepoch() LIMIT 1 OFFSET 255
             """);
 
-    public override object? ReadOriginProfile(string run) =>
+    public object? ReadOriginProfile(string run) =>
         db.Scalar(
             """
             SELECT substr(e.environment,2) FROM discovery_items i
@@ -226,7 +226,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { run });
 
-    public override long? ReadPendingInvestigation(string origin) =>
+    public long? ReadPendingInvestigation(string origin) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE origin=@origin AND reason='interest'
@@ -234,7 +234,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { origin });
 
-    public override object? ReadQueueEpisode(string origin) =>
+    public object? ReadQueueEpisode(string origin) =>
         db.Scalar(
             """
             SELECT d.id FROM discovery_items d
@@ -248,19 +248,19 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { origin });
 
-    public override object? ReadReconcileDiscovery(string runId) =>
+    public object? ReadReconcileDiscovery(string runId) =>
         db.Scalar(
             """
             SELECT reference FROM discovery_items WHERE run=@runId AND reason='prediction'
             """,
             new { runId });
 
-    public override object? ReadReleaseDiscovery(string id) =>
+    public object? ReadReleaseDiscovery(string id) =>
         db.Scalar(
             "SELECT run FROM discovery_items WHERE id=@id AND state='uncertain'",
             new { id });
 
-    public override object? ReadRequestInterest(string parent, string? runId) =>
+    public object? ReadRequestInterest(string parent, string? runId) =>
         db.Scalar(
             """
             SELECT origin FROM discovery_items
@@ -268,13 +268,13 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { parent, runId });
 
-    public override object? ReadResourcePressure() =>
+    public object? ReadResourcePressure() =>
         db.Scalar(
             """
             SELECT count(*) FROM discovery_items WHERE state IN ('pending','backlog')
             """);
 
-    public override int InsertOfferDiscovery(
+    public int InsertOfferDiscovery(
         string id,
         string origin,
         string reason,
@@ -293,7 +293,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id, origin, reason, reference, revision, parent, interest, created, state });
 
-    public override int UpdateClaimDiscovery(string run, string id) =>
+    public int UpdateClaimDiscovery(string run, string id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='running',run=@run,attempts=attempts+1
@@ -305,7 +305,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { run, id });
 
-    public override int UpdateCompleteDiscovery(
+    public int UpdateCompleteDiscovery(
         string run,
         string state,
         string? detail,
@@ -332,7 +332,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { run, state, detail, wake, retryAt });
 
-    public override int UpdateControlDiscovery(string? id) =>
+    public int UpdateControlDiscovery(string? id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='pending',due=unixepoch(),failures=0
@@ -346,7 +346,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id });
 
-    public override int UpdateControlDiscoveryState(string? id) =>
+    public int UpdateControlDiscoveryState(string? id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='discarded',interest=NULL
@@ -354,14 +354,14 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id });
 
-    public override int UpdateEligibleOpportunity(string id) =>
+    public int UpdateEligibleOpportunity(string id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='expired',interest=NULL WHERE id=@id
             """,
             new { id });
 
-    public override int UpdateFailDiscovery(string id, string reason) =>
+    public int UpdateFailDiscovery(string id, string reason) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='failed',detail=@reason
@@ -369,7 +369,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { id, reason });
 
-    public override int UpdateFinishManualExperiment(
+    public int UpdateFinishManualExperiment(
         string first,
         string late,
         string closed,
@@ -385,7 +385,7 @@ internal sealed class SqliteDiscoveryItemsMap(SqliteWriteContext db) : Discovery
             """,
             new { first, late, closed, id });
 
-    public override int UpdateRequestInterest(string id, string parent) =>
+    public int UpdateRequestInterest(string id, string parent) =>
         db.Execute(
             """
             UPDATE discovery_items SET created=min(created,

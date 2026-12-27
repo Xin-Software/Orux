@@ -5,16 +5,16 @@ public sealed record NextEmbeddingQuery(string Owner, string Model)
     : IQuery<EmbeddingJob?>;
 
 internal sealed class NextEmbeddingHandler(
-    DocumentTables documentTables,
-    LedgerStorage writer)
+    IDocumentReader documentReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<NextEmbeddingQuery, EmbeddingJob?>
 {
     /// <inheritdoc />
     public Result<EmbeddingJob?> Handle(NextEmbeddingQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<EmbeddingJob?>.Success(
-                documentTables.Documents.NextEmbedding(message.Owner, message.Model)
+                documentReader.NextEmbedding(message.Owner, message.Model)
                 .Select(r => new EmbeddingJob(
                     r.Id,
                     r.Revision,

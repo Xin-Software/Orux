@@ -6,8 +6,9 @@ internal sealed record ListSessionsQuery(string Owner, bool Archived)
     : IQuery<List<RunSession>>;
 
 internal sealed class ListSessionsHandler(
-    LedgerStorage db,
-    SessionStore ledger)
+    ILedgerReader db,
+    Catalog catalog,
+    ISessionStateReader reader)
     : IQueryHandler<ListSessionsQuery, List<RunSession>>
 {
     /// <inheritdoc />
@@ -16,13 +17,9 @@ internal sealed class ListSessionsHandler(
         CancellationToken cancellation)
     {
         lock (db.Sync)
-            return Result<List<RunSession>>.Success(ledger.Sessions.List(
+            return Result<List<RunSession>>.Success(reader.List(
+                catalog,
                 message.Owner,
-                message.Archived).Select(r => ledger.ReadSession(r) with
-                {
-                    LatestRun = r.LatestWorkflow is null
-                ? null
-                : new SessionRunSummary(r.LatestWorkflow!, r.State, r.Created),
-                }).ToList());
+                message.Archived));
     }
 }

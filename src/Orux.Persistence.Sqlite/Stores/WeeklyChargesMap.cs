@@ -1,12 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChargesMap
+[LedgerTable("WeeklyCharges")]
+internal sealed partial class SqliteUsageStore
 {
-
-    public override long? HasAttempt(string attempt) =>
+    private long? HasAttempt(string attempt) =>
         db.Scalar<long?>("SELECT 1 FROM weekly_charges WHERE attempt=@attempt", new { attempt });
 
-    public override long? ReadAuthorize(
+    public long? ReadAuthorize(
         string? provider,
         string? model,
         string priceVersion,
@@ -20,8 +20,8 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { provider, model, priceVersion, ri, ro });
 
-    public override List<BalanceRow> ReadBalance(long period) =>
-        db.Query<BalanceRow>(
+    public Balance ReadBalance(long period) =>
+        db.Query<BalanceProjection>(
             """
             WITH entries AS (
                 SELECT price,ri,ro,a.billing_state state,
@@ -40,9 +40,20 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
                 UnknownCost , count(*) FILTER(WHERE price IS NULL) AS Unpriced, count(*)
                 FILTER(WHERE breach) AS Breaches, count(*) AS Calls FROM entries
             """,
-            new { period });
+            new { period }).Select(r => new Balance(
+            period,
+            r.Used,
+            r.Held,
+            r.Cost,
+            r.Reserved,
+            r.Unknown,
+            r.UnknownTokens,
+            r.UnknownCost,
+            r.Unpriced,
+            r.Breaches,
+            r.Calls)).Single();
 
-    public override object? ReadBudget(long period, string started) =>
+    public object? ReadBudget(long period, string started) =>
         db.Scalar(
             """
             SELECT count(*) FROM weekly_charges w JOIN attempts a ON a.id=w.attempt
@@ -50,10 +61,10 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { period, started });
 
-    public override object? ReadPeriod() =>
+    public object? ReadPeriod() =>
         db.Scalar("SELECT max(period) FROM weekly_charges");
 
-    public override long? ReadSettleReported(string attempt, long? input, long? output) =>
+    private long? HasReportedCharge(string attempt, long? input, long? output) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM weekly_charges WHERE attempt=@attempt AND verified_input IS NOT NULL
@@ -61,7 +72,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { attempt, input, output });
 
-    public override int InsertReserveAttempt(
+    public int ReserveWeeklyCharge(
         string attempt,
         long period,
         string? price,
@@ -74,7 +85,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { attempt, period, price, ri, ro });
 
-    public override int UpdateVerifyUsage(string attempt, long input, long output) =>
+    public int UpdateVerifyUsage(string attempt, long input, long output) =>
         db.Execute(
             """
             UPDATE weekly_charges SET verified_input=@input,verified_output=@output
@@ -85,4 +96,29 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
                 AND @input BETWEEN 0 AND input_cap AND @output BETWEEN 0 AND output_cap)
             """,
             new { attempt, input, output });
+
+    /// <summary>Projects balance data from weekly charges.</summary>
+    private sealed class BalanceProjection
+    {
+        /// <summary>Gets the used.</summary>
+        public long Used { get; init; }
+        /// <summary>Gets the held.</summary>
+        public long Held { get; init; }
+        /// <summary>Gets the cost.</summary>
+        public long Cost { get; init; }
+        /// <summary>Gets the reserved.</summary>
+        public long Reserved { get; init; }
+        /// <summary>Gets the unknown.</summary>
+        public long Unknown { get; init; }
+        /// <summary>Gets the unknown tokens.</summary>
+        public long UnknownTokens { get; init; }
+        /// <summary>Gets the unknown cost.</summary>
+        public long UnknownCost { get; init; }
+        /// <summary>Gets the unpriced.</summary>
+        public long Unpriced { get; init; }
+        /// <summary>Gets the breaches.</summary>
+        public long Breaches { get; init; }
+        /// <summary>Gets the calls.</summary>
+        public long Calls { get; init; }
+    }
 }

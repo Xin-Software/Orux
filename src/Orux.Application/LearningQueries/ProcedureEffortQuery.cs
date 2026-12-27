@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.DiscoveryCycle;
 using static Orux.Application.Ledger.MemoryRecallIndex;
 
@@ -17,20 +16,20 @@ internal sealed class ProcedureEffortHandler(
 }
 
 internal sealed class ProcedureEffortReader(
-    DocumentTables documentTables,
-    LedgerStorage writer,
+    IDocumentReader documentReader,
+    ILedgerReader ledgerReader,
     EffortHistory ledger)
 {
     internal object[] Read(ProcedureEffortQuery message)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (item.RunId is not string run || !ledger.CanCompareEffort(item))
                 return [];
             string? profile = IsDiscovery(item.EventId)
                 ? ledger.Memory.OriginProfile(run) : ledger.Profiles.CommandProfile(run) ?? "none";
-            return documentTables.MemoryPresentations.ProcedureEffort(
+            return documentReader.ProcedureEffort(
                        run,
                        ProcedureMemory,
                        profile)

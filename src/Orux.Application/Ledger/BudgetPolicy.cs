@@ -20,5 +20,4 @@ public sealed partial class BudgetPolicy : IObjectiveQueue
         this.Limits = Limits;
         this.accounting = accounting;
     }
-
 }

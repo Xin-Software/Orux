@@ -16,7 +16,7 @@ internal sealed class AttendHandler(
     ConversationAttention Attention,
     HasExplicitRouteReader hasExplicitRouteReader,
     AttentionReader attentionReader,
-    ConversationTables conversationTables)
+    IConversationStore conversationStore)
     : ICommandHandler<AttendCommand, object?>
 {
     /// <inheritdoc />
@@ -29,12 +29,12 @@ internal sealed class AttendHandler(
                 item,
                 message.ContextId ?? throw new ApiError(422, "context_required"),
                 message.Objective);
-        if (conversationTables.FocusPins.UpdateAttend(
+        if (conversationStore.UpdateAttend(
                 message.Retain ? item.RunId : null,
                 item.EventId) == 0)
             throw new ApiError(409, "context_changed");
         if (!message.Retain && IsOperatorEvent(item.EventId))
-            conversationTables.DialogueExclusions.InsertAttend(item.EventId);
+            conversationStore.InsertAttend(item.EventId);
         return Result<object?>.Success(
             attentionReader.Read(new AttentionQuery(item, message.Limit)));
     }

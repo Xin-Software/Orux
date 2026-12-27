@@ -26,7 +26,7 @@ internal sealed class ReviewQueue(
     {
         string now = Now();
         List<DueReview> due =
-            writer.Promise.BrainPromises.QueueReviews(now, ReviewPrefix)
+            writer.Promise.QueueReviews(now, ReviewPrefix)
                 .Select(row => new DueReview(
                     row.Id,
                     row.Thread,
@@ -45,15 +45,15 @@ internal sealed class ReviewQueue(
     internal void QueueReview(DueReview item, string now)
     {
         if (item.Observation != null)
-            writer.Promise.BrainPromises.UpdateQueueReviewObservation(
+            writer.Promise.UpdateQueueReviewObservation(
                 item.Observation,
                 now,
                 item.Id);
-        bool initial = writer.Promise.BrainPromises.UpdateQueueReview(item.Id) == 1;
+        bool initial = writer.Promise.UpdateQueueReview(item.Id) == 1;
         if (!initial && !item.Reconsider)
             return;
         string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
-        writer.Brain.BrainInbox.InsertQueueReview(reference, item.Thread, item.Objective, now);
+        writer.Brain.InsertQueueReview(reference, item.Thread, item.Objective, now);
         if (Experiments.BackgroundExperiment(item.Version, item.Kind))
             Experiments.QueueExperiment(item.Origin, reference);
     }

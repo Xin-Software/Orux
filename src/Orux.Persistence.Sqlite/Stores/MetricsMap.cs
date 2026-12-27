@@ -1,22 +1,22 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteMetricsMap(SqliteWriteContext db) : MetricsMap
+[LedgerTable("Metrics")]
+internal sealed partial class SqliteExecutionStore
 {
-
-    public override object? CountRun(string run) =>
+    public object? CountRun(string run) =>
         db.Scalar("SELECT count(*) FROM metrics WHERE run=@run", new { run });
 
-    public override List<MetricsRow> Metrics(string run) =>
-        db.Query<MetricsRow>(
+    public List<MetricsProjection> Metrics(string run) =>
+        db.Query<MetricsProjection>(
             """
             SELECT name,value,seq FROM metrics WHERE run=@run ORDER BY seq LIMIT 32
             """,
             new { run });
 
-    public override object? ReadRecordMetric(string run) =>
+    public object? ReadRecordMetric(string run) =>
         db.Scalar("SELECT COALESCE(MAX(seq),0)+1 FROM metrics WHERE run=@run", new { run });
 
-    public override int InsertRecordMetric(string run, string name, double value, long seq) =>
+    public int InsertRecordMetric(string run, string name, double value, long seq) =>
         db.Execute(
             """
             INSERT INTO metrics(run, name, value, seq) VALUES(@run,@name,@value,@seq)

@@ -1,6 +1,3 @@
-using static Orux.Application.Ledger.BrainConfiguration;
-using Orux.Core;
-
 namespace Orux.Application.BrainCommands;
 
 /// <summary>Requests the activate brain operation.</summary>
@@ -10,7 +7,7 @@ public sealed record ActivateBrainCommand(
     : ICommand<int>;
 
 internal sealed class ActivateBrainHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
     : ICommandHandler<ActivateBrainCommand, int>
@@ -24,13 +21,13 @@ internal sealed class ActivateBrainHandler(
                 message.Workflow,
                 message.Version,
                 Profiles.CurrentProfile(config.Active));
-        return Result<int>.Success(brainStore.StoreBrain(
+        return Result<int>.Success(brainStore.Save(
             config with
             {
                 Active = active,
                 Previous = ledger.LastWorking(config),
-                Enabled = true,
-                Failures = 0,
+                Enabled = BrainHealth.Activated.Enabled,
+                Failures = BrainHealth.Activated.Failures,
             }));
     }
 }

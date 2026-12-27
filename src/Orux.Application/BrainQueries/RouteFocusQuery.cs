@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainQueries;
 
 /// <summary>Requests route focus data.</summary>
@@ -7,8 +5,8 @@ public sealed record RouteFocusQuery(BrainReceipt Item)
     : IQuery<(string Id, string Objective)>;
 
 internal sealed class RouteFocusHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer)
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<RouteFocusQuery, (string Id, string Objective)>
 {
     /// <inheritdoc />
@@ -17,9 +15,9 @@ internal sealed class RouteFocusHandler(
         CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<(string Id, string Objective)>.Success(
-                conversationTables.FocusPins.RouteFocus(item.EventId)
+                conversationReader.RouteFocus(item.EventId)
                 .Select(r => (r.Focus, r.Objective)).Single());
     }
 }

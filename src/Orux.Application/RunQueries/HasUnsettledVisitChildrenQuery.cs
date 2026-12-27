@@ -6,8 +6,8 @@ internal sealed record HasUnsettledVisitChildrenQuery(
     : IQuery<bool>;
 
 internal sealed class HasUnsettledVisitChildrenHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<HasUnsettledVisitChildrenQuery, bool>
 {
     /// <inheritdoc />
@@ -15,8 +15,8 @@ internal sealed class HasUnsettledVisitChildrenHandler(
         HasUnsettledVisitChildrenQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
-            return Result<bool>.Success(executionTables.Invocations.ReadHasUnsettledChildren(
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(executionReader.ReadHasUnsettledChildren(
                 message.Parent,
                 message.Visit) != null);
     }

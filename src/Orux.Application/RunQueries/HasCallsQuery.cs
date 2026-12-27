@@ -4,15 +4,15 @@ internal sealed record HasCallsQuery(string Parent)
     : IQuery<bool>;
 
 internal sealed class HasCallsHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<HasCallsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasCallsQuery message, CancellationToken cancellation)
     {
         string parent = message.Parent;
-        lock (writer.Sync)
-            return Result<bool>.Success(executionTables.Invocations.HasParent(parent) != null);
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(executionReader.HasParent(parent) != null);
     }
 }

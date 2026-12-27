@@ -6,9 +6,9 @@ internal sealed record SnapshotQuery(string Run)
     : IQuery<Evidence>;
 
 internal sealed class SnapshotHandler(
-    DispatchTables dispatchTables,
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerAccounting accounting,
     ExecutionLimits Limits,
     LedgerExecutionRecords ledger)
@@ -18,17 +18,17 @@ internal sealed class SnapshotHandler(
     public Result<Evidence> Handle(SnapshotQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             Usage usage = accounting.UsageForRun(run, true);
             Usage rootUsage = ledger.Calls.IsChild(run)
-                ? accounting.UsageForRun(writer.BudgetRoot(run), true)
+                ? accounting.UsageForRun(ledgerReader.BudgetRoot(run), true)
                 : usage;
             long revision = Convert.ToInt64(
-                executionTables.Runs.GetRecordRevisionById(run));
+                executionReader.GetRecordRevisionById(run));
             long failures = Convert.ToInt64(
-                dispatchTables.LocalCalls.ReadSnapshot(run));
-            string? state = executionTables.Runs.GetStateById(run) as string;
+                dispatchReader.ReadSnapshot(run));
+            string? state = executionReader.GetStateById(run) as string;
             return Result<Evidence>.Success(new(
                 revision,
                 state != "completed",

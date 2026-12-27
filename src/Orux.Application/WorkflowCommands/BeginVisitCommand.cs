@@ -10,14 +10,14 @@ internal sealed record BeginVisitCommand(
     : ICommand<int>;
 
 internal sealed class BeginVisitHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer)
     : ICommandHandler<BeginVisitCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(BeginVisitCommand message, CancellationToken cancellation)
     {
-        executionTables.ActivityOccurrences.InsertBeginVisit(
+        executionStore.InsertBeginVisit(
             message.Run,
             message.Visit,
             message.Row.Id,
@@ -25,6 +25,6 @@ internal sealed class BeginVisitHandler(
             Now());
         writer.Changed(message.Run);
         return Result<int>.Success(Convert.ToInt32(
-            executionTables.ActivityOccurrences.GetNumberByVisit(message.Visit)));
+            executionStore.GetNumberByVisit(message.Visit)));
     }
 }

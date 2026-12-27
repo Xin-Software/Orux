@@ -1,6 +1,5 @@
 using Orux.Core;
 using static Orux.Application.Ledger.ConversationAttention;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.WorkflowCalls;
 
 namespace Orux.Application.Ledger;
@@ -18,7 +17,7 @@ public sealed partial class LedgerToolOperations
             BrainConfig config = writer.Brain.RequireBrain();
             (string run, string call) = caller;
             if (!config.Enabled || !OperationAdmitted(run) || Profiles.CommandProfile(run) == null
-                || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId)
+                || writer.Dispatch.ReadRequest(run, call, config.Active.SessionId)
                     == null)
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
@@ -52,7 +51,7 @@ public sealed partial class LedgerToolOperations
     // A subscription alone does not confer access to another execution's result.
 
     private object TaskInteractions(long offset) =>
-        writer.Execution.Invocations.TaskInteractions(offset).Select(r => new
+        writer.Execution.TaskInteractions(offset).Select(r => new
         {
             runId = r.Id,
             interactionId = r.Question,
@@ -63,7 +62,7 @@ public sealed partial class LedgerToolOperations
         }).ToList();
 
     private object TaskStatus(long offset, string? parent, string? key) =>
-        writer.Execution.Invocations.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
+        writer.Execution.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
         {
             runId = r.Id,
             workflow = r.Workflow,

@@ -6,7 +6,7 @@ internal sealed record CancelVisitCommand(string Run, string Visit)
     : ICommand<int>;
 
 internal sealed class CancelVisitHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     ActiveRunRegistry Active,
     LedgerBlockState ledger)
@@ -17,9 +17,9 @@ internal sealed class CancelVisitHandler(
     {
         string run = message.Run;
         string visit = message.Visit;
-        if (executionTables.BlockQuestions.UpdateCancelVisit(run, visit) > 0)
+        if (executionStore.UpdateCancelVisitBlockQuestions(run, visit) > 0)
             writer.DescendantProjectionChanged(run);
-        foreach ((string Id, string State) child in executionTables.Invocations.CancelVisit(
+        foreach ((string Id, string State) child in executionStore.CancelVisit(
             run,
             visit)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
@@ -30,7 +30,7 @@ internal sealed class CancelVisitHandler(
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement
         // remains independently tracked by HasUnsettledChildren, including uncertain effects.
-        executionTables.Invocations.UpdateCancelVisit(run, visit);
+        executionStore.UpdateCancelVisitInvocations(run, visit);
         return Result<int>.Success(0);
     }
 }

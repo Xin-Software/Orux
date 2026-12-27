@@ -12,7 +12,7 @@ public sealed record ConfigureBrainCommand(
     : ICommand<int>;
 
 internal sealed class ConfigureBrainHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     LedgerStorage writer,
     DiscoveryCycle Discovery,
     LedgerRunLifecycle Runs,
@@ -28,8 +28,8 @@ internal sealed class ConfigureBrainHandler(
             message.Workflow,
             message.Version,
             message.Profile);
-        brainStore.BrainInstall.DeleteConfigureBrain();
-        int saved = brainStore.StoreBrain(new(message.Settings, original, original));
+        brainStore.DeleteConfigureBrain();
+        int saved = brainStore.Save(new(message.Settings, original, original));
         if (message.Discovery is { } learning)
         {
             Discovery.SaveDiscovery(

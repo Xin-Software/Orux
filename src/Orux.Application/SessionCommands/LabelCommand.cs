@@ -9,16 +9,19 @@ internal sealed record LabelCommand(
     bool? Archived)
     : ICommand<RunSession>;
 
-internal sealed class LabelHandler(Catalog catalog, SessionStore ledger)
+internal sealed class LabelHandler(Catalog catalog, ISessionStateStore store)
     : ICommandHandler<LabelCommand, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(LabelCommand message, CancellationToken cancellation)
     {
-        RunSession next = ledger.Get(
-            message.Owner,
-            message.Id).WithLabel(message.Title, message.Archived, catalog.Secrets);
-        ledger.Sessions.SetLabel(message.Id, next.Title, next.Archived);
-        return Result<RunSession>.Success(next);
+        Session session = store.Load(message.Owner, message.Id)
+            ?? throw new ApiError(404, "unknown_session");
+        Session next = session.Relabel(message.Title, message.Archived)
+            ?? throw new ApiError(422, "invalid_session_title");
+        if (message.Title != null)
+            catalog.Secrets.Reject(message.Title);
+        store.Save(next);
+        return Result<RunSession>.Success(store.Get(catalog, message.Owner, message.Id)!);
     }
 }

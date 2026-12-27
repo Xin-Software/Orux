@@ -29,14 +29,14 @@ internal sealed class ExperimentReviews(
         if (!IsDiscovery(item.EventId))
             return null;
         lock (writer.Sync)
-            return writer.Discovery.DiscoveryItems.ReadExperimentReference(item.RunId) as string;
+            return writer.Discovery.ReadExperimentReference(item.RunId) as string;
     }
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
     internal void QueueExperiment(string origin, string reference)
     {
-        writer.Brain.BrainInbox.UpdateQueueExperiment(reference);
+        writer.Brain.UpdateQueueExperiment(reference);
         Discovery.OfferDiscovery(new(origin, "prediction", reference));
     }
 
@@ -54,7 +54,7 @@ internal sealed class ExperimentReviews(
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");
         if ((decision.Evaluation != null || decision.Reason != null)
-            && writer.Promise.BrainPromises.GetObservationById(ReviewId(reference)) is not string)
+            && writer.Promise.GetObservationById(ReviewId(reference)) is not string)
             throw new ApiError(422, "unobserved_prediction");
         Catalog.Secrets.Reject(decision.Reply ?? "");
         return decision;
@@ -65,9 +65,9 @@ internal sealed class ExperimentReviews(
     {
         string first = ReviewPrefix + id;
         string late = ReconsiderPrefix + id;
-        if (writer.Discovery.DiscoveryItems.ReadFinishManualExperiment(first, late) is string)
+        if (writer.Discovery.ReadFinishManualExperiment(first, late) is string)
             throw new ApiError(409, "promise_conflict");
-        writer.Discovery.DiscoveryItems.UpdateFinishManualExperiment(first, late, Now(), id);
+        writer.Discovery.UpdateFinishManualExperiment(first, late, Now(), id);
     }
 
     internal void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
@@ -76,15 +76,15 @@ internal sealed class ExperimentReviews(
             return;
         string id = ReviewId(reference);
         BrainReceipt review =
-            writer.Brain.BrainInbox.ReceiveBrainMessage(reference).Select(Receipt).Single();
+            writer.Brain.ReceiveBrainMessage(reference).Single();
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
             PromiseLedger.ConfirmDelivery(id, review, "queued");
         if (verdict.Evaluation != null
-            && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
+            && writer.Promise.GetEvaluationById(id) is not string)
             PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
-        writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
+        writer.Brain.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
         Discovery.OfferReview(review, verdict);
     }
 
@@ -93,7 +93,7 @@ internal sealed class ExperimentReviews(
         if (!IsOperatorEvent(item.EventId))
             return [];
         lock (writer.Sync)
-            return writer.Promise.BrainPromises.ActivePredictions(
+            return writer.Promise.ActivePredictions(
                        item.EventId,
                        item.ConversationId,
                        subject).Select(row => (object)new

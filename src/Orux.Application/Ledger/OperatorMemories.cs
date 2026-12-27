@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
 public sealed partial class DocumentLibrary
@@ -10,13 +8,15 @@ public sealed partial class DocumentLibrary
         string run,
         string text,
         long expectedRevision) =>
-        writer.Memory.SaveMemory(Catalog, owner, run, text, expectedRevision);
+        writer.Commands.Send<SaveMemoryCommand, MemoryRevision>(
+            new SaveMemoryCommand(owner, run, text, expectedRevision)).Value;
 
     /// <summary>Removes the saved text and revisions without changing the source run.</summary>
     public MemoryRevision ForgetMemory(string owner, string run, long expectedRevision) =>
-        writer.Memory.Forget(owner, run, expectedRevision);
+        writer.Commands.Send<ForgetMemoryCommand, MemoryRevision>(
+            new ForgetMemoryCommand(owner, run, expectedRevision)).Value;
 
     /// <summary>Finds current operator memories by literal phrase or recent activity.</summary>
     public MemoryPage SearchMemories(string owner, string query, string? run, long offset) =>
-        writer.Memory.Search(owner, query, run, offset);
+        writer.Storage.Notes.Search(owner, query, run, offset);
 }

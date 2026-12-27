@@ -6,44 +6,44 @@ internal sealed class SessionCheckouts(LedgerSession writer)
     internal void Request(string root, string session)
     {
         foreach (
-            string key in writer.Session.Sessions.Request(session)
+            string key in writer.Session.Request(session)
         )
         {
-            writer.Session.Checkouts.InsertRequest(key);
-            writer.Session.CheckoutRequests.InsertRequest(root, key);
+            writer.Session.InsertRequestCheckouts(key);
+            writer.Session.InsertRequestCheckoutRequests(root, key);
         }
     }
 
     internal bool Held(string root) =>
-        writer.Session.Checkouts.HasHolder(root) != null;
+        writer.Session.HasHolder(root) != null;
 
     // Refresh contexts only on first acquisition, never on re-entry.
     internal bool Acquire(string root)
     {
         bool held = Held(root);
-        List<string> requests = writer.Session.CheckoutRequests.Acquire(root);
+        List<string> requests = writer.Session.Acquire(root);
         foreach (string request in requests)
         {
             if (
-                writer.Session.Checkouts.UpdateAcquire(root, request) != 1
+                writer.Session.UpdateAcquireCheckouts(root, request) != 1
             )
                 throw new InvalidDataException("checkout_conflict");
         }
         if (requests.Count == 0)
             return false;
-        writer.Session.CheckoutRequests.UpdateAcquire(root);
+        writer.Session.UpdateAcquireCheckoutRequests(root);
         return !held;
     }
 
     internal void Release(string root) =>
-        writer.Session.Checkouts.UpdateRelease(root);
+        writer.Session.UpdateRelease(root);
 
     internal void ReleaseChild(string root, string session)
     {
         string key = "session/" + session;
-        writer.Session.Checkouts.UpdateReleaseChild(key, root);
-        writer.Session.CheckoutRequests.DeleteReleaseChild(key, root);
+        writer.Session.UpdateReleaseChild(key, root);
+        writer.Session.DeleteReleaseChild(key, root);
     }
 
-    internal CheckoutStatus? Status(string root) => writer.Session.CheckoutRequests.Status(root);
+    internal CheckoutStatus? Status(string root) => writer.Session.Status(root);
 }

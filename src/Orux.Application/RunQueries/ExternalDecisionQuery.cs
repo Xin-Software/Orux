@@ -10,23 +10,19 @@ internal sealed record ExternalDecisionQuery(
     : IQuery<string?>;
 
 internal sealed class ExternalDecisionHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer)
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<ExternalDecisionQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ExternalDecisionQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            (string Checkpoint, string Digest, string Outcome) existing =
-                dispatchTables.ExternalDecisions.ExternalDecision(message.Run, message.Key)
-                    .Select(r => (Checkpoint: r.Checkpoint, Digest: r.Digest, Outcome: r.Outcome))
-                        .SingleOrDefault();
-            if (existing.Outcome != null
-                && (existing.Checkpoint != message.Checkpoint || existing.Digest != message.Digest))
+            ExternalDecision? existing = dispatchReader.Decision(message.Run, message.Key);
+            if (existing != null && !existing.Matches(message.Checkpoint, message.Digest))
                 throw new ApiError(409, "idempotency_conflict");
-            return Result<string?>.Success(existing.Outcome);
+            return Result<string?>.Success(existing?.Outcome);
         }
     }
 }

@@ -9,8 +9,8 @@ public sealed record FindNotesQuery(
     : IQuery<MemoryPage>;
 
 internal sealed class FindNotesHandler(
-    MemoryStore memoryStore,
-    LedgerStorage writer,
+    IMemoryReader memoryReader,
+    ILedgerReader ledgerReader,
     GrantAuthority Access)
     : IQueryHandler<FindNotesQuery, MemoryPage>
 {
@@ -18,13 +18,13 @@ internal sealed class FindNotesHandler(
     public Result<MemoryPage> Handle(FindNotesQuery message, CancellationToken cancellation)
     {
         FindMemories query = message.Query;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             // Authorization at the transport records the audit. Recheck without a second audit.
             if (message.Grant != null)
                 Access.RequireScope(message.Grant.Grant, "memory/search", query.Run);
             return Result<MemoryPage>.Success(
-                memoryStore.Search("local", query.Text, query.Run, query.Offset));
+                memoryReader.Search("local", query.Text, query.Run, query.Offset));
         }
     }
 }

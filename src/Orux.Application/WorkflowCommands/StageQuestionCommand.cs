@@ -13,13 +13,13 @@ internal sealed record StageQuestionCommand(
     string[] Choices)
     : ICommand<int>;
 
-internal sealed class StageQuestionHandler(ExecutionTables executionTables)
+internal sealed class StageQuestionHandler(IExecutionStore executionStore)
     : ICommandHandler<StageQuestionCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(StageQuestionCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(executionTables.BlockQuestions.InsertStageQuestion(
+        return Result<int>.Success(executionStore.InsertStageQuestion(
             message.Visit,
             message.Run,
             message.Block,

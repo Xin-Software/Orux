@@ -7,4 +7,4 @@ global using Orux.Application.MemoryCommands;
 global using Orux.Application.ResourceQueries;
 global using Orux.Application.RunCommands;
 global using Orux.Application.RunQueries;
-global using Orux.Core.Storage;
+global using Orux.Application.Persistence;

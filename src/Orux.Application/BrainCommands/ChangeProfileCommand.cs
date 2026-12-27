@@ -1,6 +1,3 @@
-using static Orux.Application.Ledger.BrainConfiguration;
-using Orux.Core;
-
 namespace Orux.Application.BrainCommands;
 
 /// <summary>Requests the change profile operation.</summary>
@@ -8,7 +5,7 @@ public sealed record ChangeProfileCommand(string Name)
     : ICommand<int>;
 
 internal sealed class ChangeProfileHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
     : ICommandHandler<ChangeProfileCommand, int>
@@ -22,6 +19,6 @@ internal sealed class ChangeProfileHandler(
         if (Profiles.MatchesProfile(current, name))
             return Result<int>.Success(0);
         BrainRevision next = ledger.PinBrain(current.Workflow, current.Version, name);
-        return Result<int>.Success(brainStore.StoreBrain(config with { Active = next }));
+        return Result<int>.Success(brainStore.Save(config with { Active = next }));
     }
 }

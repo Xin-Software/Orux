@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainCommands;
 
 internal sealed record RecallStimulusCommand(
@@ -7,13 +5,13 @@ internal sealed record RecallStimulusCommand(
     bool Retain)
     : ICommand<int>;
 
-internal sealed class RecallStimulusHandler(ConversationTables conversationTables)
+internal sealed class RecallStimulusHandler(IConversationStore conversationStore)
     : ICommandHandler<RecallStimulusCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecallStimulusCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(conversationTables.FocusPins.UpdateRecallStimulus(
+        return Result<int>.Success(conversationStore.UpdateRecallStimulus(
                           message.Retain ? message.Item.RunId : null,
                           message.Item.EventId));
     }

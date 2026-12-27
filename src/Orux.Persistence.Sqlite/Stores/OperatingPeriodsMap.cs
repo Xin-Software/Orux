@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteOperatingPeriodsMap(SqliteWriteContext db) : OperatingPeriodsMap
+[LedgerTable("OperatingPeriods")]
+internal sealed partial class SqliteUsageStore
 {
-    public override int InsertReserveAttempt(long period, long? tokens, long? gbpNano) =>
+    public int RecordOperatingPeriod(long period, long? tokens, long? gbpNano) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO operating_periods(period, tokens, gbp_nano) VALUES(@period,

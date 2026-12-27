@@ -7,8 +7,8 @@ internal sealed record SessionBoundaryCommand(
     : ICommand<string?>;
 
 internal sealed class SessionBoundaryHandler(
-    ContextTables contextTables,
-    ExecutionTables executionTables,
+    IContextStore contextStore,
+    IExecutionStore executionStore,
     LedgerSessions ledger)
     : ICommandHandler<SessionBoundaryCommand, string?>
 {
@@ -16,16 +16,16 @@ internal sealed class SessionBoundaryHandler(
     public Result<string?> Handle(SessionBoundaryCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (contextTables.Contexts.HasId(run) == null)
+        if (contextStore.HasId(run) == null)
         {
             if (
-                executionTables.Runs.GetSessionById(ledger.Calls.TraceParent(run).Root)
+                executionStore.GetSessionById(ledger.Calls.TraceParent(run).Root)
                 is string
             )
                 throw new InvalidDataException("missing_session_context");
             return Result<string?>.Success(null);
         }
-        if (contextTables.Contexts.GetErrorById(run) is string error)
+        if (contextStore.GetErrorById(run) is string error)
             return Result<string?>.Success(error);
         return Result<string?>.Success(
             ledger.ReconcileBranches(run, message.Block, message.Winner));

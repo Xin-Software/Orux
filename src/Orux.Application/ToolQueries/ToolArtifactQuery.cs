@@ -8,14 +8,14 @@ internal sealed record ToolArtifactQuery(
     : IQuery<object>;
 
 internal sealed class ToolArtifactHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
     : IQueryHandler<ToolArtifactQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ToolArtifactQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, message.Run);
             return Result<object>.Success(

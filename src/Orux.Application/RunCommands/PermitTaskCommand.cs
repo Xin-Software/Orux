@@ -9,7 +9,7 @@ public sealed record PermitTaskCommand(JsonElement Data)
     : ICommand<object>;
 
 internal sealed class PermitTaskHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     GrantAuthority grants,
     DelegatedTasks ledger)
     : ICommandHandler<PermitTaskCommand, object>
@@ -32,7 +32,7 @@ internal sealed class PermitTaskHandler(
             if (expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new ApiError(422, "invalid_expiry");
             ledger.TaskTarget(workflow, version);
-            brainStore.BrainPermits.InsertPermitTask(
+            brainStore.InsertPermitTask(
                 brain,
                 workflow,
                 version,
@@ -41,7 +41,7 @@ internal sealed class PermitTaskHandler(
                 expires);
         }
         else
-            brainStore.BrainPermits.DeletePermitTask(brain, workflow, version);
+            brainStore.DeletePermitTask(brain, workflow, version);
         grants.Audit(null, "brain/permit", version);
         return Result<object>.Success(new
         {

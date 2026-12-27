@@ -1,15 +1,16 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDocumentSearchMap(SqliteWriteContext db) : DocumentSearchMap
+[LedgerTable("DocumentSearch")]
+internal sealed partial class SqliteDocumentStore
 {
-    public override int DeleteForgetDocument(string id) =>
+    private int DeleteForgetDocumentDocumentSearch(string id) =>
         db.Execute(
             """
             DELETE FROM document_search WHERE rowid=(SELECT rowid FROM documents WHERE id=@id)
             """,
             new { id });
 
-    public override int InsertIndexDocument(string id, string payload) =>
+    private int IndexText(string id, string payload) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO document_search(rowid,content)

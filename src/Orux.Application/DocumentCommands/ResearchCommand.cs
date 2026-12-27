@@ -12,7 +12,7 @@ public sealed record ResearchCommand(
     : ICommand<object>;
 
 internal sealed class ResearchHandler(
-    DocumentTables documentTables,
+    IDocumentStore documentStore,
     Catalog Catalog,
     ReferenceCollection ledger)
     : ICommandHandler<ResearchCommand, object>
@@ -24,16 +24,16 @@ internal sealed class ResearchHandler(
         string interpretation = message.Interpretation;
         RequireResearch(message.Item);
         SourceReference[] sources = ledger.ResearchSources(run, message.Item.RunId!);
-        if ((long)documentTables.ReferenceReads.CountRun(run)! != sources.Length)
+        if ((long)documentStore.CountRun(run)! != sources.Length)
             return Result<object>.Success(new { status = "revoked" });
         if (sources.Length == 0)
         {
-            object? any = documentTables.ApprovedReferences.ReadResearch();
+            object? any = documentStore.ReadResearch();
             return Result<object>.Success(
                 new { status = any == null ? "unavailable" : "no_current_matches" });
         }
         Catalog.Secrets.Reject(interpretation);
-        documentTables.ReferenceReads.UpdateResearch(run);
+        documentStore.UpdateResearch(run);
         return Result<object>.Success(new
         {
             status = "found",

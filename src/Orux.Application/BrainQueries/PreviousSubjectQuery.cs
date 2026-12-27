@@ -5,16 +5,16 @@ public sealed record PreviousSubjectQuery(string Thread)
     : IQuery<string?>;
 
 internal sealed class PreviousSubjectHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer)
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<PreviousSubjectQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(PreviousSubjectQuery message, CancellationToken cancellation)
     {
         string thread = message.Thread;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<string?>.Success(
-                conversationTables.FocusEpisodes.ReadPreviousSubject(thread) as string);
+                conversationReader.ReadPreviousSubject(thread) as string);
     }
 }

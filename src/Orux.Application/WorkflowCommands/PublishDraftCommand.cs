@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowCommands;
 
 internal sealed record PublishDraftCommand(
@@ -7,7 +5,7 @@ internal sealed record PublishDraftCommand(
     WorkflowDraft Draft)
     : ICommand<WorkflowDraft>;
 
-internal sealed class PublishDraftHandler(WorkflowStore workflowStore)
+internal sealed class PublishDraftHandler(IWorkflowStore workflowStore)
     : ICommandHandler<PublishDraftCommand, WorkflowDraft>
 {
     /// <inheritdoc />

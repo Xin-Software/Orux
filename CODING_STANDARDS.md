@@ -58,9 +58,11 @@ These reveal unwanted dependencies even before code calls them.
 offer type-level tests. The current constraints need only project information and .NET reflection.
 
 - Keep project references acyclic so projects can build independently in dependency order.
-- Core defines contracts. Keep the host, ASP.NET, Elsa and adapters outside Core.
+- Keep Domain and Contracts independent of all other projects. Put aggregate rules in Domain.
+- Core defines runtime interfaces. Keep the host, ASP.NET, Elsa and adapters outside Core.
 - Application handlers depend on Core. Keep SQLite, host services and tool adapters outside Application.
-- The SQLite ledger implements Core contracts independently of the runtime.
+- Application defines readers and stores. Query handlers must use read-only interfaces.
+- SQLite owns database mapping, aggregate reconstruction and read projections.
   Keep database access in persistence and host integration code.
 - Tools uses Core contracts. AI activities use the native workflow runtime.
   Keep those adapters independent so hosts can compose them separately.

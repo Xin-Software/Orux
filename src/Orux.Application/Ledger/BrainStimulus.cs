@@ -48,7 +48,7 @@ public sealed class BrainStimulus
             return null;
         using JsonDocument data = JsonDocument.Parse(item.Text);
         string run = data.RootElement.GetProperty("runId").GetString()!;
-        return writer.Execution.Runs.CurrentWork(
+        return writer.Execution.CurrentWork(
                    run,
                    data.RootElement.GetProperty("interactionId").GetString())
                        .Select(row => new { runId = run, state = row.State, pending = row.Pending })

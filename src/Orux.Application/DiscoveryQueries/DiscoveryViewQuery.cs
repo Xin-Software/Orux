@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DiscoveryQueries;
 
 /// <summary>Requests discovery view data.</summary>

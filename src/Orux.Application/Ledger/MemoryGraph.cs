@@ -18,8 +18,8 @@ public sealed partial class MemoryRecallIndex
     // Resume from the committed sequence, including turns written by an earlier binary.
     internal bool IndexDialogueLinks()
     {
-        long after = (long)writer.Relationship.GraphCursor.ReadIndexDialogueLinks()!;
-        var turns = writer.Conversation.DialogueTurns.IndexDialogueLinks(after).Select(r => new
+        long after = (long)writer.Relationship.ReadIndexDialogueLinks()!;
+        var turns = writer.Conversation.IndexDialogueLinks(after).Select(r => new
         {
             Seq = r.Seq,
             Thread = r.Thread,
@@ -31,7 +31,7 @@ public sealed partial class MemoryRecallIndex
             SuggestCorrection(turn.Seq, turn.Thread, turn.Route, turn.Message);
             after = turn.Seq;
         }
-        writer.Relationship.GraphCursor.UpdateIndexDialogueLinks(after);
+        writer.Relationship.UpdateIndexDialogueLinks(after);
         return turns.Count == 128;
     }
 
@@ -51,13 +51,13 @@ public sealed partial class MemoryRecallIndex
         if (terms.Count < 2)
             return;
         var prior =
-            writer.Conversation.DialogueTurns.SuggestCorrection(thread, route, seq)
+            writer.Conversation.SuggestCorrection(thread, route, seq)
                 .Select(r => new { Seq = r.Seq, Text = r.Message })
                     .ToList()
                         .Select(p => new { p.Seq, Score = Anchors(p.Text).Count(terms.Contains) })
             .Where(p => p.Score >= 2).MaxBy(p => p.Score);
         if (prior != null)
-            writer.Relationship.ExchangeLinks.InsertSuggestCorrection(seq, prior.Seq);
+            writer.Relationship.InsertSuggestCorrection(seq, prior.Seq);
     }
 
     internal static bool RelationshipKind(string kind) =>

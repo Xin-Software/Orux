@@ -1,9 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprovalsMap
+[LedgerTable("ToolApprovals")]
+internal sealed partial class SqliteDispatchStore
 {
-
-    public override object? ReadToolInvocations(string run, string after) =>
+    public object? ReadToolInvocations(string run, string after) =>
         db.Scalar(
             """
             WITH tools AS (
@@ -25,12 +25,12 @@ internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprov
             """,
             new { run, after });
 
-    public override List<ToolInvocationRow> ToolInvocations(
+    public List<ToolInvocationProjection> ToolInvocations(
         string run,
         string? after,
         string? start,
         int pageLimit) =>
-        db.Query<ToolInvocationRow>(
+        db.Query<ToolInvocationProjection>(
             """
             WITH tools AS (
                 SELECT c.id,c.run,c.visit,c.tool,c.status,c.started,c.settled,c.intent,c.done,
@@ -59,14 +59,14 @@ internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprov
             """,
             new { run, after, start, pageLimit });
 
-    public override int InsertStageToolApproval(string visit, string digest) =>
+    public int InsertStageToolApproval(string visit, string digest) =>
         db.Execute(
             """
             INSERT INTO tool_approvals(visit, digest, call) VALUES(@visit,@digest,NULL)
             """,
             new { visit, digest });
 
-    public override int UpdateConsumeToolApproval(
+    public int UpdateConsumeToolApproval(
         string call,
         string digest,
         string id,

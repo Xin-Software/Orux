@@ -1,10 +1,11 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteGraphCursorMap(SqliteWriteContext db) : GraphCursorMap
+[LedgerTable("GraphCursor")]
+internal sealed partial class SqliteRelationshipStore
 {
-    public override object? ReadIndexDialogueLinks() =>
+    public object? ReadIndexDialogueLinks() =>
         db.Scalar("SELECT seq FROM graph_cursor WHERE id=1");
 
-    public override int UpdateIndexDialogueLinks(long after) =>
+    public int UpdateIndexDialogueLinks(long after) =>
         db.Execute("UPDATE graph_cursor SET seq=@after WHERE id=1", new { after });
 }

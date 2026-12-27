@@ -18,17 +18,17 @@ public sealed partial class LedgerConversation
 
     internal void CommitCheckpoint(BrainReceipt item)
     {
-        if (writer.Conversation.WorkDrafts.GetExpectedByRun(item.RunId)
+        if (writer.Conversation.GetExpectedByRun(item.RunId)
             is long expected && expected ==
             (CurrentCheckpoint(item)?.Revision
                 ?? 0))
             SaveCheckpoint(item);
-        writer.Conversation.WorkDrafts.DeleteCommitCheckpoint(item.RunId);
+        writer.Conversation.DeleteCommitCheckpoint(item.RunId);
     }
 
     private void SaveCheckpoint(BrainReceipt item)
     {
-        writer.Conversation.WorkCheckpoints.InsertSaveCheckpoint(item.EventId);
+        writer.Conversation.InsertSaveCheckpoint(item.EventId);
     }
 
     internal sealed record CheckpointNote(string EventId, string Body, long Revision);
@@ -36,7 +36,7 @@ public sealed partial class LedgerConversation
     internal CheckpointNote? CurrentCheckpoint(BrainReceipt item)
     {
         string? route = Route(item.EventId);
-        return writer.Conversation.WorkCheckpoints.CurrentCheckpoint(item.ConversationId, route)
+        return writer.Conversation.CurrentCheckpoint(item.ConversationId, route)
             .Select(r => new CheckpointNote(r.Event, r.Body, r.Position)).SingleOrDefault();
     }
 }

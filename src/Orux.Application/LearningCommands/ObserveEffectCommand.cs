@@ -7,7 +7,7 @@ internal sealed record ObserveEffectCommand(
     ReportEffect Report)
     : ICommand<object>;
 
-internal sealed class ObserveEffectHandler(PromiseTables promiseTables)
+internal sealed class ObserveEffectHandler(IPromiseStore promiseStore)
     : ICommandHandler<ObserveEffectCommand, object>
 {
     /// <inheritdoc />
@@ -16,7 +16,7 @@ internal sealed class ObserveEffectHandler(PromiseTables promiseTables)
         (string run, string call) = message.Caller;
         (string id, long code) = message.Report;
         if (code is < 0 or > 255
-            || promiseTables.ForecastLinks.UpdateObserveEffect(id, call, run, code) != 1)
+            || promiseStore.UpdateObserveEffect(id, call, run, code) != 1)
             throw new ApiError(409, "invalid_effect_report");
         return Result<object>.Success(new { id, callId = call, exitCode = code });
     }

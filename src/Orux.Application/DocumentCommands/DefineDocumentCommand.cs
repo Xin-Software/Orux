@@ -8,7 +8,7 @@ public sealed record DefineDocumentCommand(
     DocumentDefinition Definition)
     : ICommand<DocumentDefinition>;
 
-internal sealed class DefineDocumentHandler(DocumentStore ledger)
+internal sealed class DefineDocumentHandler(IDocumentStore ledger)
     : ICommandHandler<DefineDocumentCommand, DocumentDefinition>
 {
     /// <inheritdoc />

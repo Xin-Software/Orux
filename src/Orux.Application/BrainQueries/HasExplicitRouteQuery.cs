@@ -12,13 +12,13 @@ internal sealed class HasExplicitRouteHandler(
         Result<bool>.Success(reader.Read(query));
 }
 
-internal sealed class HasExplicitRouteReader(ConversationTables conversationTables,
-    LedgerStorage writer)
+internal sealed class HasExplicitRouteReader(IConversationReader conversationReader,
+    ILedgerReader ledgerReader)
 {
     internal bool Read(HasExplicitRouteQuery message)
     {
         string eventId = message.EventId;
-        lock (writer.Sync)
-            return conversationTables.FocusPins.ReadHasExplicitRoute(eventId) != null;
+        lock (ledgerReader.Sync)
+            return conversationReader.ReadHasExplicitRoute(eventId) != null;
     }
 }

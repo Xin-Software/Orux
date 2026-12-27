@@ -6,19 +6,19 @@ internal sealed record ExternalStatusQuery(string Owner, string Run)
     : IQuery<object>;
 
 internal sealed class ExternalStatusHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader,
     EventIngressStore ledger)
     : IQueryHandler<ExternalStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ExternalStatusQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, message.Run);
             return Result<object>.Success(
-                dispatchTables.External.ExternalStatus(message.Run).Select(r => (object)new
+                dispatchReader.ExternalStatus(message.Run).Select(r => (object)new
                 {
                     externalId = r.Remote,
                     contractRevision = r.Revision,

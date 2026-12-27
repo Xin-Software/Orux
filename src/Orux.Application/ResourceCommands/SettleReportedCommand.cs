@@ -16,7 +16,7 @@ internal sealed record SettleReportedCommand(
     : ICommand<bool>;
 
 internal sealed class SettleReportedHandler(
-    UsageStore usageStore,
+    IUsageStore usageStore,
     LedgerStorage writer,
     Catalog catalog)
     : ICommandHandler<SettleReportedCommand, bool>
@@ -24,51 +24,25 @@ internal sealed class SettleReportedHandler(
     /// <inheritdoc />
     public Result<bool> Handle(SettleReportedCommand message, CancellationToken cancellation)
     {
-        string run = message.Run;
-        string attempt = message.Attempt;
-        long? input = message.Input;
-        long? output = message.Output;
-        long? cached = message.Cached;
-        long? reasoning = message.Reasoning;
-        CacheWrites? writes = message.Writes;
-        string prior = usageStore.Attempts.ReadSettleReportedState(run, attempt) as string
-        ?? throw new InvalidOperationException("unknown_attempt");
-        if (prior != "reserved")
-        {
-            object? identical = usageStore.Attempts.ReadSettleReported(
-                                attempt,
-                                input,
-                                output,
-                                cached,
-                                reasoning,
-                                writes?.Total,
-                                writes?.Short,
-                                writes?.Extended);
-            if (identical == null)
-                throw new InvalidOperationException("settlement_conflict");
-            return Result<bool>.Success(prior == "settled");
-        }
-        if (usageStore.WeeklyCharges.ReadSettleReported(attempt, input, output) != null)
-            throw new InvalidOperationException("settlement_conflict");
-        usageStore.Report(attempt, cached, reasoning, writes);
-        bool settled = usageStore.Attempts.UpdateSettleReportedInput(
-                       run,
-                       attempt,
-                       input,
-                       output,
-                       cached,
-                       reasoning,
-                       message.EstimatedInput
-                           && usageStore.WeeklyCharges.HasAttempt(attempt) == null) == 1;
-        if (!settled)
-            usageStore.Attempts.UpdateSettleReportedState(run, attempt, input, output);
-        usageStore.Attempts.UpdateSettleReported(
-            run,
+        UsageAttempt attempt = usageStore.Load(message.Run, message.Attempt)
+            ?? throw new InvalidOperationException("unknown_attempt");
+        var report = new UsageReport(
+            message.Input,
+            message.Output,
+            message.Cached,
+            message.Reasoning,
+            message.Writes?.Total,
+            message.Writes?.Short,
+            message.Writes?.Extended);
+        if (!attempt.Reserved)
+            return Result<bool>.Success(attempt.Replay(usageStore.Matches(attempt, report)));
+        bool settled = usageStore.Save(
             attempt,
-            settled ? DateTimeOffset.UtcNow.ToString("O") : null,
+            report,
+            message.EstimatedInput,
             message.ElapsedMs,
             message.Finish == null ? null : catalog.Secrets.Redact(message.Finish));
-        writer.DescendantProjectionChanged(run);
+        writer.DescendantProjectionChanged(attempt.Run);
         return Result<bool>.Success(settled);
     }
 }

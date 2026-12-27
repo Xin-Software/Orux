@@ -5,17 +5,17 @@ public sealed record ChargesQuery(string? Cursor)
     : IQuery<object>;
 
 internal sealed class ChargesHandler(
-    UsageTables usageTables,
-    LedgerStorage writer)
+    IUsageReader usageReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<ChargesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ChargesQuery message, CancellationToken cancellation)
     {
         string? cursor = message.Cursor;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            var rows = usageTables.Attempts.Charges(cursor).Select(row => new
+            var rows = usageReader.Charges(cursor).Select(row => new
             {
                 attempt = row.Id,
                 stimulus = row.Stimulus,

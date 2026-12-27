@@ -10,8 +10,8 @@ public sealed record RecentTurnsQuery(
     : IQuery<object[]>;
 
 internal sealed class RecentTurnsHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer,
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader,
     LedgerConversation ledger)
     : IQueryHandler<RecentTurnsQuery, object[]>
 {
@@ -19,11 +19,11 @@ internal sealed class RecentTurnsHandler(
     public Result<object[]> Handle(RecentTurnsQuery message, CancellationToken cancellation)
     {
         int remaining = message.Remaining;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             string? route = ledger.Route(message.Item.EventId);
             var turns = new List<object>();
-            foreach (var turn in conversationTables.DialogueTurns.RecentTurns(
+            foreach (var turn in conversationReader.RecentTurns(
                                 message.Item.ConversationId,
                                 route,
                                 message.Limit).Select(row => new

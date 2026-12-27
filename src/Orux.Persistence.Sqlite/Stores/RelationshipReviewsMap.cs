@@ -1,9 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : RelationshipReviewsMap
+[LedgerTable("RelationshipReviews")]
+internal sealed partial class SqliteRelationshipStore
 {
-
-    public override object? ReadLatestReview(long newer, long older) =>
+    public object? ReadLatestReview(long newer, long older) =>
         db.Scalar(
             """
             SELECT coalesce(max(revision),0) FROM relationship_reviews
@@ -11,12 +11,12 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { newer, older });
 
-    public override List<ReviewsRow> ReadReviews(
+    public List<ReviewsProjection> ReadReviews(
         long seq,
         long olderSeq,
         long before,
         int limit) =>
-        db.Query<ReviewsRow>(
+        db.Query<ReviewsProjection>(
             """
             SELECT revision,previous,kind,confidence,basis,evidence FROM relationship_reviews
             JOIN relationship_changes USING(item,newer,older)
@@ -25,11 +25,11 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { seq, olderSeq, before, limit });
 
-    public override List<ReplayLinkRow> ReplayLink(
+    public List<ReplayLinkProjection> ReplayLink(
         string item,
         long newer,
         long older) =>
-        db.Query<ReplayLinkRow>(
+        db.Query<ReplayLinkProjection>(
             """
             SELECT previous,kind,revision,confidence,basis,evidence FROM relationship_reviews
             JOIN relationship_changes USING(item,newer,older)
@@ -37,7 +37,7 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { item, newer, older });
 
-    public override int UpdateSaveAssessment(
+    public int UpdateSaveAssessment(
         string item,
         long a,
         long b,

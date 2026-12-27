@@ -40,10 +40,10 @@ public sealed partial class LedgerExecutionRecords
                 422,
                 "invalid_record_page");
         return after == null ? 0 : Convert.ToInt64(
-            writer.Usage.Attempts.ReadRecordCursor(run, after)
+            writer.Usage.ReadRecordCursor(run, after)
             ?? throw new ApiError(422, "invalid_record_cursor"));
     }
-    internal static ToolInvocationRecord ReadToolInvocation(ToolApprovalsMap.ToolInvocationRow row)
+    internal static ToolInvocationRecord ReadToolInvocation(ToolInvocationProjection row)
     {
         bool intent = row.Intent;
         bool done = row.Done;

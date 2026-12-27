@@ -28,7 +28,7 @@ public sealed partial class LedgerToolOperations
     {
         if (offset is < 0 or > 131072)
             throw new ApiError(422, "invalid_artifact_offset");
-        return writer.Dispatch.ToolArtifacts.ArtifactPage(
+        return writer.Dispatch.ArtifactPage(
                    run,
                    id,
                    DateTimeOffset.UtcNow.ToUnixTimeSeconds(),

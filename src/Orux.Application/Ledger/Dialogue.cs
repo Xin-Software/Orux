@@ -12,7 +12,7 @@ public sealed partial class ConversationAttention
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
                 && method.GetString() == "orientSubject") != true)
             return;
-        writer.Conversation.DialogueTurns.InsertRecordDialogue(item.EventId, item.ConversationId);
+        writer.Conversation.InsertRecordDialogue(item.EventId, item.ConversationId);
         Memory.IndexDialogueLinks();
     }
 }

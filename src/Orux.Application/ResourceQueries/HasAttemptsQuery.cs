@@ -4,15 +4,15 @@ internal sealed record HasAttemptsQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class HasAttemptsHandler(
-    LedgerStorage writer,
-    LedgerAccounting ledger)
+    ILedgerReader ledgerReader,
+    IUsageReader ledger)
     : IQueryHandler<HasAttemptsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasAttemptsQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
-            return Result<bool>.Success(ledger.UsageForRun(run).Calls > 0);
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(ledger.UsageForRun(run, false).Calls > 0);
     }
 }

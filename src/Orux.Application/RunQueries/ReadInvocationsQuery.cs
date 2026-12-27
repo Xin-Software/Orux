@@ -21,14 +21,13 @@ internal sealed class ReadInvocationsHandler(
         Result<List<Invocation>>.Success(reader.Read(query));
 }
 
-internal sealed class ReadInvocationsReader(ExecutionTables executionTables,
-    LedgerStorage writer)
+internal sealed class ReadInvocationsReader(IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
 {
     internal List<Invocation> Read(ReadInvocationsQuery message)
     {
-        lock (writer.Sync)
-            return executionTables.Invocations
-                .ReadInvocationsPage(
+        lock (ledgerReader.Sync)
+            return executionReader.ReadInvocationsPage(
                     message.Parent,
                     message.Visit,
                     message.Bookmark,

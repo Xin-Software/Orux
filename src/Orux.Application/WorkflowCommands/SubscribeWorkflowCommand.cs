@@ -9,8 +9,8 @@ public sealed record SubscribeWorkflowCommand(
     : ICommand<object>;
 
 internal sealed class SubscribeWorkflowHandler(
-    BrainStore brainStore,
-    ExecutionTables executionTables,
+    IBrainStore brainStore,
+    IExecutionStore executionStore,
     WorkflowCalls ledger)
     : ICommandHandler<SubscribeWorkflowCommand, object>
 {
@@ -21,10 +21,10 @@ internal sealed class SubscribeWorkflowHandler(
         string? thread = message.Thread;
         brainStore.RequireBrain();
         ledger.Runs.Get("local", run);
-        if (executionTables.Invocations.ReadSubscribeWorkflow(run) == null)
+        if (executionStore.ReadSubscribeWorkflow(run) == null)
             throw new ApiError(422, "not_delegated");
         if (thread != null)
-            executionTables.WorkflowSubscriptions.InsertSubscribeWorkflow(run, thread);
+            executionStore.InsertSubscribeWorkflow(run, thread);
         ledger.NotifySubscribers(run);
         return Result<object>.Success(new { runId = run, conversationId = thread });
     }

@@ -1,14 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLearnedDocumentsMap(SqliteWriteContext db) : LearnedDocumentsMap
+[LedgerTable("LearnedDocuments")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override List<CitedHistoryRow> CitedHistory(
+    public List<CitedHistoryProjection> CitedHistory(
         string cueId,
         long revision,
         string? origin,
         string profile) =>
-        db.Query<CitedHistoryRow>(
+        db.Query<CitedHistoryProjection>(
             """
             SELECT DISTINCT b.event,b.seq FROM learned_documents l
             JOIN json_each(l.evidence) j JOIN brain_inbox b ON b.event=j.value
@@ -22,17 +22,17 @@ internal sealed class SqliteLearnedDocumentsMap(SqliteWriteContext db) : Learned
             """,
             new { cueId, revision, origin, profile });
 
-    public override List<ReplayLearningRow> ReplayLearning(
+    public List<ReplayLearningProjection> ReplayLearning(
         string activation,
         string operation) =>
-        db.Query<ReplayLearningRow>(
+        db.Query<ReplayLearningProjection>(
             """
             SELECT id,revision FROM learned_documents
             WHERE activation=@activation AND batch=@operation ORDER BY rowid
             """,
             new { activation, operation });
 
-    public override int InsertLearnDocument(
+    public int InsertLearnDocument(
         string documentId,
         long revision,
         string activation,

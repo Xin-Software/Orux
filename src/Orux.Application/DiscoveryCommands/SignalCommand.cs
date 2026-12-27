@@ -13,7 +13,7 @@ internal sealed record SignalCommand(
 
 internal sealed class SignalHandler(
     DocumentLibrary Documents,
-    DiscoveryTables discoveryTables,
+    IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
     : ICommandHandler<SignalCommand, object>
 {
@@ -24,7 +24,7 @@ internal sealed class SignalHandler(
         if (!HasSupport(doc) || !ledger.Personal.ReadRevision(message.Item, doc)
             || doc.Revision != (long?)message.Request["revision"])
             throw new ApiError(409, "evidence_conflict");
-        int added = discoveryTables.DiscoverySignals.InsertSignal(
+        int added = discoveryStore.InsertSignal(
                         message.Item.Text,
                         message.Id,
                         doc.Revision,

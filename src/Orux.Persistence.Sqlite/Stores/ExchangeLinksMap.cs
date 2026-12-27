@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteExchangeLinksMap(SqliteWriteContext db) : ExchangeLinksMap
+[LedgerTable("ExchangeLinks")]
+internal sealed partial class SqliteRelationshipStore
 {
-
-    public override List<ExchangeEdgesRow> ExchangeEdges(string events) =>
-        db.Query<ExchangeEdgesRow>(
+    public List<ExchangeEdgesProjection> ExchangeEdges(string events) =>
+        db.Query<ExchangeEdgesProjection>(
             """
             WITH selected AS (SELECT value FROM json_each(@events))
             SELECT 'event:'||n.event AS Source,kind, 'event:'||o.event AS Target,origin
@@ -16,21 +16,21 @@ internal sealed class SqliteExchangeLinksMap(SqliteWriteContext db) : ExchangeLi
             """,
             new { events });
 
-    public override List<PairLinksRow> PairLinks(long seq, long olderSeq) =>
-        db.Query<PairLinksRow>(
+    public List<PairLinksProjection> PairLinks(long seq, long olderSeq) =>
+        db.Query<PairLinksProjection>(
             """
             SELECT kind,origin FROM exchange_links WHERE newer=@seq AND older=@olderSeq AND active
             """,
             new { seq, olderSeq });
 
-    public override long? ReadChangeLink(long a, long b) =>
+    public long? ReadChangeLink(long a, long b) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM exchange_links WHERE newer=@a AND older=@b AND origin='operator'
             """,
             new { a, b });
 
-    public override int InsertAssociate(string newer, string older, string kind, bool active) =>
+    public int InsertAssociate(string newer, string older, string kind, bool active) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO exchange_links(newer, older, kind, origin, active) SELECT
@@ -40,7 +40,7 @@ internal sealed class SqliteExchangeLinksMap(SqliteWriteContext db) : ExchangeLi
             """,
             new { newer, older, kind, active });
 
-    public override int InsertChangeLink(long newer, long older, string kind) =>
+    private int InsertLink(long newer, long older, string kind) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO exchange_links(newer, older, kind, origin, active)
@@ -48,7 +48,7 @@ internal sealed class SqliteExchangeLinksMap(SqliteWriteContext db) : ExchangeLi
             """,
             new { newer, older, kind });
 
-    public override int InsertSuggestCorrection(long newer, long older) =>
+    public int InsertSuggestCorrection(long newer, long older) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO exchange_links(newer, older, kind, origin, active)
@@ -56,8 +56,29 @@ internal sealed class SqliteExchangeLinksMap(SqliteWriteContext db) : ExchangeLi
             """,
             new { newer, older });
 
-    public override int UpdateChangeLink(long a, long b) =>
+    private int UpdateChangeLink(long a, long b) =>
         db.Execute(
             "UPDATE exchange_links SET active=0 WHERE newer=@a AND older=@b",
             new { a, b });
+
+    public ExchangeLink Load(long newer, long older) =>
+        new(
+            newer,
+            older,
+            PairLinks(newer, older).SingleOrDefault()?.Kind ?? "none",
+            (long)ReadLatestReview(newer, older)!);
+
+    public void Save(ExchangeLink current, string kind, string item, string? run)
+    {
+        UpdateChangeLink(current.Newer, current.Older);
+        if (kind != "none")
+            InsertLink(current.Newer, current.Older, kind);
+        RecordLinkChange(
+            item,
+            current.Newer,
+            current.Older,
+            current.Kind,
+            kind,
+            run);
+    }
 }

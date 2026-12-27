@@ -1,13 +1,11 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowQueries;
 
 internal sealed record FilesQuery()
     : IQuery<List<WorkflowFileReference>>;
 
 internal sealed class FilesHandler(
-    WorkflowTables workflowTables,
-    LedgerStorage writer)
+    IWorkflowReader workflowReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<FilesQuery, List<WorkflowFileReference>>
 {
     /// <inheritdoc />
@@ -15,8 +13,8 @@ internal sealed class FilesHandler(
         FilesQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<List<WorkflowFileReference>>.Success(
-                workflowTables.WorkflowFiles.Files());
+                workflowReader.Files());
     }
 }

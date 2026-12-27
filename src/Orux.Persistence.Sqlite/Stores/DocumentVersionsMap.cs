@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDocumentVersionsMap(SqliteWriteContext db) : DocumentVersionsMap
+[LedgerTable("DocumentVersions")]
+internal sealed partial class SqliteDocumentStore
 {
-    public override int InsertWriteDocument(
+    private int InsertWriteDocument(
         string id,
         long revision,
         int version,

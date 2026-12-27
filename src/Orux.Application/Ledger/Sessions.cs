@@ -25,18 +25,61 @@ public sealed partial class LedgerSessions
         string workflow,
         string? draftVersion,
         string? workspaceId,
-        string? environmentId) =>
-        writer.Session.Create(owner, workflow, draftVersion, workspaceId, environmentId);
+        string? environmentId)
+    {
+        if (workflow.Length > 0 && draftVersion == null)
+            Catalog.Version(workflow);
+        if (!Domain.Session.HasCapacity(writer.Session.Count()))
+            throw new ApiError(429, "session_capacity");
+        string id = Guid.NewGuid().ToString("N");
+        string? environmentRevision = null;
+        string? workspaceRevision = null;
+        if (environmentId != null)
+        {
+            Resource resource =
+                Catalog
+                    .Discover(owner)
+                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environmentId)
+                ?? throw new ApiError(403, "environment_unavailable");
+            if (
+                resource.Capabilities is not EnvironmentPolicy policy
+                || workspaceId != null && workspaceId != policy.Workspace
+            )
+                throw new ApiError(422, "environment_workspace_mismatch");
+            workspaceId = policy.Workspace;
+            environmentRevision = resource.Revision;
+        }
+        if (workspaceId != null)
+        {
+            Resource workspace = Catalog.Discover(owner)
+                .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
+                ?? throw new ApiError(403, "workspace_unavailable");
+            workspaceRevision = workspace.Revision;
+        }
+        writer.Session.Insert(
+            new NewSession(
+                id,
+                owner,
+                workflow,
+                draftVersion,
+                workspaceId,
+                workspaceRevision,
+                environmentId,
+                environmentRevision));
+        return Session(owner, id);
+    }
 
     /// <summary>Lists active sessions for the owner.</summary>
     public List<RunSession> Sessions(string owner) => Sessions(owner, false);
 
     /// <summary>Lists sessions in the selected archive view.</summary>
     public List<RunSession> Sessions(string owner, bool archived) =>
-        writer.Session.List(owner, archived);
+        writer.Queries.Get<ListSessionsQuery, List<RunSession>>(
+            new ListSessionsQuery(owner, archived)).Value;
 
     /// <summary>Gets a session owned by the caller.</summary>
-    public RunSession Session(string owner, string id) => writer.Session.Get(owner, id);
+    public RunSession Session(string owner, string id) =>
+        writer.Queries.Get<GetSessionQuery, RunSession>(new GetSessionQuery(owner, id)).Value;
 
     /// <summary>Gets session details including any uncertain execution holding it.</summary>
     public RunSession SessionDetails(string owner, string id) =>
@@ -44,7 +87,7 @@ public sealed partial class LedgerSessions
             new SessionDetailsQuery(owner, id)).Value;
 
     internal string? BlockingRun(string owner, string session) =>
-        writer.Session.Checkouts.ReadBlockingRun(owner, session) as string;
+        writer.Session.ReadBlockingRun(owner, session) as string;
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) =>
@@ -68,7 +111,8 @@ public sealed partial class LedgerSessions
         string owner,
         string id,
         string? title,
-        bool? archived) => writer.Session.Label(owner, id, title, archived);
+        bool? archived) => writer.Commands.Send<LabelCommand, RunSession>(
+            new LabelCommand(owner, id, title, archived)).Value;
 
     /// <summary>Checks whether the run’s workflow allows the model profile.</summary>
     public bool AllowsModel(string run, string alias) =>
@@ -78,7 +122,7 @@ public sealed partial class LedgerSessions
     internal sealed record AnsweredQuestion(string Question, string Answer);
 
     internal List<AnsweredQuestion> Answered(string run) =>
-        writer.Execution.BlockQuestions.Answered(run)
+        writer.Execution.Answered(run)
             .Select(r => new AnsweredQuestion(r.Description, r.Answer)).ToList();
 
     /// <summary>Returns recent runs and tool summaries for the session.</summary>
@@ -103,7 +147,7 @@ public sealed partial class LedgerSessions
             new[]
     {
                 "agent",
-                writer.Execution.Runs.GetWorkflowById(run),
+                writer.Execution.GetWorkflowById(run),
                 Blocks.BlockVersion(run),
                 activity,
     });

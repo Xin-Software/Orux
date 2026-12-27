@@ -6,7 +6,7 @@ internal sealed record DueExternalCommand()
     : ICommand<(Run, string, string)?>;
 
 internal sealed class DueExternalHandler(
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     IRunDispatchReader reader,
     EventIngressStore ledger)
     : ICommandHandler<DueExternalCommand, (Run, string, string)?>
@@ -28,7 +28,7 @@ internal sealed class DueExternalHandler(
         }
 
         double delay = Math.Min(30, 1 + work.Polls) + Random.Shared.NextDouble();
-        dispatchTables.External.UpdateDueExternal(
+        dispatchStore.UpdateDueExternal(
             work.Run.RunId,
             DateTimeOffset.UtcNow.AddSeconds(delay).ToString("O"));
         return Result<(Run, string, string)?>.Success((work.Run, work.Id, work.Revision));

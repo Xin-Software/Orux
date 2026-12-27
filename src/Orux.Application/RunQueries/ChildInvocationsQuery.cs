@@ -12,8 +12,8 @@ internal sealed record ChildInvocationsQuery(
 
 internal sealed class ChildInvocationsHandler(
     ReadInvocationsReader readInvocationsReader,
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     WorkflowCalls ledger)
     : IQueryHandler<ChildInvocationsQuery, RecordPage<Invocation>>
 {
@@ -25,7 +25,7 @@ internal sealed class ChildInvocationsHandler(
         string parent = message.Parent;
         string? after = message.After;
         int limit = message.Limit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, parent);
             if (limit is < 1 or > 100 || after?.Length > 128)
@@ -33,9 +33,9 @@ internal sealed class ChildInvocationsHandler(
                     422,
                     "invalid_record_page");
             long cursor = after == null ? 0 : Convert.ToInt64(
-                executionTables.Invocations.ReadChildInvocations(parent, after)
+                executionReader.ReadChildInvocations(parent, after)
                 ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<long> sizes = executionTables.Invocations.ChildInvocations(
+            List<long> sizes = executionReader.ChildInvocations(
                                 parent,
                                 cursor,
                                 limit + 1);

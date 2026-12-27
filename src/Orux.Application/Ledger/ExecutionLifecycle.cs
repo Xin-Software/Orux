@@ -13,13 +13,13 @@ internal sealed class ExecutionLifecycle(
 {
     internal void CloseInteraction(string run, string state)
     {
-        if (writer.Execution.BlockQuestions.UpdateCloseInteraction(run, state) > 0)
+        if (writer.Execution.UpdateCloseInteraction(run, state) > 0)
             writer.DescendantProjectionChanged(run);
     }
 
     internal void Change(string id, string state, string? result = null)
     {
-        writer.Execution.Runs.UpdateChange(id, state, result, Now());
+        writer.Execution.UpdateChange(id, state, result, Now());
         AfterChange(id, state);
     }
 
@@ -43,10 +43,10 @@ internal sealed class ExecutionLifecycle(
 
     private void NotifyCaller(string id, string state)
     {
-        if (writer.Execution.Invocations.ReadNotifyCaller(id) is string parent)
+        if (writer.Execution.ReadNotifyCaller(id) is string parent)
         {
             string? parentState =
-                writer.Execution.Runs.GetStateById(parent) as string;
+                writer.Execution.GetStateById(parent) as string;
             if (state is ("uncertain" or "interrupted") && parentState is ("failed" or "cancelled"))
                 Change(parent, "uncertain");
             else if (parentState == "suspended")
@@ -69,7 +69,7 @@ internal sealed class ExecutionLifecycle(
             writer.Execution.RecordTimeout(run.RunId);
             return (state, null);
         }
-        if (writer.Execution.Runs.GetSessionById(run.RunId) is string)
+        if (writer.Execution.GetSessionById(run.RunId) is string)
             sessions.PublishContext(run.RunId);
         return ("completed", result);
     }
@@ -78,7 +78,7 @@ internal sealed class ExecutionLifecycle(
 
     private void CancelChildren(string id)
     {
-        foreach ((string Id, string State) child in writer.Execution.Invocations.CancelChildren(id)
+        foreach ((string Id, string State) child in writer.Execution.CancelChildren(id)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
             CloseInteraction(child.Id, "cancelled");

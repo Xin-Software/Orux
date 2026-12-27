@@ -19,4 +19,3 @@ global using Orux.Application.RunCommands;
 global using Orux.Application.RunQueries;
 global using Orux.Application.WorkflowCommands;
 global using Orux.Application.WorkflowQueries;
-global using Orux.Core.Storage;

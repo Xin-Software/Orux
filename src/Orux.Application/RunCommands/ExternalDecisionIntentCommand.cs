@@ -10,7 +10,7 @@ internal sealed record ExternalDecisionIntentCommand(
     : ICommand<(string, string?)>;
 
 internal sealed class ExternalDecisionIntentHandler(
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer,
     EventIngressStore ledger)
     : ICommandHandler<ExternalDecisionIntentCommand, (string, string?)>
@@ -29,10 +29,10 @@ internal sealed class ExternalDecisionIntentHandler(
         if (existing != null)
             return Result<(string, string?)>.Success(("", existing));
         string operation = Guid.NewGuid().ToString("N");
-        if (Convert.ToInt64(
-            dispatchTables.ExternalDecisions.CountRun(run)) >= 16)
+        if (!ExternalDecision.HasCapacity(Convert.ToInt64(
+            dispatchStore.CountRunExternalDecisions(run))))
             throw new ApiError(429, "external_input_capacity");
-        if (dispatchTables.ExternalDecisions.InsertExternalDecisionIntent(
+        if (dispatchStore.InsertExternalDecisionIntent(
                 run,
                 message.Key,
                 message.Checkpoint,

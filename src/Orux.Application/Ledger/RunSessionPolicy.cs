@@ -9,7 +9,7 @@ internal interface IRunSessionPolicy
 
 // Child runs inherit the calling workflow's context instead of selecting a root session.
 internal sealed class RunSessionPolicy(
-    SessionTables tables,
+    ISessionStateStore tables,
     Catalog Catalog,
     LedgerSessions Sessions,
     BrainProfiles profiles) : IRunSessionPolicy
@@ -40,10 +40,10 @@ internal sealed class RunSessionPolicy(
             CheckWithoutEnvironment(input.Version);
             return;
         }
-        if (tables.ChildSessions.HasSession(input.SessionId) != null)
+        if (tables.HasSessionChildSessions(input.SessionId) != null)
             throw new ApiError(409, "delegated_session_requires_parent");
         if (input.BrainEvent == null
-            && tables.Sessions.HasSession(input.SessionId) != null)
+            && tables.HasSession(input.SessionId) != null)
             throw new ApiError(403, "protected_brain_session");
         RunSession session = Sessions.Session(owner, input.SessionId);
         if (session.EnvironmentId is { } environment)

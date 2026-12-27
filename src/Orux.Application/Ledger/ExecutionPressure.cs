@@ -7,7 +7,7 @@ namespace Orux.Application.Ledger;
 public sealed partial class EffortHistory
 {
     internal void PinExecutionLimits(string run) =>
-        writer.Execution.Runs.PinExecutionLimits(
+        writer.Execution.PinExecutionLimits(
                                 run,
                                 Limits.Calls,
                                 Limits.Tools,
@@ -23,7 +23,7 @@ public sealed partial class EffortHistory
         };
         string root = writer.BudgetRoot(run);
         var pinned =
-            writer.Execution.Runs.ExecutionPressure(root)
+            writer.Execution.ExecutionPressureRuns(root)
                 .Select(r => new { Calls = r.Calls, Tools = r.Tools, Activities = r.Activities })
                     .SingleOrDefault();
         return new
@@ -32,20 +32,20 @@ public sealed partial class EffortHistory
             attempts = Gauge(pinned?.Calls, accounting.UsageForRun(root, true).Calls),
             tools = Gauge(pinned?.Tools, Calls.TreeToolAdmissions(root)),
             activities = Gauge(pinned?.Activities, Calls.TreeActivityCharges(root)),
-            reason = writer.Execution.Runs.GetReasonByRun(run),
-            failedActivity = writer.Execution.ActivityOccurrences.ReadExecutionPressure(run),
+            reason = writer.Execution.GetReasonByRun(run),
+            failedActivity = writer.Execution.ReadExecutionPressure(run),
             refusal =
-                writer.Execution.ActivityOccurrences.ExecutionPressure(run)
+                writer.Execution.ExecutionPressureActivityOccurrences(run)
                     .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
-            lastFinish = writer.Usage.Attempts.ReadExecutionPressure(run),
-            lastProposal = writer.Usage.Attempts.ExecutionPressure(run).Select(r => new
+            lastFinish = writer.Usage.ReadExecutionPressure(run),
+            lastProposal = writer.Usage.ExecutionPressure(run).Select(r => new
             {
                 attempt = r.Id,
                 activity = r.Block,
                 names = JsonSerializer.Deserialize<string[]>(r.Tools),
                 count = r.Count,
             }).SingleOrDefault(),
-            lastAdmission = writer.Dispatch.LocalCalls.ReadExecutionPressure(run),
+            lastAdmission = writer.Dispatch.ReadExecutionPressure(run),
         };
     }
 }
@@ -59,12 +59,12 @@ internal sealed partial class LedgerAccounting
             .Where(p => p.Text == "Tool call" && p.Data.HasValue).ToArray();
         if (calls.Length == 0)
             return;
-        string? version = writer.Usage.Attempts.ReadRecordProposals(attempt) as string;
+        string? version = writer.Usage.ReadRecordProposals(attempt) as string;
         string[] bindings = version == null ? [] : catalog.DesignFor(version)?.Rows
             .SelectMany(r => r.Tools ?? []).Distinct().ToArray() ?? [];
         string[] names = calls.Take(32).Select(
             c => ProposalName(c.Data!.Value, bindings)).ToArray();
-        writer.Usage.Attempts.RecordProposals(
+        writer.Usage.RecordProposals(
             attempt,
             JsonSerializer.Serialize(names),
             calls.Length);

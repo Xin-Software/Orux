@@ -6,8 +6,8 @@ internal sealed record AssignedContractsQuery(string Run)
     : IQuery<object>;
 
 internal sealed class AssignedContractsHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     Catalog Catalog,
     LedgerToolOperations ledger)
     : IQueryHandler<AssignedContractsQuery, object>
@@ -16,13 +16,13 @@ internal sealed class AssignedContractsHandler(
     public Result<object> Handle(AssignedContractsQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
             if (block?.Run != run)
                 return Result<object>.Success(Array.Empty<object>());
             WorkflowDesign? design = Catalog.DesignFor(
-                executionTables.Runs.GetVersionById(run) as string);
+                executionReader.GetVersionById(run) as string);
             var contracts = new List<object>();
             WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
             if (row == null)

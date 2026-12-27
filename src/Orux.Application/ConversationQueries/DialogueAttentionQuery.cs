@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ConversationQueries;
 
 /// <summary>Requests dialogue attention data.</summary>

@@ -14,8 +14,8 @@ internal sealed record ForecastCommand(
 internal sealed class ForecastHandler(
     Catalog catalog,
     ActivationReader activationReader,
-    ExecutionTables executionTables,
-    PromiseTables promiseTables,
+    IExecutionStore executionStore,
+    IPromiseStore promiseStore,
     PromiseLedger ledger)
     : ICommandHandler<ForecastCommand, object>
 {
@@ -33,13 +33,13 @@ internal sealed class ForecastHandler(
         if (key != null)
         {
             catalog.Secrets.Reject(Fields.Key(key));
-            if (executionTables.Invocations.ReadForecast(message.Run, key) != null)
+            if (executionStore.ReadForecast(message.Run, key) != null)
                 throw new ApiError(409, "already_admitted");
         }
         BrainPromise promise = BrainPromise.Forecast(data, call, key);
         bool inserted = ledger.InsertPromise(source, id, promise);
         ledger.RecordIntention(id, promise, data, inserted);
-        promiseTables.ForecastLinks.InsertForecast(id, call);
+        promiseStore.InsertForecast(id, call);
         if (promise.Intention != null || promise.DesiredOutcome != null)
             return Result<object>.Success((object)new
             {
