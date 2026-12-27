@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
 // The caller owns the ledger transaction. Only session keys can have holders.
@@ -47,25 +45,5 @@ internal sealed class SessionCheckouts(LedgerSession writer)
         writer.Session.CheckoutRequests.DeleteReleaseChild(key, root);
     }
 
-    internal CheckoutStatus? Status(string root)
-    {
-        List<(string Key, string? Owner, long Generation, bool Modified)> items =
-            writer.Session.CheckoutRequests.Status(root).Select(r =>
-                (
-                    Key: r.Resource,
-                    Owner: r.Holder,
-                    Generation: r.Generation,
-                    Modified: r.Modified
-)).ToList();
-        if (items.Count == 0)
-            return null;
-        bool waiting =
-            items.Any(i => i.Owner != null && i.Owner != root)
-            && writer.Execution.Runs.ReadStatus(root) != null;
-        return new(
-            items.Any(i => i.Owner == root),
-            waiting,
-            items.Any(i => i.Modified),
-            items.ToDictionary(i => i.Key, i => i.Generation));
-    }
+    internal CheckoutStatus? Status(string root) => writer.Session.CheckoutRequests.Status(root);
 }

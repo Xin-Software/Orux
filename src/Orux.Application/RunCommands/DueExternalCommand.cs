@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.RunCommands;
@@ -8,7 +7,7 @@ internal sealed record DueExternalCommand()
 
 internal sealed class DueExternalHandler(
     DispatchTables dispatchTables,
-    ExecutionTables executionTables,
+    IRunDispatchReader reader,
     EventIngressStore ledger)
     : ICommandHandler<DueExternalCommand, (Run, string, string)?>
 {
@@ -17,15 +16,7 @@ internal sealed class DueExternalHandler(
         DueExternalCommand message,
         CancellationToken cancellation)
     {
-        (Run Run, string Id, string Revision, int Polls) work =
-            executionTables.Runs.DueExternal(Now()).Select(r => (
-                Run: ReadRun(r),
-                Id: r.ExternalId,
-                Revision: r.ExternalRevision,
-                Polls: r.ExternalPolls
-)).SingleOrDefault();
-
-        if (work.Run == null)
+        if (reader.DueExternal(Now()) is not { } work)
             return Result<(Run, string, string)?>.Success(null);
 
         if (work.Polls >= 120

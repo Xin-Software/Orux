@@ -11,26 +11,36 @@ def architecture(module, dependency):
     reason = None
     if name.startswith(("elsa", "orux.elsa")):
         reason = "Use the Orux workflow runtime."
-    elif module == "Orux.Core" and name.startswith(("orux.", "elsa", "microsoft.aspnetcore")):
+    elif module in {"Orux.Domain", "Orux.Contracts"} and (
+        name.startswith(("orux.", "microsoft.aspnetcore", "microsoft.mxc"))
+    ):
+        reason = "Keep domain rules and public contracts independent."
+    elif module == "Orux.Core" and name != "orux.contracts" and name.startswith(
+        ("orux.", "elsa", "microsoft.aspnetcore")
+    ):
         reason = "Keep Core independent of the workflow runtime, host and adapters."
     elif module == "Orux.Application" and (
         name.startswith(("microsoft.aspnetcore", "microsoft.mxc"))
-        or name.startswith("orux.") and name != "orux.core"
+        or name.startswith("orux.") and name not in {"orux.core", "orux.domain", "orux.contracts"}
     ):
-        reason = "Application handlers depend only on Core and the dispatch infrastructure."
+        reason = "Keep application handlers independent of adapters."
     elif module == "Orux.Persistence.Sqlite" and (
-        name.startswith("elsa") or name.startswith("orux.") and name != "orux.core"
+        name.startswith("orux.") and name not in {
+            "orux.core", "orux.domain", "orux.contracts", "orux.application"
+        }
     ):
-        reason = "The ledger implements Core contracts independently of the runtime."
+        reason = "SQLite implements application ports independently of hosting."
     elif module == "Orux.Tools" and name.startswith("orux."):
-        allowed = {"orux.core"}
+        allowed = {"orux.core", "orux.contracts"}
         if name not in allowed:
             reason = "Use Core contracts and keep workflow modules independent of other adapters."
     if module != "Orux.AI" and name.startswith(
         ("microsoft.agents.ai", "microsoft.extensions.ai", "openai", "orux.ai", "azure.ai.openai")
     ):
         reason = "Keep inference SDKs in the AI module and its executable."
-    if module in {"Orux.Core", "Orux.Application", "Orux.Tools"} and name.startswith(
+    if module in {
+        "Orux.Domain", "Orux.Contracts", "Orux.Core", "Orux.Application", "Orux.Tools"
+    } and name.startswith(
         ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
          "microsoft.entityframeworkcore", "orux.persistence")
     ):
@@ -71,6 +81,10 @@ def project_checks(path, source):
         line = next((i for i, text in enumerate(source.splitlines(), 1)
                      if f"<{tag}" in text and (not name or name in text)), 1)
         location = f"{path}:{line}:1: error"
+        if path.stem in {"Orux.Domain", "Orux.Contracts"} and tag in {
+            "PackageReference", "FrameworkReference", "Reference"
+        }:
+            yield f"{location} ARCH001: Use only the base framework in {path.stem}."
         if tag == "InternalsVisibleTo" and name != "Orux.Tests" and path.parts[0] == "src":
             yield f"{location} ARCH001: Share production contracts through public APIs."
         if tag in {"NoWarn", "WarningsNotAsErrors", "RunAnalyzers", "RunAnalyzersDuringBuild",

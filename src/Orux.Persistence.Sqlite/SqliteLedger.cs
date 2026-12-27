@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core.Messaging;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -22,6 +23,8 @@ internal sealed class SqliteLedger : ILedgerConnection
             db.Open();
             db.CreateFunction<string, bool>("orux_active_operation", active.HasOperation);
             Writer = new(db);
+            RunReader = new SqliteRunReader(Writer);
+            RunStore = new SqliteRunStore(Writer);
             ConfigureStorage(databaseMiB);
         }
         catch
@@ -30,6 +33,11 @@ internal sealed class SqliteLedger : ILedgerConnection
             throw;
         }
     }
+
+    private SqliteRunReader RunReader { get; }
+    IRunReader ILedgerConnection.RunReader => RunReader;
+    IRunDispatchReader ILedgerConnection.DispatchReader => RunReader;
+    public IRunStore RunStore { get; }
 
     LedgerStorage ILedgerConnection.Writer => Writer;
     IUnitOfWork ILedgerConnection.Transactions => new SqliteUnitOfWork(Writer);

@@ -1,3 +1,4 @@
+using Orux.Application;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;

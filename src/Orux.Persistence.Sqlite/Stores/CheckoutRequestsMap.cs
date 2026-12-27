@@ -1,3 +1,5 @@
+using Orux.Contracts;
+
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteCheckoutRequestsMap(SqliteWriteContext db) : CheckoutRequestsMap
@@ -6,13 +8,36 @@ internal sealed class SqliteCheckoutRequestsMap(SqliteWriteContext db) : Checkou
     public override List<string> Acquire(string root) =>
         db.Query<string>("SELECT resource FROM checkout_requests WHERE root=@root", new { root });
 
-    public override List<StatusRow> Status(string root) =>
-        db.Query<StatusRow>(
+    public override CheckoutStatus? Status(string root)
+    {
+        List<StatusRow> rows = db.Query<StatusRow>(
             """
             SELECT resource,holder,generation,modified FROM checkout_requests JOIN checkouts
                 USING(resource) WHERE root=@root
             """,
             new { root });
+        if (rows.Count == 0)
+            return null;
+        bool waiting = rows.Any(r => r.Holder != null && r.Holder != root)
+            && db.Scalar(
+                """
+                SELECT 1 FROM runs WHERE id=@root AND state IN ('queued','resuming','cancelling')
+                """,
+                new { root }) != null;
+        return new(
+            rows.Any(r => r.Holder == root),
+            waiting,
+            rows.Any(r => r.Modified),
+            rows.ToDictionary(r => r.Resource, r => r.Generation));
+    }
+
+    private sealed class StatusRow
+    {
+        public string? Holder { get; init; }
+        public string Resource { get; init; } = null!;
+        public long Generation { get; init; }
+        public bool Modified { get; init; }
+    }
 
     public override int DeleteReleaseChild(string key, string root) =>
         db.Execute(

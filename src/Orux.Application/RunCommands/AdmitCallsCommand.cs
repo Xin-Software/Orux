@@ -18,7 +18,7 @@ internal sealed class AdmitCallsHandler(
     ExecutionTables executionTables,
     GrantTables grantTables,
     LedgerStorage writer,
-    Func<LedgerRunStore> runStore,
+    RunCreation creation,
     WorkflowCalls ledger)
     : ICommandHandler<AdmitCallsCommand, List<Invocation>>
 {
@@ -57,16 +57,17 @@ internal sealed class AdmitCallsHandler(
             CallableWorkflow target = ledger.ValidateCall(parent, call);
             if (ledger.ExistingCall(parent, visit, bookmark, call, target))
                 continue;
+            if (creation.Capacity.Rejection != null)
+                throw new InvalidOperationException("invocation_limit");
             ledger.CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
-            Run child = runStore().InsertRun(
-                owner,
-                new(
-                    target.Workflow,
-                    target.Version,
-                    call.Input,
-                    Guid.NewGuid().ToString("N"),
-                    null,
-                    target.Revision));
+            var input = new Submission(
+                target.Workflow,
+                target.Version,
+                call.Input,
+                Guid.NewGuid().ToString("N"),
+                null,
+                target.Revision);
+            Run child = creation.Insert(owner, input);
             Tools.InheritProviderSnapshot(parent, child.RunId);
             executionTables.Invocations.InsertAdmitCalls(
                 child.RunId,

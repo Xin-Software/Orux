@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Using Include="Orux.Contracts" />
+    <ProjectReference Include="../Orux.Domain/Orux.Domain.csproj" />
+    <ProjectReference Include="../Orux.Contracts/Orux.Contracts.csproj" />
     <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <InternalsVisibleTo Include="Orux.Tests" />

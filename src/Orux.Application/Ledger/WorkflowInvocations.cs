@@ -158,7 +158,6 @@ internal sealed partial class WorkflowCalls
             || Convert.ToInt32(
                 writer.Execution.Invocations.CountActiveDescendants(root))
                     >= Catalog.CallLimits.Outstanding
-            || RunCapacityReached()
         )
             throw new InvalidOperationException("invocation_limit");
         if (
@@ -168,11 +167,6 @@ internal sealed partial class WorkflowCalls
         if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
             throw new InvalidOperationException("tool_limit");
     }
-
-    private bool RunCapacityReached() =>
-        Convert.ToInt32(
-            writer.Execution.Runs.ReadRunCapacityReached()) >= 256
-                || Convert.ToInt32(writer.Execution.Runs.Count()) >= 10000;
 
     internal CallableWorkflow ValidateCall(string parent, WorkflowCall call)
     {
@@ -230,7 +224,7 @@ internal sealed partial class WorkflowCalls
         if (permit != null)
         {
             StartTask(parent, child.RunId, permit);
-            Budget.QueueObjective(child);
+            Budget.QueueObjective(child.RunId, child.WorkflowVersion);
             writer.Promise.BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
             return;
         }
@@ -248,7 +242,7 @@ internal sealed partial class WorkflowCalls
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
             writer.Execution.Invocations.UpdateAssignChildContext(root);
-            Budget.QueueObjective(child);
+            Budget.QueueObjective(child.RunId, child.WorkflowVersion);
             writer.AfterCommit(Runs.Wake);
         }
         SaveSelection(child.RunId, call, tools && selection != null);

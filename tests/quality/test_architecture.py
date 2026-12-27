@@ -11,6 +11,9 @@ class ArchitectureTests(unittest.TestCase):
         for module, dependency in [
             ("Orux.Core", "System.Text.Json"),
             ("Orux.Application", "Orux.Core"),
+            ("Orux.Application", "Orux.Domain"),
+            ("Orux.Application", "Orux.Contracts"),
+            ("Orux.Persistence.Sqlite", "Orux.Application"),
             ("Orux.Tools", "Orux.Core"),
             ("Orux.AI", "Orux.Hosting"),
             ("Orux.AI", "Microsoft.Extensions.AI"),
@@ -19,8 +22,21 @@ class ArchitectureTests(unittest.TestCase):
         ]:
             self.assertIsNone(architecture(module, dependency))
 
+    def test_domain_and_contracts_use_only_the_base_framework(self):
+        for module in ("Orux.Domain", "Orux.Contracts"):
+            path = Path(f"src/{module}/{module}.csproj")
+            for tag in ("FrameworkReference", "PackageReference", "Reference"):
+                source = f'<Project><{tag} Include="Microsoft.Extensions.DependencyInjection"/></Project>'
+                with self.subTest(module=module, tag=tag):
+                    self.assertTrue(any(project_checks(path, source)))
+
     def test_forbidden_edges(self):
         for module, dependency in [
+            ("Orux.Domain", "Orux.Core"),
+            ("Orux.Domain", "Orux.Contracts"),
+            ("Orux.Contracts", "Orux.Domain"),
+            ("Orux.Contracts", "Dapper"),
+            ("Orux.Persistence.Sqlite", "Orux.Hosting"),
             ("Orux.Core", "Orux.Hosting"),
             ("Orux.Application", "Orux.Persistence.Sqlite"),
             ("Orux.Application", "Microsoft.Data.Sqlite"),

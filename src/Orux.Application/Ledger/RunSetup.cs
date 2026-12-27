@@ -1,0 +1,55 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Application.Ledger;
+
+internal sealed class RunSetup(
+    LedgerSession writer,
+    Catalog Catalog,
+    GrantAuthority Access,
+    EffortHistory Effort,
+    BrainAdmission AdmissionQueue,
+    SessionCheckouts checkouts,
+    LedgerToolOperations Tools,
+    Action wake) : IRunSetup
+{
+    public string? RefreshPolicy()
+    {
+        Catalog.Access.Providers?.Refresh();
+        return Catalog.RunPolicyRevision;
+    }
+
+    public void Initialize(string owner, Submission input, string id)
+    {
+        if (input.GrantId != null)
+            Access.BindGrant(input, id);
+        if (input.BrainEvent != null)
+        {
+            Effort.PinExecutionLimits(id);
+            AdmissionQueue.AttachActivation(input, id);
+        }
+        if (input.SessionId != null)
+            checkouts.Request(id, input.SessionId);
+        if (input.SessionId == null && Catalog.DesignFor(input.Version) is { Data: { } data })
+        {
+            foreach (WorkflowVariable variable in data.Variables.Where(
+                v => v.InitialValue.ValueKind != JsonValueKind.Undefined && v.Scope == "session"))
+                writer.Execution.BlockValues.InsertRun(
+                    id,
+                    variable.Key,
+                    variable.InitialValue.GetRawText());
+        }
+
+        if (Catalog.Access.For(owner) is { } grants)
+            Tools.SaveScope(id, "", grants);
+        Tools.SaveProviderSnapshot(id, owner);
+        writer.Changed(id);
+        writer.AfterCommit(wake);
+    }
+}
+
+internal interface IRunSetup
+{
+    string? RefreshPolicy();
+    void Initialize(string owner, Submission input, string id);
+}

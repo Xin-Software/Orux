@@ -14,10 +14,12 @@ The base and AI executables share the HTTP and RPC host, workflow runtime and a 
 
 | Project | Responsibility |
 | --- | --- |
-| Orux.Core | Plain .NET execution and storage contracts, resource metadata, grants, catalog and persisted authoring types. |
-| Orux.Application | Requests, handlers, shared readers, command and query buses, and transactional domain events. |
+| Orux.Domain | Run identity, input, lifecycle rules, admission limits and domain events. |
+| Orux.Contracts | Run and checkout response types for callers. |
+| Orux.Core | Shared runtime and remaining storage contracts, resource metadata, grants, catalog and persisted authoring types. |
+| Orux.Application | Requests, handlers, reader and store interfaces, buses and transactional event dispatch. |
 | Orux.Tools | Workflow scheduling, module activity registration, local workspace tools, MXC execution and containment. |
-| Orux.Persistence.Sqlite | SQLite connections, schema, transactions and Dapper implementations of the storage contracts. |
+| Orux.Persistence.Sqlite | SQLite connections, schema, transactions, aggregate persistence and Dapper projections. |
 | Orux.Service | Base executable without AI SDK dependencies. |
 | Orux.Hosting | Shared bootstrap, transports, authentication, telemetry and wiring for the SQLite writer. Owns the optional external delegation HTTP adapter. |
 | Orux.AI | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
@@ -118,8 +120,18 @@ Local workflow evidence, usage accounting and recovery records remain available.
 
 ### SQLite stores and mappings
 
-Core defines storage contracts and typed projections. SQLite implements those contracts with Dapper over Microsoft.Data.Sqlite.
-Application handlers receive the table groups or aggregate stores they need. They never receive a database connection.
+Domain and Contracts are independent projects. Neither project depends on other Orux assemblies.
+Application defines the run reader and store interfaces. SQLite references Application and implements these interfaces.
+Only SQLite interprets database rows for these operations.
+
+- `IRunReader` returns owner-scoped projections. Details include checkout state and the completion reason.
+  Lists contain the latest 100 runs. They omit results larger than 64 KiB and mark the omission.
+- `IRunDispatchReader` supplies scheduler and recovery projections. Selection for dispatch runs inside the command transaction.
+- `IRunStore` loads, inserts and saves `Orux.Domain.Runs.Run`. It checks ownership and the original state before updating.
+  The aggregate contains the pinned input. It excludes execution history, checkout details and response previews.
+
+Other operations still use table groups and storage contracts from Core.
+Application handlers never receive a database connection.
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
 `SqliteLedger` owns the connection and checks the schema.
@@ -168,6 +180,11 @@ A chain that requires more than 25 rounds aborts the command.
 
 Admission checks the idempotency key inside the transaction. A matching retry returns the existing run.
 Only a new root raises `RunAdmitted`. The objective handler skips brain activations.
+Root admission checks the session policy. Child admission checks the parent and call limits.
+Both paths use the same capacity rules and run creation code.
+Cancellation stops queued work immediately. Running, resuming and suspended work enters `cancelling`.
+The cancellation event updates related work and interactions inside the transaction.
+After commit, the runtime signals active work. A retry can repeat that signal without repeating the state change.
 A failed result, exception or cancellation before commit discards pending changes and notifications.
 The writer updates run revisions and commits before it releases the lock and wakes the scheduler.
 An error during commit leaves the outcome uncertain. A failed wake cannot undo the commit.
@@ -183,7 +200,7 @@ Workflow publication uses separate commands to stage the journal and finish publ
 The publisher replaces the file between these commands. Recovery can complete an interrupted publication.
 Use `IRecoverableCommand` only for local changes or effects covered by a durable journal.
 
-Each map owns SQL for a table, including joins for its read models. Use named parameters for values.
+Keep SQL in the SQLite project. Use private row types for projections and aggregate reconstruction. Use named parameters for values.
 Give computed columns explicit names. Use a projection with named properties for nullable results and SQLite expressions.
 SQLite can report different column types for an empty result. Constructor binding can fail in that case.
 The schema test includes application tables and virtual tables. SQLite owns the internal search index tables.

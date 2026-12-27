@@ -5,7 +5,7 @@ namespace Orux.Application.Ledger;
 // Only composition code receives this graph. Runtime handlers receive their own dependencies.
 internal sealed class ExecutionComposition
 {
-    internal LedgerRunStore RunStore { get; }
+    internal IRunSetup RunSetup { get; }
     internal readonly SessionCheckouts checkouts;
     private readonly ActiveRunRegistry Active;
     private readonly LedgerSession writer;
@@ -71,7 +71,7 @@ internal sealed class ExecutionComposition
         ExecutionLifecycle = CreateExecutionLifecycle();
         Learning = new(this, writer, captureEvidence);
         Brain = new(this, writer);
-        RunStore = new(
+        RunSetup = new RunSetup(
             writer,
             Catalog,
             Access,
@@ -79,8 +79,6 @@ internal sealed class ExecutionComposition
             Brain.AdmissionQueue,
             checkouts,
             Tools,
-            Sessions,
-            Brain.Profiles,
             Runs.Wake);
     }
 

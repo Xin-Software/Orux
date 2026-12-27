@@ -34,7 +34,7 @@ public sealed class AdministrationPipelineTests : IDisposable
         var catalog = new Orux.Core.Catalog();
         catalog.AddResource(new("provider", "example", 1, "v1", ""));
         using var db = new SqliteDatabase(PathName, catalog: catalog);
-        Orux.Core.Run run = db.Admit(
+        Orux.Contracts.Run run = db.Admit(
             Protocol.Owner,
             new("echo", "orux-echo-v1", "hi", "key", null, "fp"));
         using ServiceProvider reads = AdministrationScope.Open(PathName);

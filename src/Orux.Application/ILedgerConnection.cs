@@ -1,10 +1,17 @@
-using Orux.Core.Messaging;
-
-namespace Orux.Core.Storage;
+namespace Orux.Application;
 
 /// <summary>Owns the storage and transaction boundary for one application instance.</summary>
 public interface ILedgerConnection : IDisposable
 {
+    /// <summary>Gets the run projections for this ledger.</summary>
+    IRunReader RunReader { get; }
+
+    /// <summary>Gets scheduler projections for this ledger.</summary>
+    IRunDispatchReader DispatchReader { get; }
+
+    /// <summary>Gets the run store that participates in the command transaction.</summary>
+    IRunStore RunStore { get; }
+
     /// <summary>Gets the connected table groups.</summary>
     LedgerStorage Writer { get; }
 

@@ -20,6 +20,11 @@ internal sealed class ExecutionLifecycle(
     internal void Change(string id, string state, string? result = null)
     {
         writer.Execution.Runs.UpdateChange(id, state, result, Now());
+        AfterChange(id, state);
+    }
+
+    internal void AfterChange(string id, string state)
+    {
         if (state == "cancelling" || IsTerminal(state) && state != "completed")
         {
             CancelChildren(id);
@@ -69,14 +74,16 @@ internal sealed class ExecutionLifecycle(
         return ("completed", result);
     }
 
+    internal void SignalAfterCommit(string id) => writer.AfterCommit(() => active.Signal(id));
+
     private void CancelChildren(string id)
     {
         foreach ((string Id, string State) child in writer.Execution.Invocations.CancelChildren(id)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
             CloseInteraction(child.Id, "cancelled");
-            Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
-            writer.AfterCommit(() => active.Signal(child.Id));
+            Change(child.Id, Domain.Runs.Run.CancellationState(child.State));
+            SignalAfterCommit(child.Id);
         }
     }
 }

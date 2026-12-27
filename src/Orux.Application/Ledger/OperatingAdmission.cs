@@ -83,10 +83,10 @@ public sealed partial class BudgetPolicy
 
     // Persist initial holds before the execution can age in an offline queue.
     /// <inheritdoc />
-    public void QueueObjective(Run run)
+    public void QueueObjective(string id, string version)
     {
-        if (!accounting.OpenForNewWork() && NeedsInference(run.WorkflowVersion, []))
-            writer.Usage.OperatingHolds.InsertQueueObjective(run.RunId);
+        if (!accounting.OpenForNewWork() && NeedsInference(version, []))
+            writer.Usage.OperatingHolds.InsertQueueObjective(id);
     }
 
     internal bool NeedsInference(string revision, HashSet<string> visited)

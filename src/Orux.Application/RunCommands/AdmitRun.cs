@@ -1,32 +1,32 @@
 using Orux.Core;
+using Orux.Domain;
 
 namespace Orux.Application.RunCommands;
 
 /// <summary>Requests one root run for an owner and an idempotent submission.</summary>
 public sealed record AdmitRun(string Owner, Submission Input) : ICommand<Run>;
 
-internal sealed record RunAdmitted(Run Run, bool IsBrainActivation) : DomainEvent;
-
-internal sealed class AdmitRunHandler(IRunStore runs, IEventSink events)
-    : ICommandHandler<AdmitRun, Run>
+internal sealed class AdmitRunHandler(
+    RunCreation creation,
+    IRunReader reader,
+    IRunSessionPolicy sessions,
+    IEventSink events) : ICommandHandler<AdmitRun, Run>
 {
     /// <inheritdoc />
     public Result<Run> Handle(AdmitRun command, CancellationToken cancellation)
     {
         (string owner, Submission input) = command;
-        try
-        {
-            if (runs.Prior(owner, input.Key, input.Fingerprint) is { } prior)
-                return Result<Run>.Success(prior);
-            runs.CheckAdmission(owner, input);
-            Run run = runs.InsertRun(owner, input);
-            events.Add(new RunAdmitted(run, input.BrainEvent != null));
-            return Result<Run>.Success(run);
-        }
-        catch (ApiError error)
-        {
-            return Result<Run>.Failure(new(error.Status, error.Message));
-        }
+        if (reader.Prior(owner, input.Key) is { } prior)
+            return prior.Fingerprint == input.Fingerprint
+                ? Result<Run>.Success(prior.Run)
+                : Result<Run>.Failure(new(409, "idempotency_conflict"));
+        if (creation.Capacity.Rejection is { } rejection)
+            return Result<Run>.Failure(new(429, rejection));
+
+        sessions.CheckSession(owner, input);
+        Run run = creation.Insert(owner, input);
+        events.Add(new RunAdmitted(run.RunId, run.WorkflowVersion, input.BrainEvent != null));
+        return Result<Run>.Success(run);
     }
 }
 
@@ -37,7 +37,7 @@ internal sealed class QueueObjectiveHandler(IObjectiveQueue objectives)
     public Result<Unit> Handle(RunAdmitted item, CancellationToken cancellation)
     {
         if (!item.IsBrainActivation)
-            objectives.QueueObjective(item.Run);
+            objectives.QueueObjective(item.Id, item.Version);
         return Result<Unit>.Success(default);
     }
 }

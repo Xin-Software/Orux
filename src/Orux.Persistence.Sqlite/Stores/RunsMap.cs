@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
 {
-    private const string Unfinished =
+    internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
 
     internal static Status ReadStatusCounts(SqliteConnection connection) =>
@@ -52,34 +52,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { root });
 
-    public override List<RunRow> Claim(bool foreground, bool? discovery, bool allowStart) =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome,prompt FROM runs WHERE state IN ('queued',
-                'running','resuming','cancelling') AND (state!='queued' OR id NOT IN (SELECT
-                child FROM invocations WHERE armed=0)) AND (state!='cancelling' OR NOT
-                orux_active_operation(id)) AND (state!='cancelling' OR NOT EXISTS(SELECT 1 FROM
-                invocations i JOIN runs c ON c.id=i.child WHERE i.parent=runs.id AND
-                i.child<>i.root AND c.state IN ('running','resuming','queued','cancelling',
-                'suspended'))) AND id NOT IN (SELECT run FROM dispatching) AND NOT
-                EXISTS(SELECT 1 FROM checkout_requests q JOIN checkouts c USING(resource) WHERE
-                q.root=coalesce((SELECT root FROM invocations WHERE child=runs.id),runs.id) AND
-                c.holder IS NOT NULL AND c.holder<>q.root) AND (NOT @foreground OR id NOT IN
-                (SELECT i.child FROM invocations i JOIN invocations d ON d.child=i.root WHERE
-                d.root=d.child)) AND (@discovery IS NULL OR @discovery=EXISTS(SELECT 1 FROM
-                brain_origins WHERE discovery_item IS NOT NULL AND run=coalesce((SELECT root
-                    FROM invocations WHERE
-                child=runs.id),runs.id))) AND (@allowStart OR state!='queued' OR id NOT IN
-                (SELECT root FROM operating_holds WHERE released IS NULL)) ORDER BY created
-                LIMIT 1
-            """,
-            new { foreground, discovery, allowStart });
-
-    public override long Count() =>
-        db.Scalar<long>("SELECT count(*) FROM runs");
-
     public override List<CurrentWorkRow> CurrentWork(string run, string? id) =>
         db.Query<CurrentWorkRow>(
             """
@@ -88,17 +60,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             ) AS Pending FROM runs WHERE id=@run AND owner='local'
             """,
             new { run, id });
-
-    public override List<RunRow> DueExternal(string due) =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome,remote AS externalId,x.revision AS
-                externalRevision,polls AS externalPolls FROM runs JOIN external x ON
-                x.run=runs.id WHERE state='suspended' AND due<=@due ORDER BY due LIMIT 1
-            """,
-            new { due });
 
     public override List<ExecutionRow> Execution(string id) =>
         db.Query<ExecutionRow>(
@@ -133,15 +94,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { cutoff });
 
-    public override List<RunRow> Get(string id, string owner) =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome FROM runs WHERE id=@id AND owner=@owner
-            """,
-            new { id, owner });
-
     public override object? GetOwnerById(string parent) =>
         db.Scalar("SELECT owner FROM runs WHERE id=@parent", new { parent });
 
@@ -173,32 +125,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
                 created DESC LIMIT @limit
             """,
             new { owner, workflow, limit });
-
-    public override List<RunRow> List(string owner) =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome,omitted FROM (
-                SELECT id,workflow,version,state,created,session,
-                    CASE WHEN octet_length(result) <= 65536 THEN result END AS result,
-                    coalesce(octet_length(result) > 65536,0) AS omitted
-                FROM runs WHERE owner=@owner ORDER BY created DESC LIMIT 100
-            ) AS runs ORDER BY created DESC
-            """,
-            new { owner });
-
-    public override List<PriorRow> Prior(string owner, string key) =>
-        db.Query<PriorRow>(
-            "SELECT id,fingerprint FROM runs WHERE owner=@owner AND key=@key",
-            new { owner, key });
-
-    public override object? ReadCheckAdmission() =>
-        db.Scalar(
-            """
-            SELECT count(*) FROM runs WHERE state IN ('queued','running','resuming','suspended',
-                'cancelling')
-            """);
 
     public override object? ReadExecutions(string owner, string after) =>
         db.Scalar(
@@ -240,20 +166,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { runId });
 
-    public override object? ReadRunCapacityReached() =>
-        db.Scalar(
-            """
-            SELECT count(*) FROM runs WHERE state NOT IN ('completed','failed','cancelled',
-                'interrupted','uncertain')
-            """);
-
-    public override long? ReadStatus(string root) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM runs WHERE id=@root AND state IN ('queued','resuming','cancelling')
-            """,
-            new { root });
-
     public override object? ReadWorkspace(string run) =>
         db.Scalar(
             """
@@ -283,14 +195,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id });
 
-    public override List<RunRow> RunningRecoveries() =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome FROM runs WHERE state='running'
-            """);
-
     public override List<SelectedWorkspaceRow> SelectedWorkspace(string id) =>
         db.Query<SelectedWorkspaceRow>(
             """
@@ -308,46 +212,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
                 state='queued'
             """,
             new { run });
-
-    public override List<RunRow> Suspended() =>
-        db.Query<RunRow>(
-            """
-            SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
-                block_values WHERE run=runs.id AND name='reply.outcome' AND
-                runs.state='completed') AS Outcome FROM runs WHERE state='suspended'
-            """);
-
-    public override int InsertRun(
-        string id,
-        string owner,
-        string inputKey,
-        string workflow,
-        string version,
-        string prompt,
-        string created,
-        string? session,
-        string fingerprint,
-        string? policy) =>
-        db.Execute(
-            """
-            INSERT INTO runs(id,owner,key,workflow,version,prompt,state,created,result,session,
-                updated,fingerprint,policy_revision) VALUES(@id,@owner,@inputKey,@workflow,
-                    @version,@prompt,
-                'queued',@created,NULL,@session,@created,@fingerprint,@policy)
-            """,
-            new
-            {
-                id,
-                owner,
-                inputKey,
-                workflow,
-                version,
-                prompt,
-                created,
-                session,
-                fingerprint,
-                policy,
-            });
 
     public override int UpdateAssignChildContext(string root, string session) =>
         db.Execute("UPDATE runs SET session=@session WHERE id=@root", new { root, session });
@@ -383,15 +247,6 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
 
     public override string? GetReasonByRun(string id) =>
         db.Scalar<string>("SELECT run_reason FROM runs WHERE id=@id", new { id });
-
-    public override string? CompletionReason(string id, string state) =>
-        db.Scalar<string>(
-            """
-            SELECT run_reason FROM runs WHERE id=@id AND run_reason IS NOT NULL
-            UNION ALL SELECT 'operating_allowance_exhausted' FROM operating_holds
-            WHERE root=@id AND released IS NULL AND @state='queued' LIMIT 1
-            """,
-            new { id, state });
 
     public override void ReplaceReason(string run, string reason) =>
         db.Execute("UPDATE runs SET run_reason=@reason WHERE id=@run", new { run, reason });

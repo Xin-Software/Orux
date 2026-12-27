@@ -25,37 +25,6 @@ public abstract class RunsMap
         public bool Pending { get; init; }
     }
 
-    /// <summary>Projects run data from runs.</summary>
-    public sealed class RunRow
-    {
-        /// <summary>Gets the result.</summary>
-        public string? Result { get; init; }
-        /// <summary>Gets the session.</summary>
-        public string? Session { get; init; }
-        /// <summary>Gets the outcome.</summary>
-        public string? Outcome { get; init; }
-        /// <summary>Gets the record identifier.</summary>
-        public string Id { get; init; } = null!;
-        /// <summary>Gets the workflow.</summary>
-        public string Workflow { get; init; } = null!;
-        /// <summary>Gets the version.</summary>
-        public string Version { get; init; } = null!;
-        /// <summary>Gets the state.</summary>
-        public string State { get; init; } = null!;
-        /// <summary>Gets the created.</summary>
-        public string Created { get; init; } = null!;
-        /// <summary>Gets the external identifier.</summary>
-        public string ExternalId { get; init; } = null!;
-        /// <summary>Gets the external revision.</summary>
-        public string ExternalRevision { get; init; } = null!;
-        /// <summary>Gets the external polls.</summary>
-        public int ExternalPolls { get; init; }
-        /// <summary>Gets the prompt.</summary>
-        public string Prompt { get; init; } = null!;
-        /// <summary>Indicates whether omitted applies.</summary>
-        public bool Omitted { get; init; }
-    }
-
     /// <summary>Projects history data from runs.</summary>
     public sealed class HistoryRow
     {
@@ -153,27 +122,12 @@ public abstract class RunsMap
         public string State { get; init; } = null!;
     }
 
-    /// <summary>Projects prior data from runs.</summary>
-    public sealed class PriorRow
-    {
-        /// <summary>Gets the record identifier.</summary>
-        public string Id { get; init; } = null!;
-        /// <summary>Gets the fingerprint.</summary>
-        public string Fingerprint { get; init; } = null!;
-    }
-
     /// <summary>Returns admission receipt for runs.</summary>
     public abstract List<AdmissionReceiptRow> AdmissionReceipt(string child, string parent);
     /// <summary>Returns checkout tree for runs.</summary>
     public abstract List<CheckoutTreeRow> CheckoutTree(string root);
-    /// <summary>Returns claim for runs.</summary>
-    public abstract List<RunRow> Claim(bool foreground, bool? discovery, bool allowStart);
-    /// <summary>Returns count for runs.</summary>
-    public abstract long Count();
     /// <summary>Returns current work for runs.</summary>
     public abstract List<CurrentWorkRow> CurrentWork(string run, string? id);
-    /// <summary>Returns due external for runs.</summary>
-    public abstract List<RunRow> DueExternal(string due);
     /// <summary>Returns execution for runs.</summary>
     public abstract List<ExecutionRow> Execution(string id);
     /// <summary>Returns executions for runs.</summary>
@@ -185,8 +139,6 @@ public abstract class RunsMap
         int pageLimit);
     /// <summary>Returns expire executions for runs.</summary>
     public abstract List<ExpireExecutionsRow> ExpireExecutions(string cutoff);
-    /// <summary>Returns get for runs.</summary>
-    public abstract List<RunRow> Get(string id, string owner);
     /// <summary>Gets owner by identifier.</summary>
     public abstract object? GetOwnerById(string parent);
     /// <summary>Gets prompt by identifier.</summary>
@@ -205,12 +157,6 @@ public abstract class RunsMap
     public abstract object? GetWorkflowById(string run);
     /// <summary>Returns history for runs.</summary>
     public abstract List<HistoryRow> History(string owner, string workflow, int limit);
-    /// <summary>Returns list for runs.</summary>
-    public abstract List<RunRow> List(string owner);
-    /// <summary>Returns prior for runs.</summary>
-    public abstract List<PriorRow> Prior(string owner, string key);
-    /// <summary>Reads runs data for check admission.</summary>
-    public abstract object? ReadCheckAdmission();
     /// <summary>Reads runs data for executions.</summary>
     public abstract object? ReadExecutions(string owner, string after);
     /// <summary>Reads runs data for get usage.</summary>
@@ -223,10 +169,6 @@ public abstract class RunsMap
     public abstract object? ReadReceiveEvent(string run);
     /// <summary>Reads runs data for remaining age.</summary>
     public abstract object? ReadRemainingAge(string runId);
-    /// <summary>Reads runs data for run capacity reached.</summary>
-    public abstract object? ReadRunCapacityReached();
-    /// <summary>Reads runs data for status.</summary>
-    public abstract long? ReadStatus(string root);
     /// <summary>Reads runs data for workspace.</summary>
     public abstract object? ReadWorkspace(string run);
     /// <summary>Finds source run.</summary>
@@ -235,26 +177,10 @@ public abstract class RunsMap
     public abstract List<RecordChangeRow> RecordChange(string run, string owner);
     /// <summary>Resolves environment.</summary>
     public abstract List<ResolveEnvironmentRow> ResolveEnvironment(string id);
-    /// <summary>Returns running recoveries for runs.</summary>
-    public abstract List<RunRow> RunningRecoveries();
     /// <summary>Returns selected workspace for runs.</summary>
     public abstract List<SelectedWorkspaceRow> SelectedWorkspace(string id);
     /// <summary>Returns session queue changed for runs.</summary>
     public abstract List<string> SessionQueueChanged(string run);
-    /// <summary>Returns suspended for runs.</summary>
-    public abstract List<RunRow> Suspended();
-    /// <summary>Inserts runs data for run.</summary>
-    public abstract int InsertRun(
-        string id,
-        string owner,
-        string inputKey,
-        string workflow,
-        string version,
-        string prompt,
-        string created,
-        string? session,
-        string fingerprint,
-        string? policy);
     /// <summary>Updates runs data for assign child context.</summary>
     public abstract int UpdateAssignChildContext(string root, string session);
     /// <summary>Updates runs data for change.</summary>
@@ -269,8 +195,6 @@ public abstract class RunsMap
     public abstract int UpdateRecordEnvironments(string revision, string previous);
     /// <summary>Gets reason by run.</summary>
     public abstract string? GetReasonByRun(string id);
-    /// <summary>Returns completion reason for runs.</summary>
-    public abstract string? CompletionReason(string id, string state);
     /// <summary>Replaces reason.</summary>
     public abstract void ReplaceReason(string run, string reason);
     /// <summary>Returns try set reason for runs.</summary>

@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides event ingress store operations.</summary>

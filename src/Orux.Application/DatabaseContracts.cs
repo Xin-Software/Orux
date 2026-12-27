@@ -9,7 +9,6 @@ public abstract partial class ApplicationLedger
     /// <summary>Gets the read bus for this application instance.</summary>
     public Orux.Application.IQueryBus Queries => writer.Queries;
 
-    internal LedgerRunStore RunStore => runtime.RunStore;
     internal IUnitOfWork UnitOfWork => storage.Transactions;
 
 

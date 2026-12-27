@@ -52,7 +52,7 @@ public sealed partial class LedgerRunLifecycle
         {
             writer.Execution.RecordTimeout(run.Id);
             CloseInteraction(run.Id, "expired");
-            Change(run.Id, run.State == "queued" ? "failed" : "cancelling");
+            Change(run.Id, Domain.Runs.Run.ExpirationState(run.State));
             writer.AfterCommit(() => Active.Signal(run.Id));
         }
         List<string> expired = writer.Execution.BlockQuestions.ExpireExecutions(Now());
@@ -100,18 +100,6 @@ public sealed partial class LedgerRunLifecycle
     internal static JsonElement? ReadResult(string? result) =>
         result == null ? null : JsonSerializer.Deserialize<JsonElement>(result);
 
-    internal static Run ReadRun(RunsMap.RunRow r) => new(
-        r.Id,
-        r.Workflow,
-        r.Version,
-        r.State,
-        r.Created,
-        ReadResult(r.Result),
-        r.Session)
-    {
-        Outcome = r.Outcome,
-    };
-
     internal static string Now() => DateTimeOffset.UtcNow.ToString("O");
 
     internal static void ValidateResponse(Decision interaction, string response)
@@ -136,12 +124,7 @@ public sealed partial class LedgerRunLifecycle
                 "invalid_choice");
     }
 
-    internal static bool IsTerminal(string state) => state switch
-    {
-        "completed" or "cancelled" or "failed" => true,
-        "interrupted" or "uncertain" => true,
-        _ => false,
-    };
+    internal static bool IsTerminal(string state) => Domain.Runs.Run.IsTerminal(state);
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>

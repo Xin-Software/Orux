@@ -1,29 +1,52 @@
-using Orux.Core;
+using Orux.Domain;
 
 namespace Orux.Application.RunCommands;
 
-internal sealed record CancelRunCommand(string Owner, string Id)
-    : ICommand<Run>;
+internal sealed record CancelRunCommand(string Owner, string Id) : ICommand<Run>;
 
-internal sealed class CancelRunHandler(
-    LedgerStorage writer,
-    ActiveRunRegistry Active,
-    LedgerRunLifecycle ledger)
+internal sealed class CancelRunHandler(IRunStore store, IRunReader reader, IEventSink events)
     : ICommandHandler<CancelRunCommand, Run>
 {
     /// <inheritdoc />
     public Result<Run> Handle(CancelRunCommand message, CancellationToken cancellation)
     {
-        string id = message.Id;
-        Run run = ledger.Get(message.Owner, id);
-        if (run.State is "queued" or "running" or "resuming" or "suspended")
+        Domain.Runs.Run? run = store.Load(message.Owner, message.Id);
+        if (run == null)
+            return Result<Run>.Failure(new(404, "unknown_run"));
+
+        if (run.Cancel() is { } changed)
         {
-            ledger.Change(id, run.State == "queued" ? "cancelled" : "cancelling");
-            ledger.CloseInteraction(id, "cancelled");
+            store.Save(run);
+            events.Add(changed);
         }
-        Run result = ledger.Get(message.Owner, id);
-        if (result.State == "cancelling")
-            writer.AfterCommit(() => Active.Signal(id));
-        return Result<Run>.Success(result);
+        if (run.State == "cancelling")
+            events.Add(new SignalCancellation(run.Id));
+        return Result<Run>.Success(reader.Get(run.Owner, run.Id)
+            ?? throw new InvalidOperationException("Missing run after cancellation."));
+    }
+}
+
+internal sealed record SignalCancellation(string Id) : DomainEvent;
+
+internal sealed class CancelInteractionsHandler(ExecutionLifecycle lifecycle)
+    : IEventHandler<RunCancellation>
+{
+    /// <inheritdoc />
+    public Result<Unit> Handle(RunCancellation item, CancellationToken cancellation)
+    {
+        lifecycle.AfterChange(item.Id, item.State);
+        lifecycle.CloseInteraction(item.Id, "cancelled");
+        return Result<Unit>.Success(default);
+    }
+}
+
+internal sealed class SignalCancellationHandler(ExecutionLifecycle lifecycle)
+    : IEventHandler<SignalCancellation>
+{
+    /// <inheritdoc />
+    public Result<Unit> Handle(SignalCancellation item, CancellationToken cancellation)
+    {
+        lifecycle.SignalAfterCommit(item.Id);
+        return Result<Unit>.Success(default);
     }
 }

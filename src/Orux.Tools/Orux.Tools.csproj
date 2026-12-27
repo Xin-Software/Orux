@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Using Include="Orux.Contracts" />
     <None Update="runtime/**/*.py" CopyToOutputDirectory="PreserveNewest" />
     <None Update="runtime/cli/orux" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../orux/src/orux/*.py" Link="runtime/orux/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

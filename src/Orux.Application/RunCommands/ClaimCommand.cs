@@ -1,4 +1,3 @@
-using static Orux.Application.Ledger.LedgerRunLifecycle;
 using Orux.Core;
 
 namespace Orux.Application.RunCommands;
@@ -7,6 +6,7 @@ internal sealed record ClaimCommand(bool Foreground, bool? Discovery)
     : ICommand<(Run, string)?>;
 
 internal sealed class ClaimHandler(
+    IRunDispatchReader reader,
     ExecutionTables executionTables,
     UsageTables usageTables,
     LedgerAccounting accounting,
@@ -20,13 +20,10 @@ internal sealed class ClaimHandler(
     public Result<(Run, string)?> Handle(ClaimCommand message, CancellationToken cancellation)
     {
         ledger.ExpireExecutions();
-        (Run Run, string Prompt) next = executionTables.Runs.Claim(
-                            message.Foreground,
-                            message.Discovery,
-                            usageTables.OperatingHolds.ReadClaim() == null
-            || accounting.OpenForNewWork())
-            .Select(r => (Run: ReadRun(r), Prompt: r.Prompt)).SingleOrDefault();
-        if (next.Run == null || !Budget.ReleaseExecution(next.Run))
+        bool allowStart = usageTables.OperatingHolds.ReadClaim() == null
+            || accounting.OpenForNewWork();
+        if (reader.Next(message.Foreground, message.Discovery, allowStart) is not { } next
+            || !Budget.ReleaseExecution(next.Run))
             return Result<(Run, string)?>.Success(null);
         Tools.Acquire(next.Run.RunId);
         if (

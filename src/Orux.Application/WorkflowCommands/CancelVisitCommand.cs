@@ -25,7 +25,7 @@ internal sealed class CancelVisitHandler(
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
             ledger.Runs.CloseInteraction(child.Id, "cancelled");
-            ledger.Runs.Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
+            ledger.Runs.Change(child.Id, Domain.Runs.Run.CancellationState(child.State));
             writer.AfterCommit(() => Active.Signal(child.Id));
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement

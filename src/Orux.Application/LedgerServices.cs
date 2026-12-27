@@ -29,7 +29,11 @@ public abstract partial class ApplicationLedger
         internal static void Register(IServiceCollection services)
         {
             services.AddApplication();
-            services.AddSingleton<IRunStore>(sp => sp.GetRequiredService<TLedger>().RunStore);
+            Add(services, db => db.storage.RunStore);
+            Add(services, db => db.storage.RunReader);
+            Add(services, db => db.storage.DispatchReader);
+            Add(services, db => db.runtime.RunSetup);
+            services.TryAddSingleton<IRunSessionPolicy, RunSessionPolicy>();
             services.AddSingleton<IObjectiveQueue>(
                 sp => sp.GetRequiredService<TLedger>().Budget);
             services.AddSingleton<IUnitOfWork>(
@@ -73,8 +77,6 @@ public abstract partial class ApplicationLedger
 
         private static void AddDependencies(IServiceCollection services)
         {
-            services.AddSingleton<Func<LedgerRunStore>>(
-                sp => () => sp.GetRequiredService<TLedger>().RunStore);
             services.AddSingleton(
                 sp => new EvidencePolicy(sp.GetRequiredService<TLedger>().captureEvidence));
             Add(services, db => db.runtime.Learning.Activation);

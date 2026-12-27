@@ -4,6 +4,8 @@
     <Project Path="tests/qualification/ModuleAuthoring/ModuleAuthoring.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Orux.Contracts/Orux.Contracts.csproj" />
+    <Project Path="src/Orux.Domain/Orux.Domain.csproj" />
     <Project Path="src/Orux.AI/Orux.AI.csproj" />
     <Project Path="src/Orux.Application/Orux.Application.csproj" />
     <Project Path="src/Orux.Core/Orux.Core.csproj" />

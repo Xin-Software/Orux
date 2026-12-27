@@ -38,13 +38,6 @@ public sealed record EnvironmentAccess(
     public string Network { get; init; } = "none";
 }
 
-/// <summary>Reports checkout ownership and resource generations.</summary>
-public sealed record CheckoutStatus(
-    bool Held,
-    bool Waiting,
-    bool PotentiallyModified,
-    Dictionary<string, long> Generations);
-
 /// <summary>Describes the most recent execution in a session list.</summary>
 public sealed record SessionRunSummary(string Workflow, string State, string Created);
 
