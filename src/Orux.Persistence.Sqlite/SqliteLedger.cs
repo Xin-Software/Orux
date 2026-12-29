@@ -33,6 +33,15 @@ internal sealed class SqliteLedger : ILedgerConnection
         }
     }
 
+    T IProjectionScope.Read<T>(Func<T> projection) => Writer.Read(projection);
+
+    StoragePages IStorageStatistics.Read() => new(
+        "SQLite",
+        Writer.Scalar<long>("PRAGMA page_count"),
+        Writer.Scalar<long>("PRAGMA freelist_count"),
+        Writer.Scalar<long>("PRAGMA page_size"),
+        Writer.Scalar<long>("PRAGMA max_page_count"));
+
     private SqliteRunReader RunReader { get; }
     IRunReader ILedgerConnection.RunReader => RunReader;
     IRunDispatchReader ILedgerConnection.DispatchReader => RunReader;

@@ -20,7 +20,7 @@ public sealed partial class LedgerToolOperations
         _ = writer.Queries.Get<DemandResourceQuery, Unit>(
             new DemandResourceQuery(run, type, id)).Require();
 
-    internal bool ScopeDenies(string run, string block, string key) =>
+    bool IToolOperationsProjection.ScopeDenies(string run, string block, string key) =>
         Scope(run, block) is { } scope && !scope.Contains(key);
 
     internal bool HasProviderSnapshot(string run) =>
@@ -36,7 +36,7 @@ public sealed partial class LedgerToolOperations
                 resource.Revision);
     }
 
-    internal bool SnapshotPermits(string run, string provider)
+    bool IToolOperationsProjection.SnapshotPermits(string run, string provider)
     {
         string? revision =
             writer.Dispatch.ReadSnapshotPermits(run, provider);
@@ -81,4 +81,10 @@ public sealed partial class LedgerToolOperations
                 target,
                 scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b)));
     }
+
+    bool IToolOperationsProjection.HasProviderSnapshot(string run) =>
+        HasProviderSnapshot(run);
+
+    bool IToolOperationsProjection.ProviderSnapshotCurrent(string run) =>
+        ProviderSnapshotCurrent(run);
 }

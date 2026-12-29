@@ -7,7 +7,7 @@ internal sealed record ObserveCheckpointCommand(
 
 internal sealed class ObserveCheckpointHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<ObserveCheckpointCommand, int>
 {
     /// <inheritdoc />
@@ -19,7 +19,7 @@ internal sealed class ObserveCheckpointHandler(
             return Result<int>.Success(0);
 
         executionStore.SetRemoteCheckpoint(run, message.Checkpoint);
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

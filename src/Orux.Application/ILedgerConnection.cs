@@ -1,7 +1,7 @@
 namespace Orux.Application;
 
 /// <summary>Owns the storage and transaction boundary for one application instance.</summary>
-public interface ILedgerConnection : IDisposable
+public interface ILedgerConnection : IDisposable, IProjectionScope, IStorageStatistics
 {
     /// <summary>Gets the run projections for this ledger.</summary>
     IRunReader RunReader { get; }

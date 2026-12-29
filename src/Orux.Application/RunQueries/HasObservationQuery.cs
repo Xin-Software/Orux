@@ -8,19 +8,15 @@ public sealed record HasObservationQuery(BrainReceipt Item)
 
 internal sealed class HasObservationHandler(
     IPromiseReader promiseReader,
-    ILedgerReader ledgerReader,
-    ExperimentReviews Experiments)
+    IExperimentReviewsProjection Experiments)
     : ISyncQueryHandler<HasObservationQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasObservationQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (ledgerReader.Sync)
-        {
-            string key = Experiments.ExperimentReference(item) ?? item.EventId;
-            return Result<bool>.Success(IsReview(key)
-                && promiseReader.GetObservationById(ReviewId(key)) is string);
-        }
+        string key = Experiments.ExperimentReference(item) ?? item.EventId;
+        return Result<bool>.Success(IsReview(key)
+            && promiseReader.GetObservationById(ReviewId(key)) is string);
     }
 }

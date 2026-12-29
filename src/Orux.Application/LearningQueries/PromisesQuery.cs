@@ -15,45 +15,43 @@ internal sealed class PromisesHandler(
         Result<object[]>.Success(reader.Read(query));
 }
 
-internal sealed class PromisesReader(IPromiseReader promiseReader,
-    ILedgerReader ledgerReader)
+internal sealed class PromisesReader(IPromiseReader promiseReader)
 {
     internal object[] Read(PromisesQuery message)
     {
-        lock (ledgerReader.Sync)
-            return promiseReader.Promises(
-                       ReviewPrefix,
-                       message.Id,
-                       message.Offset,
-                       ReconsiderPrefix,
-                       message.Limit).Select(row => (object)new
+        return promiseReader.Promises(
+                   ReviewPrefix,
+                   message.Id,
+                   message.Offset,
+                   ReconsiderPrefix,
+                   message.Limit).Select(row => (object)new
+                   {
+                       id = row.Id,
+                       conversationId = row.Thread,
+                       sourceRunId = row.Source,
+                       promise = JsonSerializer.Deserialize<JsonElement>(row.Proposal),
+                       created = row.Created,
+                       state = row.State,
+                       delivery = row.Delivery,
+                       closed = row.Closed,
+                       observation = JsonSerializer.Deserialize<JsonElement>(row.Observation
+                           ?? "null"),
+                       observed = row.Observed,
+                       evaluation = row.Evaluation,
+                       evaluated = row.Evaluated,
+                       reviewState = row.ReviewState,
+                       reviewRunId = row.ReviewRun,
+                       sourceEventId = row.Event,
+                       reconsiderationState = row.ReconsiderState,
+                       reconsiderationRunId = row.ReconsiderRun,
+                       action = row.TaskState is null ? null : new
                        {
-                           id = row.Id,
-                           conversationId = row.Thread,
-                           sourceRunId = row.Source,
-                           promise = JsonSerializer.Deserialize<JsonElement>(row.Proposal),
-                           created = row.Created,
-                           state = row.State,
-                           delivery = row.Delivery,
-                           closed = row.Closed,
-                           observation = JsonSerializer.Deserialize<JsonElement>(row.Observation
-                               ?? "null"),
-                           observed = row.Observed,
-                           evaluation = row.Evaluation,
-                           evaluated = row.Evaluated,
-                           reviewState = row.ReviewState,
-                           reviewRunId = row.ReviewRun,
-                           sourceEventId = row.Event,
-                           reconsiderationState = row.ReconsiderState,
-                           reconsiderationRunId = row.ReconsiderRun,
-                           action = row.TaskState is null ? null : new
-                           {
-                               callId = row.Call,
-                               key = row.TaskKey,
-                               runId = row.Child,
-                               state = row.TaskState!,
-                               commandComparison = row.CommandComparison,
-                           },
-                       }).ToArray();
+                           callId = row.Call,
+                           key = row.TaskKey,
+                           runId = row.Child,
+                           state = row.TaskState!,
+                           commandComparison = row.CommandComparison,
+                       },
+                   }).ToArray();
     }
 }

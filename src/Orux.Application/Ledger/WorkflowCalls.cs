@@ -16,7 +16,7 @@ internal sealed partial class WorkflowCalls(
     LedgerSessions Sessions,
     LedgerToolOperations Tools,
     LedgerAccounting accounting,
-    ISessionStateStore checkouts) :
+    ISessionStateStore checkouts) : IWorkflowCallsProjection,
     IWorkflowInvocations
 {
     private ConversationAttention Attention => getAttention();

@@ -62,4 +62,10 @@ public sealed partial class MemoryRecallIndex
         }
         return result.ToArray();
     }
+
+    Candidate[] IMemoryRecallIndexProjection.RankedEvidence(
+        string query,
+        DocumentMatches matches,
+        int limit) =>
+        RankedEvidence(query, matches, limit);
 }

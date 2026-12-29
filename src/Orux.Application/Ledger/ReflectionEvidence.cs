@@ -7,12 +7,16 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class ReflectionEvidence(
-    LedgerSession writer,
-    WorkflowCalls Calls,
+    IDiscoveryReader discovery,
+    IConversationReader conversation,
+    IPromiseReader promises,
+    IDispatchReader dispatch,
     Catalog Catalog,
-    LedgerExecutionRecords Records,
-    LedgerRunLifecycle Runs,
-    bool captureEvidence)
+    ToolEvidenceReader tools,
+    ToolInvocationsReader invocations,
+    ChildInvocationsReader childrenReader,
+    IRunReader runs,
+    EvidencePolicy policy)
 {
     internal static int EvidenceBudget => Math.Min(
         16384,
@@ -21,25 +25,25 @@ internal sealed class ReflectionEvidence(
     internal string EvidenceRun(BrainReceipt item, string id)
     {
         if (IsDiscovery(item.EventId)
-            && writer.Discovery.ReadEvidenceRun(item.RunId, id) is string run)
+            && discovery.ReadEvidenceRun(item.RunId, id) is string run)
             return run;
         return RetainedRun(id);
     }
 
     private string RetainedRun(string id) =>
-        writer.Conversation.ReadRetainedRun(id)
+        conversation.ReadRetainedRun(id)
             ?? throw new ApiError(404, "unknown_experience");
 
     internal object ObservationPage(string run, string call, JsonObject request)
     {
-        ToolValueEvidence result = Records.ToolEvidence("local", run, call);
+        ToolValueEvidence result = tools.Read(new("local", run, call));
         int offset = (int?)request["offset"] ?? 0;
         if (offset is < 0 or > 131072)
             throw new ApiError(422, "invalid_evidence_offset");
         bool artifact = (bool?)request["artifact"] ?? false;
         string availability = result.Availability;
         string? value = null;
-        if (artifact && captureEvidence && availability == "available")
+        if (artifact && policy.Capture && availability == "available")
         {
             value = ArtifactText(run, call);
             if (value == null)
@@ -47,7 +51,7 @@ internal sealed class ReflectionEvidence(
         }
         else if (!artifact)
             value = ResultText(result);
-        else if (!captureEvidence)
+        else if (!policy.Capture)
             availability = "unavailable";
         int size = Math.Clamp((EvidenceBudget - 512) / 12, 1, 1024);
         string? excerpt = value == null ? null :
@@ -75,8 +79,8 @@ internal sealed class ReflectionEvidence(
         string? cursor = null,
         string? childCursor = null)
     {
-        RecordPage<ToolInvocationRecord> calls = Records.ToolInvocations("local", run, cursor, 8);
-        RecordPage<Invocation> children = Calls.ChildInvocations("local", run, childCursor, 4);
+        RecordPage<ToolInvocationRecord> calls = invocations.Read(new("local", run, cursor, 8));
+        RecordPage<Invocation> children = childrenReader.Read(new("local", run, childCursor, 4));
         ToolInvocationRecord[] registered = calls.Items
             .Where(c => c.Kind == "registered").ToArray();
         object[] tools = registered.Select(
@@ -94,7 +98,7 @@ internal sealed class ReflectionEvidence(
         {
             eventId,
             runId = run,
-            state = Runs.Get("local", run).State,
+            state = runs.RequireRun("local", run).State,
             tools,
             children = children.Items.Select(
                 c => new
@@ -133,7 +137,7 @@ internal sealed class ReflectionEvidence(
 
     private object CallEvidence(ToolInvocationRecord call)
     {
-        ToolValueEvidence result = Records.ToolEvidence("local", call.ExecutionId, call.Id);
+        ToolValueEvidence result = tools.Read(new("local", call.ExecutionId, call.Id));
         string? value = ResultText(result);
         return new
         {
@@ -145,13 +149,13 @@ internal sealed class ReflectionEvidence(
             result.Availability,
             excerpt = value == null ? null : Excerpt(value, 768),
             truncated = value?.Length > 768 || result.Availability == "truncated",
-            artifact = captureEvidence && result.Availability == "available"
+            artifact = policy.Capture && result.Availability == "available"
                 ? ArtifactExcerpt(call.ExecutionId, call.Id) : null,
         };
     }
 
     private List<object> CallForecasts(string run, string call) =>
-        writer.Promise.CallForecasts(run, call).Select(row => (object)new
+        promises.CallForecasts(run, call).Select(row => (object)new
         {
             id = row.Id,
             created = row.Created,
@@ -174,7 +178,7 @@ internal sealed class ReflectionEvidence(
             : null;
 
     private string? ArtifactText(string run, string call) =>
-        writer.Dispatch.ArtifactText(
+        dispatch.ArtifactText(
             run,
             call,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds())

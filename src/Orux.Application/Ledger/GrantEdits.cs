@@ -4,7 +4,7 @@ namespace Orux.Application.Ledger;
 
 internal static class GrantEdits
 {
-    internal static Grant RequireActive(this IGrantStore store, string id)
+    internal static Grant RequireActive(this IGrantReader store, string id)
     {
         Grant? grant =
             store.Load(id);

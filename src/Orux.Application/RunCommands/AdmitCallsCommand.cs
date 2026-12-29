@@ -17,7 +17,7 @@ internal sealed class AdmitCallsHandler(
     ReadInvocationsReader readInvocationsReader,
     IExecutionStore executionStore,
     IGrantStore grantStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     RunCreation creation,
     WorkflowCalls ledger)
     : ISyncCommandHandler<AdmitCallsCommand, List<Invocation>>
@@ -58,7 +58,7 @@ internal sealed class AdmitCallsHandler(
                 continue;
             if (creation.Capacity.Rejection != null)
                 throw new InvalidOperationException("invocation_limit");
-            ledger.CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
+            ledger.CheckCallLimits(parent, executionStore.BudgetRoot(parent), depth, tools);
             var input = new Submission(
                 target.Workflow,
                 target.Version,
@@ -104,8 +104,8 @@ internal sealed class AdmitCallsHandler(
             Tools.WriteResolution(
                 parent,
                 new("workflow", target.Name, 1, target.Revision, target.Description));
-            writer.Changed(parent);
-            writer.Changed(child.RunId);
+            changes.Changed(parent);
+            changes.Changed(child.RunId);
         }
         return Result<List<Invocation>>.Success(
             readInvocationsReader.Read(

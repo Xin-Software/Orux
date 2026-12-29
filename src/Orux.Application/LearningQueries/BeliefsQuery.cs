@@ -15,23 +15,21 @@ internal sealed class BeliefsHandler(BeliefsReader reader)
         Result<object[]>.Success(reader.Read(query));
 }
 
-internal sealed class BeliefsReader(IConversationReader conversationReader,
-    ILedgerReader ledgerReader)
+internal sealed class BeliefsReader(IConversationReader conversationReader)
 {
     internal object[] Read(BeliefsQuery message)
     {
-        lock (ledgerReader.Sync)
-            return conversationReader.Beliefs(
-                       LearningPrefix.Length + 1,
-                       message.Topic,
-                       message.Offset).Select(row => (object)new
-                       {
-                           id = row.Id,
-                           run = row.Run,
-                           events = JsonSerializer.Deserialize<string[]>(row.Events),
-                           belief = row.Belief,
-                           opposed = JsonSerializer.Deserialize<string[]>(row.Opposed ?? "[]"),
-                           state = row.State,
-                       }).ToList().ToArray();
+        return conversationReader.Beliefs(
+                   LearningPrefix.Length + 1,
+                   message.Topic,
+                   message.Offset).Select(row => (object)new
+                   {
+                       id = row.Id,
+                       run = row.Run,
+                       events = JsonSerializer.Deserialize<string[]>(row.Events),
+                       belief = row.Belief,
+                       opposed = JsonSerializer.Deserialize<string[]>(row.Opposed ?? "[]"),
+                       state = row.State,
+                   }).ToList().ToArray();
     }
 }

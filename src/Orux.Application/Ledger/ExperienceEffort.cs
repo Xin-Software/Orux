@@ -47,4 +47,10 @@ public sealed partial class EffortHistory
     internal bool CanCompareEffort(BrainReceipt item) =>
         (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
             && writer.Brain.CanCompareEffort(item.RunId, item.EventId);
+
+    Effort IEffortHistoryProjection.ExperienceEffort(string? origin, string? task) =>
+        ExperienceEffort(origin, task);
+
+    bool IEffortHistoryProjection.CanCompareEffort(BrainReceipt item) =>
+        CanCompareEffort(item);
 }

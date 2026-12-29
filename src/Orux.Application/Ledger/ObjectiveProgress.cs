@@ -1,15 +1,14 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ResourceAccounting(
-    LedgerSession writer,
-    BudgetPolicy Budget,
-    EffortHistory Effort,
-    LedgerExecutionRecords Records,
-    LedgerAccounting accounting)
+internal sealed class ObjectiveProgressReader(
+    IUsageReader usage,
+    IDispatchReader dispatch,
+    IDiscoveryReader discoveryReader,
+    IConversationReader conversation)
 {
     // The two indexes bind continuations to an event or item, independent of session reuse.
     internal object CumulativeProgress(BrainReceipt item, bool discovery) =>
-        writer.Usage.CumulativeProgress(
+        usage.CumulativeProgress(
                                 discovery,
                                 discovery ? item.Text : item.EventId).Select(r => new
                                 {
@@ -23,7 +22,7 @@ internal sealed partial class ResourceAccounting(
                                 }).Single();
 
     internal object RecentCommands(string run) =>
-        writer.Dispatch.RecentCommands(run).Select(r => new
+        dispatch.RecentCommands(run).Select(r => new
         {
             callId = r.Id,
             status = r.Status,
@@ -34,6 +33,6 @@ internal sealed partial class ResourceAccounting(
 
     internal object? CurrentObjective(BrainReceipt item, bool discovery) =>
         discovery
-            ? writer.Discovery.ReadCurrentObjective(item.RunId)
-            : writer.Conversation.GetObjectiveByEvent(item.EventId);
+            ? discoveryReader.ReadCurrentObjective(item.RunId)
+            : conversation.GetObjectiveByEvent(item.EventId);
 }

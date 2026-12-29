@@ -17,7 +17,7 @@ public sealed partial class LedgerSessions
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(Blocks.BlockVersion(run)) is not { } graph)
+        if (Catalog.DesignFor(writer.Execution.GetVersionById(run)!) is not { } graph)
             return run;
         if (block == null)
         {
@@ -56,7 +56,7 @@ public sealed partial class LedgerSessions
 
     internal void Declare(string run)
     {
-        if (Catalog.DesignFor(Blocks.BlockVersion(run))?.Data is not { } data)
+        if (Catalog.DesignFor(writer.Execution.GetVersionById(run)!)?.Data is not { } data)
             return;
         foreach (WorkflowVariable? v in data.Variables.Where(v => v.Scope == "session"))
         {
@@ -142,7 +142,7 @@ public sealed partial class LedgerSessions
 
     internal string? ReconcileBranches(string run, string block, string? winner)
     {
-        WorkflowDesign graph = Catalog.DesignFor(Blocks.BlockVersion(run))!;
+        WorkflowDesign graph = Catalog.DesignFor(writer.Execution.GetVersionById(run)!)!;
         var flow = ControlFlow.For(graph);
         string enclosing = ContextId(run, block);
         if (flow.Forks.TryGetValue(block, out string[]? arms))
@@ -156,4 +156,7 @@ public sealed partial class LedgerSessions
                 : [ContextId(run, winner)];
         return MergeContexts(sources, enclosing);
     }
+
+    string ISessionsProjection.ContextId(string run, string? block) =>
+        ContextId(run, block);
 }

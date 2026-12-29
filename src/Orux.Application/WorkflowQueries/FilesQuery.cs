@@ -4,8 +4,7 @@ internal sealed record FilesQuery()
     : IQuery<List<WorkflowFileReference>>;
 
 internal sealed class FilesHandler(
-    IWorkflowReader workflowReader,
-    ILedgerReader ledgerReader)
+    IWorkflowReader workflowReader)
     : ISyncQueryHandler<FilesQuery, List<WorkflowFileReference>>
 {
     /// <inheritdoc />
@@ -13,8 +12,7 @@ internal sealed class FilesHandler(
         FilesQuery message,
         CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<List<WorkflowFileReference>>.Success(
-                workflowReader.Files());
+        return Result<List<WorkflowFileReference>>.Success(
+            workflowReader.Files());
     }
 }

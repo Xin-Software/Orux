@@ -8,17 +8,13 @@ public sealed record CheckGrantCommand(
     : ICommand<Unit>;
 
 internal sealed class CheckGrantHandler(
-    LedgerStorage writer,
     GrantAuthority ledger)
     : ISyncCommandHandler<CheckGrantCommand, Unit>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(CheckGrantCommand message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
-        {
-            ledger.AuthorizeAndAudit(message.Id, message.Operation, message.Resource);
-        }
+        ledger.AuthorizeAndAudit(message.Id, message.Operation, message.Resource);
 
         return Result<Unit>.Success(default);
     }

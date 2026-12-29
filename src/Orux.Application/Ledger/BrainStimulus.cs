@@ -9,14 +9,13 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides brain stimulus operations.</summary>
-public sealed class BrainStimulus
+public sealed class BrainStimulus : IBrainStimulusProjection
 {
     private readonly LedgerSession writer;
     private readonly ConversationAttention Attention;
     private readonly WorkflowCalls Calls;
     private readonly DocumentLibrary Documents;
     private readonly MemoryRecallIndex Memory;
-    private readonly Func<PromiseLedger> getCommitments;
     private readonly BeliefRevision Beliefs;
     private readonly PersonalLearning Personal;
 
@@ -26,7 +25,6 @@ public sealed class BrainStimulus
         WorkflowCalls Calls,
         DocumentLibrary Documents,
         MemoryRecallIndex Memory,
-        Func<PromiseLedger> getCommitments,
         BeliefRevision Beliefs,
         PersonalLearning Personal)
     {
@@ -35,12 +33,10 @@ public sealed class BrainStimulus
         this.Calls = Calls;
         this.Documents = Documents;
         this.Memory = Memory;
-        this.getCommitments = getCommitments;
         this.Beliefs = Beliefs;
         this.Personal = Personal;
     }
 
-    private PromiseLedger PromiseLedger => getCommitments();
 
     private object? CurrentWork(BrainReceipt item)
     {
@@ -79,7 +75,10 @@ public sealed class BrainStimulus
                 origin = JsonSerializer.SerializeToElement(
                     Attention.Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
                     JsonSerializerOptions.Web),
-                obligation = PromiseLedger.ReviewDetails(next.EventId),
+                obligation = IsReview(next.EventId)
+                    ? new PromisesReader(writer.Promise)
+                        .Read(new(ReviewId(next.EventId), 0, 100)).Single()
+                    : null,
                 currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
                     ? Calls.OutstandingWork(next.ConversationId) : null,
@@ -177,4 +176,12 @@ public sealed class BrainStimulus
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
     }
+
+    string IBrainStimulusProjection.Stimulus(
+        BrainReceipt next,
+        object? history,
+        Candidate[] selection,
+        object? consultation,
+        bool semanticComplete) =>
+        Stimulus(next, history, selection, consultation, semanticComplete);
 }

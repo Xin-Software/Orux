@@ -1,13 +1,13 @@
 namespace Orux.Application.Ledger;
 
 internal sealed class ExecutionRecovery(
-    LedgerSession writer)
+    IDispatchReader dispatch, IExecutionReader execution)
 {
     internal bool AmbiguousEffects(string run) =>
-        PendingDelegation(run) || writer.Dispatch.ReadLocalUncertain(run) != null ||
-        writer.Execution.HasAmbiguousEffects(run);
+        PendingDelegation(run) || dispatch.ReadLocalUncertain(run) != null ||
+        execution.HasAmbiguousEffects(run);
 
     internal bool PendingDelegation(string run) =>
-        writer.Dispatch.GetKeyByRun(run) != null &&
-        writer.Dispatch.GetValueByRun(run) is not string;
+        dispatch.GetKeyByRun(run) != null &&
+        dispatch.GetValueByRun(run) is not string;
 }

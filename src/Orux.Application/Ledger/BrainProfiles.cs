@@ -24,7 +24,9 @@ public sealed class BrainProfiles
     public BrainProfile[] Profiles() =>
         [Describe("host"), Describe("sandbox"), Describe("none")];
 
-    private BrainProfile Describe(string name)
+    private BrainProfile Describe(string name) => Describe(Catalog, name);
+
+    private static BrainProfile Describe(Catalog Catalog, string name)
     {
         if (name == "none")
             return new(name, true, "", "", "none", [], "", "");
@@ -39,9 +41,11 @@ public sealed class BrainProfiles
     }
 
     /// <summary>Requires profile.</summary>
-    public BrainProfile RequireProfile(string name)
+    public BrainProfile RequireProfile(string name) => RequireProfile(Catalog, name);
+
+    internal static BrainProfile RequireProfile(Catalog catalog, string name)
     {
-        BrainProfile profile = Describe(name);
+        BrainProfile profile = Describe(catalog, name);
         if (!profile.Available)
             throw new ApiError(422, "profile_unavailable: " + profile.Reason);
         return profile;

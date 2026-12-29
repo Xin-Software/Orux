@@ -8,7 +8,7 @@ internal sealed record BlockEventCommand(
     : ICommand<int>;
 
 internal sealed class BlockEventHandler(
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerBlockState ledger)
     : ISyncCommandHandler<BlockEventCommand, int>
 {
@@ -20,7 +20,7 @@ internal sealed class BlockEventHandler(
             message.Visit,
             message.Type,
             message.Data);
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<int>.Success(0);
     }
 }

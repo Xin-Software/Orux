@@ -10,7 +10,7 @@ internal sealed class BeginCommandHandler(
     IBrainStore brainStore,
     IDispatchStore dispatchStore,
     IPromiseStore promiseStore,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
     ExecutionLimits Limits,
     LedgerToolOperations ledger)
     : ISyncCommandHandler<BeginCommandCommand, string>
@@ -20,7 +20,7 @@ internal sealed class BeginCommandHandler(
     {
         string digest = CommandDigest(message.Command);
         if (brainStore.HasPriorCommand(
-            writer.BudgetRoot(message.Run),
+            executionReader.BudgetRoot(message.Run),
             digest))
             throw new InvalidOperationException("command_already_completed");
         string call = ledger.AdmitLocalCall(message.Run, BuiltInTools.Shell);

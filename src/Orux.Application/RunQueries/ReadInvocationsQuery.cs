@@ -21,35 +21,33 @@ internal sealed class ReadInvocationsHandler(
         Result<List<Invocation>>.Success(reader.Read(query));
 }
 
-internal sealed class ReadInvocationsReader(IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+internal sealed class ReadInvocationsReader(IExecutionReader executionReader)
 {
     internal List<Invocation> Read(ReadInvocationsQuery message)
     {
-        lock (ledgerReader.Sync)
-            return executionReader.ReadInvocationsPage(
-                    message.Parent,
-                    message.Visit,
-                    message.Bookmark,
-                    message.After,
-                    message.Limit)
-                .Select(r => new Invocation(
-                    r.Parent,
-                    r.Root,
-                    r.Child,
-                    r.Visit,
-                    r.CallKey,
-                    r.Binding,
-                    r.State,
-                    r.Result)
-                {
-                    InvalidOutput = r.InvalidOutput,
-                    Outcome = r.Outcome,
-                    Operational = r.Operation is null
-                    ? (OperationalValue<JsonElement>?)null
-                    : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-                        r.Operation!,
-                        WorkflowDesign.Json),
-                }).ToList();
+        return executionReader.ReadInvocationsPage(
+                message.Parent,
+                message.Visit,
+                message.Bookmark,
+                message.After,
+                message.Limit)
+            .Select(r => new Invocation(
+                r.Parent,
+                r.Root,
+                r.Child,
+                r.Visit,
+                r.CallKey,
+                r.Binding,
+                r.State,
+                r.Result)
+            {
+                InvalidOutput = r.InvalidOutput,
+                Outcome = r.Outcome,
+                Operational = r.Operation is null
+                ? (OperationalValue<JsonElement>?)null
+                : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
+                    r.Operation!,
+                    WorkflowDesign.Json),
+            }).ToList();
     }
 }

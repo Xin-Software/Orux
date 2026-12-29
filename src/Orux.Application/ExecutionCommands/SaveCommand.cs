@@ -9,7 +9,7 @@ internal sealed record SaveCommand(
 
 internal sealed class SaveHandler(
     IExecutionStore executionStore,
-    LedgerStorage db,
+    IExecutionChanges changes,
     ICheckpointStore ledger)
     : ISyncCommandHandler<SaveCommand, int>
 {
@@ -23,7 +23,7 @@ internal sealed class SaveHandler(
         if (message.Observed)
         {
             executionStore.ReplaceCheckpoint(run, DateTimeOffset.UtcNow.ToString("O"));
-            db.Changed(run);
+            changes.Changed(run);
         }
         return Result<int>.Success(1);
     }

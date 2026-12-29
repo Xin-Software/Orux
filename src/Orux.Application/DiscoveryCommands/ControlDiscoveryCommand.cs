@@ -10,7 +10,7 @@ internal sealed record ControlDiscoveryCommand(
 
 internal sealed class ControlDiscoveryHandler(
     IDiscoveryStore discoveryStore,
-    LedgerStorage writer,
+    ICommitActions commit,
     LedgerRunLifecycle Runs,
     DiscoveryCycle ledger)
     : ISyncCommandHandler<ControlDiscoveryCommand, int>
@@ -40,7 +40,7 @@ internal sealed class ControlDiscoveryHandler(
         }
         if (!changed)
             throw new ApiError(409, "discovery_conflict");
-        writer.AfterCommit(Runs.Wake);
+        commit.AfterCommit(Runs.Wake);
         return Result<int>.Success(1);
     }
 }

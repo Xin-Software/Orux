@@ -13,7 +13,7 @@ internal sealed record CaptureValueCommand(
 
 internal sealed class CaptureValueHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     EvidencePolicy evidencePolicy,
     Catalog Catalog,
     LedgerBlockState ledger)
@@ -23,7 +23,7 @@ internal sealed class CaptureValueHandler(
     public Result<int> Handle(CaptureValueCommand message, CancellationToken cancellation)
     {
         if (executionStore.GetRunByVisit(message.Visit) is string run)
-            writer.Changed(run);
+            changes.Changed(run);
         CapturedEvidence evidence = EvidenceCapture.Capture(
             evidencePolicy.Capture,
             Catalog.Secrets,

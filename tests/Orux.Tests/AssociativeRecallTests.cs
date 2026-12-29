@@ -1,3 +1,5 @@
+using Orux.Application.DiscoveryCommands;
+using Orux.Application.DocumentQueries;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -198,13 +200,8 @@ public sealed class AssociativeRecallTests : IDisposable
         Discovery update = Procedure("Use new settings") with { Id = doc.Id, ExpectedRevision = 1 };
         ApiError denied = Assert.Throws<ApiError>(() => Save(next, later, update));
         Assert.Equal("document_conflict", denied.Message);
-        DocumentMatches matches = next.Documents.SearchDocuments(
-            new("local", true),
-            doc.Id,
-            null,
-            null,
-            false,
-            default);
+        DocumentMatches matches = next.Queries.Get<SearchDocumentsQuery, DocumentMatches>(
+            new("local", new(doc.Id, true, null, null, null, false))).Require();
         next.Brain.Stimuli.RecallStimulus(
             later,
             doc.Id,
@@ -349,7 +346,9 @@ i++)
             """;
         command.Parameters.AddWithValue("$run", review.RunId);
         command.ExecuteNonQuery();
-        JsonElement view = JsonSerializer.SerializeToElement(store.Discovery.DiscoveryView(review));
+        JsonElement view = JsonSerializer.SerializeToElement(
+            store.Commands.Send<DiscoveryViewCommand, object>(
+                new DiscoveryViewCommand(review)).Require());
         JsonElement prior = Assert.Single(view.GetProperty("selectedReminders").EnumerateArray());
         Assert.Equal(doc.Id, prior.GetProperty("id").GetString());
         Assert.Single(store.Memory.Reminders(review, "compile", 4096));
@@ -462,7 +461,9 @@ i++)
             """;
         command.Parameters.AddWithValue("$review", review.RunId);
         command.ExecuteNonQuery();
-        JsonElement view = JsonSerializer.SerializeToElement(store.Discovery.DiscoveryView(review));
+        JsonElement view = JsonSerializer.SerializeToElement(
+            store.Commands.Send<DiscoveryViewCommand, object>(
+                new DiscoveryViewCommand(review)).Require());
         Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
         Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
         Assert.Empty(store.Attention.WorkingContexts());

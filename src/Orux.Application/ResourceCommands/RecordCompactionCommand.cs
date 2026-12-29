@@ -13,7 +13,7 @@ internal sealed record RecordCompactionCommand(
 internal sealed class RecordCompactionHandler(
     Catalog catalog,
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<RecordCompactionCommand, int>
 {
     /// <inheritdoc />
@@ -30,7 +30,7 @@ internal sealed class RecordCompactionHandler(
                 occurrence.Value.Visit,
                 JsonSerializer.Serialize(
                     new { omittedMessages, beforeBytes, afterBytes }));
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

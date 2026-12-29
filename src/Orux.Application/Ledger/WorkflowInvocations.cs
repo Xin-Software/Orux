@@ -10,7 +10,8 @@ internal sealed partial class WorkflowCalls
         writer.Queries.Get<TraceParentQuery, InvocationOrigin>(
             new TraceParentQuery(run)).Require();
 
-    internal bool InvocationPolicyCurrent(string run)
+    /// <inheritdoc />
+    public bool InvocationPolicyCurrent(string run)
     {
         if (!Access.RunGrantCurrent(run))
             return false;
@@ -64,7 +65,8 @@ internal sealed partial class WorkflowCalls
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
-    internal long TreeToolAdmissions(string run) => Convert.ToInt64(
+    /// <inheritdoc />
+    public long TreeToolAdmissions(string run) => Convert.ToInt64(
         writer.Execution.CountTreeToolAdmissions(writer.BudgetRoot(run)));
 
     /// <summary>Pages through the child invocations of a run.</summary>

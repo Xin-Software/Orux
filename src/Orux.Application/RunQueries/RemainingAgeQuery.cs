@@ -7,7 +7,6 @@ internal sealed record RemainingAgeQuery(Run Run)
 
 internal sealed class RemainingAgeHandler(
     IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
     ExecutionLimits limits)
     : ISyncQueryHandler<RemainingAgeQuery, TimeSpan>
 {
@@ -15,13 +14,10 @@ internal sealed class RemainingAgeHandler(
     public Result<TimeSpan> Handle(RemainingAgeQuery message, CancellationToken cancellation)
     {
         Run run = message.Run;
-        lock (ledgerReader.Sync)
-        {
-            string created =
-                executionReader.ReadRemainingAge(run.RunId) ?? run.CreatedAt;
-            return Result<TimeSpan>.Success(
-                DateTimeOffset.Parse(created).AddSeconds(limits.RunAgeSeconds) -
-                DateTimeOffset.UtcNow);
-        }
+        string created =
+            executionReader.ReadRemainingAge(run.RunId) ?? run.CreatedAt;
+        return Result<TimeSpan>.Success(
+            DateTimeOffset.Parse(created).AddSeconds(limits.RunAgeSeconds) -
+            DateTimeOffset.UtcNow);
     }
 }

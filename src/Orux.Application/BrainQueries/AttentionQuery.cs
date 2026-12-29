@@ -12,13 +12,11 @@ internal sealed class AttentionHandler(
 }
 
 internal sealed class AttentionReader(
-    ILedgerReader ledgerReader,
-    ConversationAttention ledger)
+    IConversationAttentionProjection ledger)
 {
     internal object? Read(AttentionQuery message)
     {
-        lock (ledgerReader.Sync)
-            return ledger.HasSubject(
-                message.Item.EventId) ? ledger.ReadAttention(message.Item, message.Limit) : null;
+        return ledger.HasSubject(
+            message.Item.EventId) ? ledger.ReadAttention(message.Item, message.Limit) : null;
     }
 }

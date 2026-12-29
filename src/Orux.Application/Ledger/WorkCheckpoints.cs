@@ -39,4 +39,7 @@ public sealed partial class LedgerConversation
         return writer.Conversation.CurrentCheckpoint(item.ConversationId, route)
             .Select(r => new CheckpointNote(r.Event, r.Body, r.Position)).SingleOrDefault();
     }
+
+    CheckpointNote? IConversationProjection.CurrentCheckpoint(BrainReceipt item) =>
+        CurrentCheckpoint(item);
 }

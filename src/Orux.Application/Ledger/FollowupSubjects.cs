@@ -51,4 +51,7 @@ public sealed partial class ConversationAttention
 
     internal bool HasSubject(string eventId) =>
         writer.Conversation.GetFocusByEvent(eventId) is string;
+
+    bool IConversationAttentionProjection.HasSubject(string eventId) =>
+        HasSubject(eventId);
 }

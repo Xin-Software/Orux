@@ -1,3 +1,4 @@
+using Xin.Libs.Results;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
@@ -96,21 +97,61 @@ public sealed class AggregateTests
     [Fact]
     public void QueriesCannotRequestWriters()
     {
-        Type[] handlers = typeof(AdmitRun).Assembly.GetTypes().Where(type =>
+        Type[] handlers = typeof(AdmitRun).Assembly.GetTypes().Where(type => type.IsClass &&
             type.GetInterfaces().Any(i => i.IsGenericType
                 && i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>))).ToArray();
         Assert.NotEmpty(handlers);
         foreach (Type handler in handlers)
+            Assert.Contains(handler.GetInterfaces(), i => i.IsGenericType
+                && i.GetGenericTypeDefinition() == typeof(ISyncQueryHandler<,>));
+
+        Type[] services =
+        [
+            typeof(IStorageStatistics), typeof(IProjectionScope), typeof(Catalog),
+            typeof(TimeProvider), typeof(ExecutionLimits), typeof(EvidencePolicy),
+        ];
+        var pending = new Stack<Type>(handlers);
+        var checkedTypes = new HashSet<Type>();
+        while (pending.TryPop(out Type? handler))
+        {
+            if (!checkedTypes.Add(handler))
+                continue;
             foreach (ParameterInfo parameter in handler.GetConstructors()
                 .SelectMany(c => c.GetParameters()))
             {
                 Type type = parameter.ParameterType;
-                Assert.NotEqual(typeof(LedgerStorage), type);
-                Assert.NotEqual(typeof(IRunStore), type);
-                bool writer = type.Namespace == typeof(IMemoryStore).Namespace
-                    && type.Name.EndsWith("Store", StringComparison.Ordinal);
-                Assert.False(writer, handler.FullName);
+                bool reader = IsReader(type);
+                bool projection = IsProjection(type);
+                Assert.True(
+                    reader || projection || services.Contains(type),
+                    $"{handler.Name} requests {type.Name}");
+                if (reader && type.IsClass)
+                    pending.Push(type);
             }
+        }
+    }
+
+    private static bool IsReader(Type type) =>
+        type.Name.EndsWith("Reader", StringComparison.Ordinal)
+        || type == typeof(ActivationContext) || type == typeof(ReflectionEvidence)
+        || type == typeof(ExecutionRecovery);
+
+    private static bool IsProjection(Type type) =>
+        type.IsInterface && type.Name.EndsWith("Projection", StringComparison.Ordinal);
+
+    /// <summary>Releases nested reads on failure and permits the next write.</summary>
+    [Fact]
+    public void ProjectionsRejectWrites()
+    {
+        using var db = new SqliteDatabase(":memory:");
+        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
+            .AddOruxApplication()
+            .BuildServiceProvider();
+        IProjectionScope reads = services.GetRequiredService<IProjectionScope>();
+        ILedgerTransaction writes = services.GetRequiredService<ILedgerTransaction>();
+        Result<int> Write() => writes.Execute(() => Result<int>.Success(1), default, false);
+        Assert.Throws<InvalidOperationException>(() => reads.Read(() => reads.Read(Write)));
+        Assert.True(Write().IsSuccess);
     }
 
     /// <summary>Checks that each reader uses the store for the current connection.</summary>
@@ -121,7 +162,10 @@ public sealed class AggregateTests
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication()
             .BuildServiceProvider();
-        LedgerStorage storage = services.GetRequiredService<LedgerStorage>();
+        Assert.Null(services.GetService<LedgerStorage>());
+        LedgerStorage storage = Assert.IsAssignableFrom<LedgerStorage>(
+            services.GetRequiredService<IExecutionChanges>());
+        Assert.Same(storage, services.GetRequiredService<ICommitActions>());
         foreach (PropertyInfo property in typeof(LedgerStorage).GetProperties())
         {
             Type type = property.PropertyType;

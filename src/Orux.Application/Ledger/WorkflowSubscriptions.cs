@@ -8,8 +8,7 @@ internal sealed partial class WorkflowCalls
 {
     internal object OutstandingWork(string thread) => new
     {
-        promises = writer.Queries.Get<OutstandingObligationsQuery, object>(
-            new OutstandingObligationsQuery(thread, 8)).Require(),
+        promises = new OutstandingObligationsReader(writer.Promise).Read(new(thread, 8)),
         delegated =
             writer.Execution.OutstandingWork(thread)
                 .Select(row => new { runId = row.Id, state = row.State }).ToList(),
@@ -17,7 +16,8 @@ internal sealed partial class WorkflowCalls
 
     internal sealed record Initiator(string EventId, string RunId);
 
-    internal Initiator? FindInitiator(string run) =>
+    /// <inheritdoc />
+    public Initiator? FindInitiator(string run) =>
         writer.Brain.FindInitiator(run)
             .Select(row => new Initiator(row.Event, row.Run)).SingleOrDefault();
 

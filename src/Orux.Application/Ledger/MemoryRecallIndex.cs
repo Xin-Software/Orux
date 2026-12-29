@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
 {
     private readonly LedgerSession writer;
     private readonly Func<BrainProfiles> getProfiles;

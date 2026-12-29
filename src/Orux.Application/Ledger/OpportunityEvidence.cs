@@ -64,4 +64,7 @@ public sealed partial class DiscoveryCycle
         if (decision != "discover")
             request["priority"] = "dormant";
     }
+
+    object IDiscoveryCycleProjection.InvestigationCosts() =>
+        InvestigationCosts();
 }

@@ -11,21 +11,17 @@ public sealed record PublishedProcedureQuery(
 
 internal sealed class PublishedProcedureHandler(
     IWorkflowReader workflowReader,
-    ILedgerReader ledgerReader,
-    ProcedureAuthority ledger)
+    IProcedureAuthorityProjection ledger)
     : ISyncQueryHandler<PublishedProcedureQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PublishedProcedureQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-        {
-            if (!ledger.ProcedureCommitted(message.Run))
-                return Result<bool>.Success(false);
-            if (workflowReader.GetFingerprintByRun(message.Run)
-                != Fingerprint(message.Proposal))
-                throw new ApiError(409, "decision_conflict");
-            return Result<bool>.Success(true);
-        }
+        if (!ledger.ProcedureCommitted(message.Run))
+            return Result<bool>.Success(false);
+        if (workflowReader.GetFingerprintByRun(message.Run)
+            != Fingerprint(message.Proposal))
+            throw new ApiError(409, "decision_conflict");
+        return Result<bool>.Success(true);
     }
 }

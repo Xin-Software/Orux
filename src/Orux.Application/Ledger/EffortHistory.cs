@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class EffortHistory
+public sealed partial class EffortHistory : IEffortHistoryProjection
 {
     private readonly LedgerSession writer;
     private readonly Func<BrainProfiles> getProfiles;

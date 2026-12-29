@@ -5,24 +5,22 @@ public sealed record WorkflowSubscriptionsQuery(string Thread)
     : IQuery<object>;
 
 internal sealed class WorkflowSubscriptionsHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<WorkflowSubscriptionsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(WorkflowSubscriptionsQuery message, CancellationToken cancellation)
     {
         string thread = message.Thread;
-        lock (ledgerReader.Sync)
-            return Result<object>.Success(
-                executionReader.WorkflowSubscriptions(thread)
-                .Select(r => new
-                {
-                    runId = r.Id,
-                    state = r.State,
-                    parent = r.Parent,
-                    sessionId = r.Session,
-                    version = r.Version
-                }).ToList());
+        return Result<object>.Success(
+            executionReader.WorkflowSubscriptions(thread)
+            .Select(r => new
+            {
+                runId = r.Id,
+                state = r.State,
+                parent = r.Parent,
+                sessionId = r.Session,
+                version = r.Version
+            }).ToList());
     }
 }

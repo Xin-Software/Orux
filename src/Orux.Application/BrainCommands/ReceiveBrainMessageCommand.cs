@@ -10,7 +10,7 @@ internal sealed record ReceiveBrainMessageCommand(
 
 internal sealed class ReceiveBrainMessageHandler(
     IBrainStore brainStore,
-    LedgerStorage writer,
+    ICommitActions commit,
     GrantAuthority Access,
     BudgetPolicy Budget,
     ConversationAttention Attention,
@@ -49,7 +49,7 @@ internal sealed class ReceiveBrainMessageHandler(
             Now());
         if (grant == null)
             Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
-        writer.AfterCommit(Runs.Wake);
+        commit.AfterCommit(Runs.Wake);
         return Result<BrainReceipt>.Success(
             brainStore.ReceiveBrainMessage(message.EventId)
             .Single());

@@ -7,57 +7,52 @@ public sealed record DiscoveryStatusQuery(long Offset)
 internal sealed class DiscoveryStatusHandler(
     DiscoveryBudgetAvailableReader discoveryBudgetAvailableReader,
     IDiscoveryReader discoveryReader,
-    ILedgerReader ledgerReader,
-    BudgetPolicy Budget,
-    DiscoveryCycle ledger)
+    WeeklyAvailabilityReader Budget)
     : ISyncQueryHandler<DiscoveryStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(DiscoveryStatusQuery message, CancellationToken cancellation)
     {
         long offset = message.Offset;
-        lock (ledgerReader.Sync)
+        if (discoveryReader.ReadDiscoveryRevision() is not { } active
+            || discoveryReader.LoadPolicy() is not { } policy)
+            return Result<object>.Success(new { configured = false });
+        int hourly = checked((int)policy.Hourly);
+        return Result<object>.Success(new
         {
-            if (ledger.DiscoveryRevision() is not { } active
-                || discoveryReader.LoadPolicy() is not { } policy)
-                return Result<object>.Success(new { configured = false });
-            int hourly = checked((int)policy.Hourly);
-            return Result<object>.Success(new
-            {
-                configured = true,
-                intake = policy.Intake,
-                active.Workflow,
-                active.Version,
-                paused = policy.Paused,
-                hourly = hourly < 0 ? (int?)null : hourly,
-                budgetAvailable =
-                    discoveryBudgetAvailableReader.Read(new DiscoveryBudgetAvailableQuery(
-                            hourly)) && Budget.WeeklyAvailable(),
-                overflow = discoveryReader.OverflowCount(),
-                items =
-                    discoveryReader.DiscoveryStatus(Math.Max(0, offset))
-                        .Select(r => new
-                        {
-                            id = r.Id,
-                            origin = r.Origin,
-                            reason = r.Reason,
-                            subject = r.Subject,
-                            reference = r.Reference,
-                            revision = r.Revision,
-                            parent = r.Parent,
-                            state = r.State,
-                            attempts = r.Attempts,
-                            runId = r.Run,
-                            detail = r.Detail,
-                            created = r.Created,
-                            due = r.Due,
-                            continuation = r.Step,
-                            failures = r.Failures,
-                            priority = r.Priority,
-                            opportunity = r.Opportunity,
-                            decision = r.Decision,
-                        }).ToList(),
-            });
-        }
+            configured = true,
+            intake = policy.Intake,
+            active.Workflow,
+            active.Version,
+            paused = policy.Paused,
+            hourly = hourly < 0 ? (int?)null : hourly,
+            budgetAvailable =
+                discoveryBudgetAvailableReader.Read(new DiscoveryBudgetAvailableQuery(
+                        hourly)) && Budget.Read(new()),
+            overflow = discoveryReader.OverflowCount(),
+            items =
+                discoveryReader.DiscoveryStatus(Math.Max(0, offset))
+                    .Select(r => new
+                    {
+                        id = r.Id,
+                        origin = r.Origin,
+                        reason = r.Reason,
+                        subject = r.Subject,
+                        reference = r.Reference,
+                        revision = r.Revision,
+                        parent = r.Parent,
+                        state = r.State,
+                        attempts = r.Attempts,
+                        runId = r.Run,
+                        detail = r.Detail,
+                        created = r.Created,
+                        due = r.Due,
+                        continuation = r.Step,
+                        failures = r.Failures,
+                        priority = r.Priority,
+                        opportunity = r.Opportunity,
+                        decision = r.Decision,
+                    }).ToList(),
+        });
     }
 }

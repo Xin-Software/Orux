@@ -4,7 +4,7 @@ internal sealed record RecordSelectionFallbackCommand(string Run)
     : ICommand<int>;
 
 internal sealed class RecordSelectionFallbackHandler(
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<RecordSelectionFallbackCommand, int>
 {
     /// <inheritdoc />
@@ -13,7 +13,7 @@ internal sealed class RecordSelectionFallbackHandler(
         CancellationToken cancellation)
     {
         string run = message.Run;
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

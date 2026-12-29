@@ -5,8 +5,7 @@ public sealed record InstalledSettingsQuery()
     : IQuery<BrainSettings>;
 
 internal sealed class InstalledSettingsHandler(
-    IBrainReader brainReader,
-    ILedgerReader ledgerReader)
+    IBrainReader brainReader)
     : ISyncQueryHandler<InstalledSettingsQuery, BrainSettings>
 {
     /// <inheritdoc />
@@ -14,7 +13,6 @@ internal sealed class InstalledSettingsHandler(
         InstalledSettingsQuery message,
         CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<BrainSettings>.Success(brainReader.RequireBrain().Settings);
+        return Result<BrainSettings>.Success(brainReader.RequireBrain().Settings);
     }
 }

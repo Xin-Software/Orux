@@ -3,7 +3,7 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides ledger conversation operations.</summary>
-public sealed partial class LedgerConversation
+public sealed partial class LedgerConversation : IConversationProjection
 {
     private readonly LedgerSession writer;
     private readonly Catalog catalog;
@@ -59,4 +59,17 @@ public sealed partial class LedgerConversation
         return scope == null ? null
             : ExtractBlock(scope.Thread, scope.Route, scope.End, BlockSize);
     }
+
+    string? IConversationProjection.Route(string eventId) =>
+        Route(eventId);
+
+    List<Extract> IConversationProjection.ExtractBlock(
+        string thread,
+        string? route,
+        long end,
+        long size) =>
+        ExtractBlock(thread, route, end, size);
+
+    object? IConversationProjection.DiscoveryBlock(BrainReceipt item) =>
+        DiscoveryBlock(item);
 }

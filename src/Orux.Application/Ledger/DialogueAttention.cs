@@ -39,7 +39,9 @@ public sealed partial class ConversationAttention
                         skip).Where(a => a.Strength > 16).MaxBy(a => a.Strength);
     }
 
-    internal object? DialogueAttention(BrainReceipt item, BrainSettings settings)
+    object? IConversationAttentionProjection.DialogueAttention(
+        BrainReceipt item,
+        BrainSettings settings)
     {
         if (settings.RecallLimit == 0 || !IsOperatorEvent(item.EventId))
             return null;

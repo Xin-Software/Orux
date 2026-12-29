@@ -10,7 +10,7 @@ internal sealed record RecordModelResponseCommand(
 
 internal sealed class RecordModelResponseHandler(
     IUsageStore usageStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerAccounting ledger)
     : ISyncCommandHandler<RecordModelResponseCommand, int>
 {
@@ -22,7 +22,7 @@ internal sealed class RecordModelResponseHandler(
             throw new InvalidOperationException("unknown_attempt");
         ledger.CaptureModelEvidence(attempt, "response", message.Response);
         ledger.RecordProposals(attempt, message.Response);
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<int>.Success(0);
     }
 }

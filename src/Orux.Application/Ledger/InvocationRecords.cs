@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
 public sealed partial class LedgerExecutionRecords
@@ -28,21 +26,7 @@ public sealed partial class LedgerExecutionRecords
             new ToolEvidenceQuery(owner, run, invocation)).Require();
 
     // Table and key are compile-time call-site constants, never request values.
-    internal long RecordCursor(
-        string owner,
-        string run,
-        string? after,
-        int limit)
-    {
-        Runs.Get(owner, run);
-        if (limit is < 1 or > 100 || after?.Length > 128)
-            throw new ApiError(
-                422,
-                "invalid_record_page");
-        return after == null ? 0 : Convert.ToInt64(
-            writer.Usage.FindCursor(run, after)
-            ?? throw new ApiError(422, "invalid_record_cursor"));
-    }
+
     internal static ToolInvocationRecord ReadToolInvocation(ToolInvocationProjection row)
     {
         bool intent = row.Intent;

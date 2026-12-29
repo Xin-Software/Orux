@@ -6,7 +6,6 @@ internal sealed record GetSessionQuery(string Owner, string Id)
     : IQuery<RunSession>;
 
 internal sealed class GetSessionHandler(
-    ILedgerReader db,
     Catalog catalog,
     ISessionStateReader reader)
     : ISyncQueryHandler<GetSessionQuery, RunSession>
@@ -14,8 +13,14 @@ internal sealed class GetSessionHandler(
     /// <inheritdoc />
     public Result<RunSession> Handle(GetSessionQuery message, CancellationToken cancellation)
     {
-        lock (db.Sync)
-            return Result<RunSession>.Success(reader.Get(catalog, message.Owner, message.Id)
-                ?? throw new ApiError(404, "unknown_session"));
+        return Result<RunSession>.Success(
+            reader.RequireSession(catalog, message.Owner, message.Id));
     }
+}
+
+internal static class SessionLookup
+{
+    internal static RunSession RequireSession(
+        this ISessionStateReader reader, Catalog catalog, string owner, string id) =>
+        reader.Get(catalog, owner, id) ?? throw new ApiError(404, "unknown_session");
 }

@@ -8,21 +8,20 @@ internal sealed record TranscriptQuery(string Owner, string Id)
     : IQuery<object>;
 
 internal sealed class TranscriptHandler(
+    Catalog catalog,
+    ISessionStateReader sessions,
     IDispatchReader dispatchReader,
-    ILedgerReader ledgerReader,
-    LedgerSessions ledger)
+    ISessionsProjection ledger)
     : ISyncQueryHandler<TranscriptQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(TranscriptQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-        {
-            ledger.Session(message.Owner, message.Id);
-            return Result<object>.Success(dispatchReader.Transcript(
-                message.Id,
-                message.Owner,
-                BuiltInTools.Shell).Select(r =>
+        sessions.RequireSession(catalog, message.Owner, message.Id);
+        return Result<object>.Success(dispatchReader.Transcript(
+            message.Id,
+            message.Owner,
+            BuiltInTools.Shell).Select(r =>
 {
     JsonElement? result = ReadResult(r.Result);
     return new
@@ -40,6 +39,5 @@ internal sealed class TranscriptHandler(
         questions = ledger.Answered(r.Id),
     };
 }).ToList());
-        }
     }
 }

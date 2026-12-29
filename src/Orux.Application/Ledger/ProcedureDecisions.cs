@@ -9,7 +9,6 @@ internal sealed partial class ProcedureAuthority(
     LedgerSession writer,
     GrantAuthority Access,
     Catalog Catalog,
-    IWorkflowDefinitions Definitions,
     Func<DecisionJournal> getJournal)
 {
     private DecisionJournal Journal => getJournal();
@@ -21,7 +20,8 @@ internal sealed partial class ProcedureAuthority(
     internal bool PublishingProcedure(string run) =>
         writer.Workflow.IsPublishingProcedure(run);
 
-    internal bool ProcedureCommitted(string run) =>
+    /// <inheritdoc />
+    public bool ProcedureCommitted(string run) =>
         writer.Workflow.IsProcedureCommitted(run);
 
     // Exercise the actual settlement rules without making contingent commitments visible.

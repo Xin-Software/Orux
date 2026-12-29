@@ -142,13 +142,13 @@ public sealed partial class LedgerSessions
 
     internal sealed record AgentCheckpoint(string Binding, string Value);
 
-    internal string CheckpointKey(string run, string activity) =>
+    string ISessionsProjection.CheckpointKey(string run, string activity) =>
         JsonSerializer.Serialize(
             new[]
     {
                 "agent",
                 writer.Execution.GetWorkflowById(run),
-                Blocks.BlockVersion(run),
+                writer.Execution.GetVersionById(run)!,
                 activity,
     });
 
@@ -161,4 +161,7 @@ public sealed partial class LedgerSessions
     public void StageCheckpoint(string run, string activity, string binding, string value) =>
         _ = writer.Commands.Send<StageCheckpointCommand, int>(
             new StageCheckpointCommand(run, activity, binding, value)).Require();
+
+    List<AnsweredQuestion> ISessionsProjection.Answered(string run) =>
+        Answered(run);
 }

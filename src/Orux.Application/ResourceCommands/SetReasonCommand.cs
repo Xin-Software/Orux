@@ -5,7 +5,7 @@ internal sealed record SetReasonCommand(string Run, string Reason)
 
 internal sealed class SetReasonHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<SetReasonCommand, int>
 {
     /// <inheritdoc />
@@ -13,7 +13,7 @@ internal sealed class SetReasonHandler(
     {
         int inserted = executionStore.TrySetReason(message.Run, message.Reason);
         if (inserted != 0)
-            writer.Changed(message.Run);
+            changes.Changed(message.Run);
         return Result<int>.Success(inserted);
     }
 }

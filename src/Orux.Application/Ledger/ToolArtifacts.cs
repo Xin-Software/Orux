@@ -44,4 +44,7 @@ public sealed partial class LedgerToolOperations
                        404,
                        "unknown_artifact");
     }
+
+    object IToolOperationsProjection.ArtifactPage(string run, string id, long offset, int limit) =>
+        ArtifactPage(run, id, offset, limit);
 }

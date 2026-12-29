@@ -9,10 +9,8 @@ internal sealed record BlockValueQuery(string Run, string Name)
 internal sealed class BlockValueHandler(
     IContextReader contextReader,
     IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
     Catalog Catalog,
-    LedgerSessions Sessions,
-    LedgerBlockState ledger)
+    ISessionsProjection Sessions)
     : ISyncQueryHandler<BlockValueQuery, string?>
 {
     /// <inheritdoc />
@@ -20,23 +18,22 @@ internal sealed class BlockValueHandler(
     {
         string run = message.Run;
         string name = message.Name;
-        lock (ledgerReader.Sync)
+        if (name == "input")
         {
-            if (name == "input")
-            {
-                if (Catalog.DesignFor(ledger.BlockVersion(run))?.Callable is not { } callable)
-                    return Result<string?>.Success(null);
-                string prompt = (string)executionReader.GetPromptById(run)!;
-                return Result<string?>.Success(
-                    callable.Input.Type == "string" ? JsonSerializer.Serialize(prompt) : prompt);
-            }
-            if (
-                name.StartsWith("vars.session.", StringComparison.Ordinal)
-                && contextReader.HasId(run)
-            )
-                return Result<string?>.Success(Sessions.ReadContext(Sessions.ContextId(run), name));
+            if (Catalog.DesignFor(
+                executionReader.GetVersionById(run))?.Callable is not { } callable)
+                return Result<string?>.Success(null);
+            string prompt = (string)executionReader.GetPromptById(run)!;
             return Result<string?>.Success(
-                executionReader.ReadBlockValue(run, name));
+                callable.Input.Type == "string" ? JsonSerializer.Serialize(prompt) : prompt);
         }
+        if (
+            name.StartsWith("vars.session.", StringComparison.Ordinal)
+            && contextReader.HasId(run)
+        )
+            return Result<string?>.Success(
+                contextReader.ReadContext(Sessions.ContextId(run), name));
+        return Result<string?>.Success(
+            executionReader.ReadBlockValue(run, name));
     }
 }

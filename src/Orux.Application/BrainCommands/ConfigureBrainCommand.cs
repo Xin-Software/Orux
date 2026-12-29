@@ -13,7 +13,7 @@ public sealed record ConfigureBrainCommand(
 
 internal sealed class ConfigureBrainHandler(
     IBrainStore brainStore,
-    LedgerStorage writer,
+    ICommitActions commit,
     DiscoveryCycle Discovery,
     LedgerRunLifecycle Runs,
     BrainConfiguration ledger)
@@ -38,7 +38,7 @@ internal sealed class ConfigureBrainHandler(
                 -1,
                 null,
                 paused: false);
-            writer.AfterCommit(() => Runs.discoveryReady.TrySetResult());
+            commit.AfterCommit(() => Runs.discoveryReady.TrySetResult());
         }
         return Result<int>.Success(saved);
     }

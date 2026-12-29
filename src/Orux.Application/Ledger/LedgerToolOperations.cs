@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerToolOperations :
+public sealed partial class LedgerToolOperations : IToolOperationsProjection,
     IToolOperations,
     ICommandRequests,
     ICommandCredentials,
@@ -15,7 +15,6 @@ public sealed partial class LedgerToolOperations :
     private readonly Func<WorkflowCalls> getCalls;
     private readonly Catalog Catalog;
     private readonly DocumentLibrary Documents;
-    private readonly Func<ReflectionEvidence> getEvidenceQueries;
     private readonly ExecutionLimits Limits;
     private readonly Func<LedgerRunLifecycle> getRuns;
     private readonly LedgerSessions Sessions;
@@ -31,7 +30,6 @@ public sealed partial class LedgerToolOperations :
         Func<WorkflowCalls> getCalls,
         Catalog Catalog,
         DocumentLibrary Documents,
-        Func<ReflectionEvidence> getEvidenceQueries,
         ExecutionLimits Limits,
         Func<LedgerRunLifecycle> getRuns,
         LedgerSessions Sessions,
@@ -46,7 +44,6 @@ public sealed partial class LedgerToolOperations :
         this.getCalls = getCalls;
         this.Catalog = Catalog;
         this.Documents = Documents;
-        this.getEvidenceQueries = getEvidenceQueries;
         this.Limits = Limits;
         this.getRuns = getRuns;
         this.Sessions = Sessions;
@@ -58,7 +55,6 @@ public sealed partial class LedgerToolOperations :
     internal BrainProfiles Profiles => getProfiles();
     private IBrainGuidance Guidance => getGuidance();
     internal WorkflowCalls Calls => getCalls();
-    internal ReflectionEvidence ReflectionEvidence => getEvidenceQueries();
     internal LedgerRunLifecycle Runs => getRuns();
     private PromiseLedger PromiseLedger => getCommitments();
     private DelegatedTasks DelegatedTasks => getDelegatedTasks();

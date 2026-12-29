@@ -4,15 +4,13 @@ internal sealed record IsChildQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class IsChildHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<IsChildQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsChildQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.HasChild(run));
+        return Result<bool>.Success(executionReader.HasChild(run));
     }
 }

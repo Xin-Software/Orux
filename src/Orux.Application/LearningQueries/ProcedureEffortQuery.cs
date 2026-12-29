@@ -16,31 +16,30 @@ internal sealed class ProcedureEffortHandler(
 }
 
 internal sealed class ProcedureEffortReader(
+    IDiscoveryReader discovery,
+    IBrainReader brain,
     IDocumentReader documentReader,
-    ILedgerReader ledgerReader,
-    EffortHistory ledger)
+    IEffortHistoryProjection ledger)
 {
     internal object[] Read(ProcedureEffortQuery message)
     {
         BrainReceipt item = message.Item;
-        lock (ledgerReader.Sync)
-        {
-            if (item.RunId is not string run || !ledger.CanCompareEffort(item))
-                return [];
-            string? profile = IsDiscovery(item.EventId)
-                ? ledger.Memory.OriginProfile(run) : ledger.Profiles.CommandProfile(run) ?? "none";
-            return documentReader.ProcedureEffort(
-                       run,
-                       ProcedureMemory,
-                       profile)
-                           .Select(r => (Id: r.Id, Revision: r.Revision, Event: r.Event))
-                               .ToList().Select(
-                                   x => (object)new
-                                   {
-                                       id = x.Id,
-                                       revision = x.Revision,
-                                       effort = ledger.ExperienceEffort(x.Event),
-                                   }).ToArray();
-        }
+        if (item.RunId is not string run || !ledger.CanCompareEffort(item))
+            return [];
+        string? profile = IsDiscovery(item.EventId)
+            ? discovery.ReadOriginProfile(run) ?? "none"
+            : brain.ReadCommandProfile(run) ?? "none";
+        return documentReader.ProcedureEffort(
+                   run,
+                   ProcedureMemory,
+                   profile)
+                       .Select(r => (Id: r.Id, Revision: r.Revision, Event: r.Event))
+                           .ToList().Select(
+                               x => (object)new
+                               {
+                                   id = x.Id,
+                                   revision = x.Revision,
+                                   effort = ledger.ExperienceEffort(x.Event),
+                               }).ToArray();
     }
 }

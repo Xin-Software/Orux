@@ -12,7 +12,8 @@ internal sealed record StoreToolArtifactCommand(
 internal sealed class StoreToolArtifactHandler(
     Catalog Catalog,
     IDispatchStore dispatchStore,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    IExecutionChanges changes)
     : ISyncCommandHandler<StoreToolArtifactCommand, string>
 {
     /// <inheritdoc />
@@ -23,7 +24,7 @@ internal sealed class StoreToolArtifactHandler(
         Catalog.Secrets.Reject(text);
         int size = Encoding.UTF8.GetByteCount(text);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        string root = writer.BudgetRoot(run);
+        string root = executionReader.BudgetRoot(run);
         dispatchStore.PurgeExpiredArtifacts(now);
         if (size > 131072 || Convert.ToInt64(
             dispatchStore.ArtifactBytesForRun(root)) + size > 524288 ||
@@ -39,7 +40,7 @@ internal sealed class StoreToolArtifactHandler(
                 size))
             throw new InvalidOperationException(
                     "unknown_tool_call");
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<string>.Success(message.Call);
     }
 }

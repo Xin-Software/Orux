@@ -11,7 +11,7 @@ internal sealed record ReceiveEventCommand(
 
 internal sealed class ReceiveEventHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     EventIngressStore ledger)
     : ISyncCommandHandler<ReceiveEventCommand, int>
 {
@@ -32,7 +32,7 @@ internal sealed class ReceiveEventHandler(
             || executionStore.GetEventByRun(run) != null)
             throw new ApiError(409, "event_target_closed");
         executionStore.ReceiveEvent(message.Id, run, message.Value, message.Digest);
-        writer.Changed(run);
+        changes.Changed(run);
         if (state == "suspended")
             ledger.Runs.Change(run, "resuming");
         return Result<int>.Success(0);

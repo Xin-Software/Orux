@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerSessions :
+public sealed partial class LedgerSessions : ISessionsProjection,
     ISessionStore
 {
     private readonly LedgerSession writer;

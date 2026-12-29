@@ -6,8 +6,7 @@ internal sealed record RecordChangeQuery(string Owner, string Run)
     : IQuery<ExecutionRecordChange>;
 
 internal sealed class RecordChangeHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<RecordChangeQuery, ExecutionRecordChange>
 {
     /// <inheritdoc />
@@ -15,11 +14,8 @@ internal sealed class RecordChangeHandler(
         RecordChangeQuery message,
         CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-        {
-            return Result<ExecutionRecordChange>.Success(
-                executionReader.RecordChange(message.Run, message.Owner)
-                ?? throw new ApiError(404, "unknown_run"));
-        }
+        return Result<ExecutionRecordChange>.Success(
+            executionReader.RecordChange(message.Run, message.Owner)
+            ?? throw new ApiError(404, "unknown_run"));
     }
 }

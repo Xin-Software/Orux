@@ -17,7 +17,7 @@ internal sealed record SettleReportedCommand(
 
 internal sealed class SettleReportedHandler(
     IUsageStore usageStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     Catalog catalog)
     : ISyncCommandHandler<SettleReportedCommand, bool>
 {
@@ -42,7 +42,7 @@ internal sealed class SettleReportedHandler(
             message.EstimatedInput,
             message.ElapsedMs,
             message.Finish == null ? null : catalog.Secrets.Redact(message.Finish));
-        writer.DescendantProjectionChanged(attempt.Run);
+        changes.DescendantProjectionChanged(attempt.Run);
         return Result<bool>.Success(settled);
     }
 }

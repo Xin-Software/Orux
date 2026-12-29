@@ -13,7 +13,7 @@ internal sealed record RecordRefusalCommand(
 
 internal sealed class RecordRefusalHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     Catalog catalog)
     : ISyncCommandHandler<RecordRefusalCommand, int>
 {
@@ -30,7 +30,7 @@ internal sealed class RecordRefusalHandler(
                 message.Requested,
                 message.Unit,
                 message.Remaining);
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(added);
     }
 }

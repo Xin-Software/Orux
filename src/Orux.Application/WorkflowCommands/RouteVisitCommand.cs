@@ -12,7 +12,7 @@ internal sealed record RouteVisitCommand(
 
 internal sealed class RouteVisitHandler(
     LedgerToolOperations Tools,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerBlockState ledger)
     : ISyncCommandHandler<RouteVisitCommand, int>
 {
@@ -34,7 +34,7 @@ internal sealed class RouteVisitHandler(
                 "block.routed",
                 new { exit = route.Id });
         }
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

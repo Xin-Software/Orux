@@ -122,7 +122,9 @@ Local workflow evidence, usage accounting and recovery records remain available.
 
 Domain and Contracts are independent projects. Neither project depends on other Orux assemblies.
 Application defines reader and store interfaces. SQLite implements both on the same connection.
-Query handlers request readers. The read scope provides a shared lock for queries that combine several projections.
+Query handlers request readers or read-only projections. SQLite synchronizes compound reads through `IProjectionScope`.
+Document search releases the lock between vector pages. It checks revisions again before returning matches.
+Use `IStorageStatistics` to read page counts and storage limits.
 A reader can project directly into a response contract or return typed inputs for application policy.
 Commands load the state they need, apply domain rules and save the changes in the command transaction.
 Keep the SQL, row mapping and index updates in SQLite. Keep catalog and authorization decisions in Application.
@@ -181,7 +183,8 @@ Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.
 Use the request and handler contracts from `Xin.Libs.Framework`.
 For ledger work, implement `ISyncCommandHandler` or `ISyncQueryHandler`.
 These adapters return the result of `Handle` as a completed task.
-Use a shared reader when several handlers need the same projection.
+Use a shared reader when several handlers need the same projection. Do not dispatch a query from another handler.
+Learning conflict, related experience and discovery view requests record evidence. Send them through the command bus.
 Use `ICommandBus` for changes and `IQueryBus` for reads. A grant check that records an audit entry is a command.
 Keep the request and handler together by feature. Add shared database operations to the relevant store.
 The runtime interfaces adapt scheduler, workflow and tool calls to the same pipeline.
@@ -194,6 +197,8 @@ Call `Require()` at API boundaries to throw the original rejection with its stat
 Each dispatch creates a scope. The shared command bus applies middleware in ascending order.
 Orux wraps domain events in framework notifications. The domain has no framework dependency.
 The unit of work owns the SQLite transaction. The event middleware runs inside it.
+Use `IExecutionChanges` to mark affected projections. Use `ICommitActions` to defer notifications.
+The writer releases the lock before it delivers notifications. A rollback discards pending notifications.
 The writer holds a synchronous lock, so handlers must complete synchronously and avoid external work.
 Handlers must never dispatch commands, resolve services or call other handlers.
 Use a domain event for an independent consequence of a successful change.

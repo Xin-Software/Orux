@@ -101,40 +101,6 @@ public sealed partial class LedgerBlockState
         _ = writer.Commands.Send<WaitQuestionsCommand, int>(
             new WaitQuestionsCommand(run, visits, quiescent)).Require();
 
-    internal List<Decision> Questions(string owner, string? id, string? run) =>
-        writer.Execution.Questions(owner, id, run).Select(r => new Decision(
-            r.Id,
-            r.Run,
-            r.State == "pending" ? 1 : 2,
-            r.State,
-            r.Answer,
-            r.Expires,
-            r.Kind,
-            r.Description,
-            r.Created)
-        {
-            SessionId = r.Session,
-            ResponseOmitted = r.ResponseOmitted,
-            ResponseSchema =
-            r.Kind == "text"
-            ? Catalog
-                .DesignFor(r.Version)
-                ?.Rows.SingleOrDefault(x => x.Id == r.Block)
-                ?.ResponseSchema
-            : null,
-            OptionDescriptors =
-            r.Kind == "choice" && Catalog.UsesTypedData(r.Version)
-            ? Catalog
-                .DesignFor(r.Version)
-                ?.Rows.SingleOrDefault(x => x.Id == r.Block)
-                ?.Routes.Where(e => e.Id is not ("failed" or "operational"))
-                .Select(e => new DecisionOption(e.Id, e.Label))
-                .ToArray()
-            : null,
-            Question = r.Title,
-            Choices = JsonSerializer.Deserialize<string[]>(r.Options),
-        }).ToList();
-
     string? IBlockState.SessionBoundary(string run, string block, string? winner) =>
         Sessions.SessionBoundary(run, block, winner);
 

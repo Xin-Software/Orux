@@ -1,18 +1,17 @@
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record DraftQuery(string Id)
+/// <summary>Gets the current editable workflow draft.</summary>
+public sealed record DraftQuery(string Id)
     : IQuery<WorkflowDraft?>;
 
 internal sealed class DraftHandler(
-    IWorkflowReader reader,
-    ILedgerReader ledgerReader)
+    IWorkflowReader reader)
     : ISyncQueryHandler<DraftQuery, WorkflowDraft?>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft?> Handle(DraftQuery message, CancellationToken cancellation)
     {
         string id = message.Id;
-        lock (ledgerReader.Sync)
-            return Result<WorkflowDraft?>.Success(reader.Draft(id));
+        return Result<WorkflowDraft?>.Success(reader.Draft(id));
     }
 }

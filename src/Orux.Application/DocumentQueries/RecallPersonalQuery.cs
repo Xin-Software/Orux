@@ -8,8 +8,7 @@ public sealed record RecallPersonalQuery(
     : IQuery<IReadOnlyList<StoredDocument>>;
 
 internal sealed class RecallPersonalHandler(
-    ILedgerReader ledgerReader,
-    DocumentLibrary ledger)
+    IDocumentReader documents)
     : ISyncQueryHandler<RecallPersonalQuery, IReadOnlyList<StoredDocument>>
 {
     /// <inheritdoc />
@@ -17,12 +16,11 @@ internal sealed class RecallPersonalHandler(
         RecallPersonalQuery message,
         CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<IReadOnlyList<StoredDocument>>.Success(
-                ledger.MatchDocuments(new(message.Owner, true), message.Query, out _)
-                .Select(id => ledger.ReadDocument(message.Owner, id))
-                .DistinctBy(document => document.RunId)
-                .Take(Math.Clamp(message.Limit, 0, 10))
-                .ToList());
+        return Result<IReadOnlyList<StoredDocument>>.Success(
+            documents.MatchDocuments(new(message.Owner, true), message.Query, out _)
+            .Select(id => documents.RequireDocument(message.Owner, id))
+            .DistinctBy(document => document.RunId)
+            .Take(Math.Clamp(message.Limit, 0, 10))
+            .ToList());
     }
 }

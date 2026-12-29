@@ -10,7 +10,7 @@ internal sealed record PutBlockValueCommand(
 
 internal sealed class PutBlockValueHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     Catalog Catalog)
     : ISyncCommandHandler<PutBlockValueCommand, int>
 {
@@ -23,7 +23,7 @@ internal sealed class PutBlockValueHandler(
                         Catalog.Secrets.Redact(
                             message.Value));
         if (message.Key is "reply.outcome" or "reply.operation")
-            writer.ChildProjectionChanged(message.Run);
+            changes.ChildProjectionChanged(message.Run);
         return Result<int>.Success(count);
     }
 }

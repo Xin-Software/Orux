@@ -69,7 +69,8 @@ internal sealed partial class LedgerAccounting(
         writer.Queries.Get<HasOpenAttemptQuery, bool>(
             new HasOpenAttemptQuery(run)).Require();
 
-    internal Usage UsageForRun(
+    /// <inheritdoc />
+    public Usage UsageForRun(
         string run,
         bool inclusive = false) => writer.Usage.UsageForRun(
             run,
@@ -214,29 +215,6 @@ public sealed partial class LedgerExecutionRecords
         string direction) =>
         writer.Queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
             new ModelEvidenceQuery(owner, run, attempt, direction)).Require();
-
-    internal ModelValueEvidence HasModelEvidence(
-        string owner,
-        string run,
-        string attempt,
-        string direction)
-    {
-        if (direction is not ("request" or "response"))
-            throw new ApiError(422, "invalid_evidence_reference");
-        lock (writer.Sync)
-        {
-            Runs.Get(owner, run);
-            if (!writer.Usage.HasModelEvidence(run, attempt))
-                throw new ApiError(404, "unknown_model_invocation");
-            return writer.Usage.ModelEvidence(attempt, direction)
-                .Select(r => new ModelValueEvidence(
-                    attempt,
-                    direction,
-                    r.Availability,
-                    r.Parts is null ? null : JsonSerializer.Deserialize<JsonElement>(
-    r.Parts!))).SingleOrDefault() ?? new(attempt, direction, "unavailable", null);
-        }
-    }
 
     /// <summary>Checks whether the run has any model attempts.</summary>
     public bool HasAttempts(string run) => accounting.HasAttempts(run);

@@ -14,7 +14,7 @@ internal sealed record ReserveAttemptCommand(
 internal sealed class ReserveAttemptHandler(
     Catalog catalog,
     IUsageStore usageStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerAccounting ledger)
     : ISyncCommandHandler<ReserveAttemptCommand, ModelReservation>
 {
@@ -76,7 +76,7 @@ internal sealed class ReserveAttemptHandler(
         ledger.CaptureModelEvidence(id, "request", prompt);
         ledger.ComparePrompt(id, run, provider, model, prompt);
         ledger.TraceRecall(run, id, prompt);
-        writer.SharedCallBudgetChanged(run);
+        changes.SharedCallBudgetChanged(run);
         return Result<ModelReservation>.Success(new ModelReservation(id, effective));
     }
 }

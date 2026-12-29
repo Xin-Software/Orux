@@ -4,16 +4,14 @@ internal sealed record DelegatedResultQuery(string Run)
     : IQuery<string>;
 
 internal sealed class DelegatedResultHandler(
-    IDispatchReader dispatchReader,
-    ILedgerReader ledgerReader)
+    IDispatchReader dispatchReader)
     : ISyncQueryHandler<DelegatedResultQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(DelegatedResultQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (ledgerReader.Sync)
-            return Result<string>.Success(dispatchReader.GetValueByRun(run)
-                ?? throw new InvalidOperationException("missing_external_result"));
+        return Result<string>.Success(dispatchReader.GetValueByRun(run)
+            ?? throw new InvalidOperationException("missing_external_result"));
     }
 }

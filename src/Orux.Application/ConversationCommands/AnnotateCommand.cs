@@ -11,7 +11,7 @@ internal sealed record AnnotateCommand(
 internal sealed class AnnotateHandler(
     Catalog Catalog,
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerExecutionRecords ledger)
     : ISyncCommandHandler<AnnotateCommand, Annotation>
 {
@@ -25,7 +25,7 @@ internal sealed class AnnotateHandler(
         List<Annotation> prior = ledger.Annotations(owner, run);
         if (prior.Count == 32)
             throw new ApiError(429, "annotation_capacity");
-        writer.Changed(run);
+        changes.Changed(run);
         long sequence = Convert.ToInt64(
             executionStore.NextAnnotationSequence(run));
         executionStore.Annotate(run, sequence, owner, note);

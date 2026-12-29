@@ -64,7 +64,10 @@ public sealed partial class MemoryRecallIndex
         string? Basis,
         string[]? Evidence);
 
-    internal List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns) =>
+    List<LinkReview> IMemoryRecallIndexProjection.RecentReviews(
+        LinkTurn newer,
+        LinkTurn older,
+        List<LinkTurn> turns) =>
         ReadReviews(newer, older, id => turns.Exists(t => t.Event == id), long.MaxValue, 3);
 
     internal List<LinkReview> ReadReviews(
@@ -124,4 +127,12 @@ r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).
             throw new ApiError(409, "relationship_conflict");
         return prior.Revision;
     }
+
+    List<LinkReview> IMemoryRecallIndexProjection.ReadReviews(
+        LinkTurn newer,
+        LinkTurn older,
+        Func<string, bool> visible,
+        long before,
+        int limit) =>
+        ReadReviews(newer, older, visible, before, limit);
 }

@@ -6,61 +6,62 @@ namespace Orux.Application.ExecutionQueries;
 internal sealed record ExecutionQuery(string Owner, string Id)
     : IQuery<ExecutionRecord>;
 
-internal sealed class ExecutionHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
-    LedgerBlockState Blocks,
-    LedgerAccounting accounting,
-    LedgerExecutionRecords ledger)
+internal sealed class ExecutionHandler(ExecutionDetailsReader reader)
     : ISyncQueryHandler<ExecutionQuery, ExecutionRecord>
 {
     /// <inheritdoc />
     public Result<ExecutionRecord> Handle(
         ExecutionQuery message,
-        CancellationToken cancellationToken)
+        CancellationToken cancellation) =>
+        Result<ExecutionRecord>.Success(reader.Read(message));
+}
+
+internal sealed class ExecutionDetailsReader(
+    IRunReader runs,
+    IExecutionReader executionReader,
+    IAccountingProjection accounting)
+{
+    internal ExecutionRecord Read(ExecutionQuery message)
     {
         string id = message.Id;
-        lock (ledgerReader.Sync)
+        Run run = runs.RequireRun(message.Owner, id);
+        (string Updated, string? Checkpoint, string? Parent, string? Visit) metadata =
+            executionReader.Execution(id)
+                .Select(r => (r.Updated, r.CheckpointAt, r.Parent, r.Visit)).Single();
+        string? terminal = executionReader.ReadBlockValue(id, "reply.operation");
+        OperationalValue<JsonElement>? operation = terminal == null
+            ? (OperationalValue<JsonElement>?)null
+            : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
+                terminal,
+                WorkflowDesign.Json);
+        string? resultCase = operation switch
         {
-            Run run = ledger.Runs.Get(message.Owner, id);
-            (string Updated, string? Checkpoint, string? Parent, string? Visit) metadata =
-                executionReader.Execution(id)
-                    .Select(r => (r.Updated, r.CheckpointAt, r.Parent, r.Visit)).Single();
-            string? terminal = Blocks.BlockValue(id, "reply.operation");
-            OperationalValue<JsonElement>? operation = terminal == null
-                ? (OperationalValue<JsonElement>?)null
-                : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-                    terminal,
-                    WorkflowDesign.Json);
-            string? resultCase = operation switch
-            {
-                OperationalFailure => "failure",
-                OperationalCancelled => "cancelled",
-                _ => run.State == "completed" ? "success" : null
-            };
-            JsonElement? failure = operation is OperationalFailure failed
-                ? JsonSerializer.SerializeToElement(failed, JsonSerializerOptions.Web)
-                : null;
-            JsonElement? cancellation = operation is OperationalCancelled cancelled
-                ? JsonSerializer.SerializeToElement(cancelled, JsonSerializerOptions.Web)
-                : null;
-            return Result<ExecutionRecord>.Success(new(
-                id,
-                run.Workflow,
-                run.WorkflowVersion,
-                run.State,
-                run.CreatedAt,
-                metadata.Updated,
-                metadata.Checkpoint,
-                metadata.Parent,
-                metadata.Visit,
-                run.Outcome,
-                run.Result,
-                run.Reason,
-                accounting.UsageForRun(id),
-                resultCase,
-                failure,
-                cancellation));
-        }
+            OperationalFailure => "failure",
+            OperationalCancelled => "cancelled",
+            _ => run.State == "completed" ? "success" : null
+        };
+        JsonElement? failure = operation is OperationalFailure failed
+            ? JsonSerializer.SerializeToElement(failed, JsonSerializerOptions.Web)
+            : null;
+        JsonElement? cancellation = operation is OperationalCancelled cancelled
+            ? JsonSerializer.SerializeToElement(cancelled, JsonSerializerOptions.Web)
+            : null;
+        return new(
+            id,
+            run.Workflow,
+            run.WorkflowVersion,
+            run.State,
+            run.CreatedAt,
+            metadata.Updated,
+            metadata.Checkpoint,
+            metadata.Parent,
+            metadata.Visit,
+            run.Outcome,
+            run.Result,
+            run.Reason,
+            accounting.UsageForRun(id),
+            resultCase,
+            failure,
+            cancellation);
     }
 }

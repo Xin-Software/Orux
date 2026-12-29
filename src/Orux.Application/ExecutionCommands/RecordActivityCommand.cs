@@ -18,7 +18,7 @@ internal sealed record RecordActivityCommand(
 
 internal sealed class RecordActivityHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerExecutionRecords ledger)
     : ISyncCommandHandler<RecordActivityCommand, int>
 {
@@ -57,7 +57,7 @@ internal sealed class RecordActivityHandler(
                 System.Text.Json.JsonSerializer.Serialize(
                     new { status, observedAt = now, durationMs }));
         }
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

@@ -9,24 +9,26 @@ internal sealed record OccurrenceQuery(
     string Id)
     : IQuery<ActivityOccurrence>;
 
-internal sealed class OccurrenceHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
-    LedgerExecutionRecords ledger)
+internal sealed class OccurrenceHandler(OccurrenceReader reader)
     : ISyncQueryHandler<OccurrenceQuery, ActivityOccurrence>
 {
     /// <inheritdoc />
     public Result<ActivityOccurrence> Handle(
         OccurrenceQuery message,
-        CancellationToken cancellation)
+        CancellationToken cancellation) =>
+        Result<ActivityOccurrence>.Success(reader.Read(message));
+}
+
+internal sealed class OccurrenceReader(
+    IRunReader runs,
+    IExecutionReader executionReader)
+{
+    internal ActivityOccurrence Read(OccurrenceQuery message)
     {
-        lock (ledgerReader.Sync)
-        {
-            ledger.Runs.Get(message.Owner, message.Run);
-            return Result<ActivityOccurrence>.Success(
-                executionReader.Occurrence(message.Run, message.Id)
-                .Select(ReadOccurrence).SingleOrDefault()
-                    ?? throw new ApiError(404, "unknown_occurrence"));
-        }
+        runs.RequireRun(message.Owner, message.Run);
+        return
+            executionReader.Occurrence(message.Run, message.Id)
+            .Select(ReadOccurrence).SingleOrDefault()
+                ?? throw new ApiError(404, "unknown_occurrence");
     }
 }

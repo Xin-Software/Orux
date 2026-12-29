@@ -33,7 +33,8 @@ internal sealed partial class LedgerAccounting
         || (ReadBalance(Period()).Ceiling(policy) == null
             && (Admitted("discovery:" + item) || OpenForNewWork()));
 
-    internal object HeldWork() => new
+    /// <inheritdoc />
+    public object HeldWork() => new
     {
         executions = writer.Usage.ReadHeldWork(),
         stimuli = writer.Brain.ReadHeldWorkCount(),

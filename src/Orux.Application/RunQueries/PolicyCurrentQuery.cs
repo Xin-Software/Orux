@@ -7,29 +7,25 @@ internal sealed record PolicyCurrentQuery(Run Run)
 
 internal sealed class PolicyCurrentHandler(
     IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
-    WorkflowCalls Calls,
+    IWorkflowCallsProjection Calls,
     Catalog Catalog,
-    LedgerToolOperations Tools)
+    IToolOperationsProjection Tools)
     : ISyncQueryHandler<PolicyCurrentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PolicyCurrentQuery message, CancellationToken cancellation)
     {
         Run run = message.Run;
-        lock (ledgerReader.Sync)
-        {
-            if (!Calls.InvocationPolicyCurrent(run.RunId) || !(
-                Catalog.Builtins.GetValueOrDefault(run.Workflow) == run.WorkflowVersion
-                || Catalog.Known(run.WorkflowVersion)
-            ))
-                return Result<bool>.Success(false);
-            if (!Tools.HasProviderSnapshot(run.RunId))
-                return Result<bool>.Success(false);
-            return Result<bool>.Success(
-                executionReader.GetRevisionByRun(run.RunId) ==
-                Catalog.RunPolicyRevision
-                    && Tools.ProviderSnapshotCurrent(run.RunId));
-        }
+        if (!Calls.InvocationPolicyCurrent(run.RunId) || !(
+            Catalog.Builtins.GetValueOrDefault(run.Workflow) == run.WorkflowVersion
+            || Catalog.Known(run.WorkflowVersion)
+        ))
+            return Result<bool>.Success(false);
+        if (!Tools.HasProviderSnapshot(run.RunId))
+            return Result<bool>.Success(false);
+        return Result<bool>.Success(
+            executionReader.GetRevisionByRun(run.RunId) ==
+            Catalog.RunPolicyRevision
+                && Tools.ProviderSnapshotCurrent(run.RunId));
     }
 }

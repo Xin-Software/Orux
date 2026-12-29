@@ -9,29 +9,31 @@ internal sealed record ToolEvidenceQuery(
     string Invocation)
     : IQuery<ToolValueEvidence>;
 
-internal sealed class ToolEvidenceHandler(
-    IDispatchReader dispatchReader,
-    ILedgerReader ledgerReader,
-    LedgerExecutionRecords ledger)
+internal sealed class ToolEvidenceHandler(ToolEvidenceReader reader)
     : ISyncQueryHandler<ToolEvidenceQuery, ToolValueEvidence>
 {
     /// <inheritdoc />
     public Result<ToolValueEvidence> Handle(
         ToolEvidenceQuery message,
-        CancellationToken cancellation)
+        CancellationToken cancellation) =>
+        Result<ToolValueEvidence>.Success(reader.Read(message));
+}
+
+internal sealed class ToolEvidenceReader(
+    IRunReader runs,
+    IDispatchReader dispatchReader)
+{
+    internal ToolValueEvidence Read(ToolEvidenceQuery message)
     {
-        lock (ledgerReader.Sync)
-        {
-            ledger.Runs.Get(message.Owner, message.Run);
-            return Result<ToolValueEvidence>.Success(
-                dispatchReader.ToolEvidence(message.Run, message.Invocation)
-                .Select(r => new ToolValueEvidence(
-                    message.Invocation,
-                    r.EvidenceAvailability,
-                    r.Result is null ? null : JsonSerializer.Deserialize<JsonElement>(
-                        r.Result!))).SingleOrDefault() ?? throw new ApiError(
-                            404,
-                            "unknown_tool_invocation"));
-        }
+        runs.RequireRun(message.Owner, message.Run);
+        return
+            dispatchReader.ToolEvidence(message.Run, message.Invocation)
+            .Select(r => new ToolValueEvidence(
+                message.Invocation,
+                r.EvidenceAvailability,
+                r.Result is null ? null : JsonSerializer.Deserialize<JsonElement>(
+                    r.Result!))).SingleOrDefault() ?? throw new ApiError(
+                        404,
+                        "unknown_tool_invocation");
     }
 }

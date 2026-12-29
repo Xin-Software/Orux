@@ -8,7 +8,7 @@ public sealed partial class LedgerSessions
     // cancellation, scope and accounting always use the original execution tree.
     internal string SessionRun(string run) =>
         writer.Execution.ReadSessionRun(run)
-        ?? Calls.TraceParent(run).Root;
+        ?? writer.Execution.TraceParent(run).SingleOrDefault()?.Root ?? run;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
     public string? WorkspaceDirectory(string run) =>
@@ -181,4 +181,10 @@ public sealed partial class LedgerSessions
         )
             throw new InvalidOperationException("invalid_child_directory");
     }
+
+    string ISessionsProjection.SessionRun(string run) =>
+        SessionRun(run);
+
+    bool ISessionsProjection.DelegatedReadOnly(string run) =>
+        DelegatedReadOnly(run);
 }

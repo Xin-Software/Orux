@@ -30,8 +30,8 @@ internal sealed class RecordTools(
             "investigate" => experience.Investigate(item, request),
             "compact" or "retire" =>
                 RecordJson.Encode(focus.ManageFocus(item, request, method == "retire")),
-            "compare" => RecordJson.Encode(queries.Get<RelatedExperiencesQuery, object?>(
-                new RelatedExperiencesQuery(item, request)).Require()),
+            "compare" => RecordJson.Encode(commands.Send<RelatedExperiencesCommand, object?>(
+                new RelatedExperiencesCommand(item, request)).Require()),
             "forecast" => DecisionContracts.Evidence(
                 queries.Get<ActivationViewQuery, string>(new ActivationViewQuery(item)).Require(),
                 true),

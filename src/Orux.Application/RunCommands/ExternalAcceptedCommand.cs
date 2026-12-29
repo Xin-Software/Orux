@@ -5,14 +5,14 @@ internal sealed record ExternalAcceptedCommand(string Run, string Id)
 
 internal sealed class ExternalAcceptedHandler(
     IDispatchStore dispatchStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<ExternalAcceptedCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExternalAcceptedCommand message, CancellationToken cancellation)
     {
         dispatchStore.AcceptExternal(message.Run, message.Id);
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<int>.Success(0);
     }
 }

@@ -5,8 +5,7 @@ public sealed record RouteFocusQuery(BrainReceipt Item)
     : IQuery<(string Id, string Objective)>;
 
 internal sealed class RouteFocusHandler(
-    IConversationReader conversationReader,
-    ILedgerReader ledgerReader)
+    IConversationReader conversationReader)
     : ISyncQueryHandler<RouteFocusQuery, (string Id, string Objective)>
 {
     /// <inheritdoc />
@@ -15,9 +14,15 @@ internal sealed class RouteFocusHandler(
         CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (ledgerReader.Sync)
-            return Result<(string Id, string Objective)>.Success(
-                conversationReader.RouteFocus(item.EventId)
-                .Select(r => (r.Focus, r.Objective)).Single());
+        return Result<(string Id, string Objective)>.Success(
+            conversationReader.Focus(item));
     }
+}
+
+internal static class FocusLookup
+{
+    internal static (string Id, string Objective) Focus(
+        this IConversationReader reader,
+        BrainReceipt item) =>
+        reader.RouteFocus(item.EventId).Select(r => (r.Focus, r.Objective)).Single();
 }

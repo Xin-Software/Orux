@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class HistoryRecords(
+    ICommandBus commands,
     IQueryBus queries,
     PromiseLedger commitments,
     DocumentRequests documents)
@@ -40,8 +41,8 @@ internal sealed class HistoryRecords(
                 observations =
                     queries.Get<ReflectionEvidenceQuery, object>(
                         new ReflectionEvidenceQuery(page, current == null ? null : item)).Require(),
-                comparison = queries.Get<RelatedExperiencesQuery, object?>(
-                    new RelatedExperiencesQuery(item, request)).Require(),
+                comparison = commands.Send<RelatedExperiencesCommand, object?>(
+                    new RelatedExperiencesCommand(item, request)).Require(),
                 review = current == null ? null : commitments.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],
                 explanation = current == null ? null : (string?)request["reply"],

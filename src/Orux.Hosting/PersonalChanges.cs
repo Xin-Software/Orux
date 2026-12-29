@@ -51,8 +51,8 @@ internal sealed partial class DocumentRequests
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
-            return queries.Get<LearningConflictQuery, object>(
-                new LearningConflictQuery(item, change.Id)).Require();
+            return commands.Send<LearningConflictCommand, object>(
+                new LearningConflictCommand(item, change.Id)).Require();
         }
     }
 

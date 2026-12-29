@@ -52,6 +52,30 @@ internal sealed class SqliteWriteContext : LedgerStorage
     public override void Changed(string run) => changed.Add(run);
     public override void AfterCommit(Action action) => committed.Add(action);
 
+    private int projectionDepth;
+
+    internal T Read<T>(Func<T> projection)
+    {
+        lock (Sync)
+        {
+            projectionDepth++;
+            try
+            {
+                return projection();
+            }
+            finally
+            {
+                projectionDepth--;
+            }
+        }
+    }
+
+    private void RequireWritable()
+    {
+        if (projectionDepth != 0)
+            throw new InvalidOperationException("A query cannot write to the ledger.");
+    }
+
     internal T Write<T>(Func<T> operation) => Write(operation, false);
 
     // Only for database-local changes or effects already covered by a durable journal.
@@ -74,6 +98,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
         Action[] notifications;
         lock (Sync)
         {
+            RequireWritable();
             if (current != null)
                 throw new InvalidOperationException("Nested writes must share the transaction.");
             cancellation.ThrowIfCancellationRequested();
@@ -150,8 +175,11 @@ internal sealed class SqliteWriteContext : LedgerStorage
     internal IEnumerable<T> Stream<T>(string sql, object? parameters = null) =>
         db.Query<T>(sql, parameters, current, buffered: false);
 
-    internal int Execute(string sql, object? parameters = null) =>
-        db.Execute(sql, parameters, current);
+    internal int Execute(string sql, object? parameters = null)
+    {
+        RequireWritable();
+        return db.Execute(sql, parameters, current);
+    }
 
     internal T? Scalar<T>(string sql, object? parameters = null) =>
         db.ExecuteScalar<T>(sql, parameters, current);
@@ -165,9 +193,4 @@ internal sealed class SqliteWriteContext : LedgerStorage
         action();
         Execute("ROLLBACK TO preview; RELEASE preview");
     }
-
-    public override long PageCount => Scalar<long>("PRAGMA page_count");
-    public override long FreePages => Scalar<long>("PRAGMA freelist_count");
-    public override long PageSize => Scalar<long>("PRAGMA page_size");
-    public override long MaxPages => Scalar<long>("PRAGMA max_page_count");
 }

@@ -6,7 +6,6 @@ internal sealed record ListSessionsQuery(string Owner, bool Archived)
     : IQuery<List<RunSession>>;
 
 internal sealed class ListSessionsHandler(
-    ILedgerReader db,
     Catalog catalog,
     ISessionStateReader reader)
     : ISyncQueryHandler<ListSessionsQuery, List<RunSession>>
@@ -16,10 +15,9 @@ internal sealed class ListSessionsHandler(
         ListSessionsQuery message,
         CancellationToken cancellation)
     {
-        lock (db.Sync)
-            return Result<List<RunSession>>.Success(reader.List(
-                catalog,
-                message.Owner,
-                message.Archived));
+        return Result<List<RunSession>>.Success(reader.List(
+            catalog,
+            message.Owner,
+            message.Archived));
     }
 }

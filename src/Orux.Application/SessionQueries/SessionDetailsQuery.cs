@@ -1,20 +1,22 @@
+using Orux.Core;
+
 namespace Orux.Application.SessionQueries;
 
 internal sealed record SessionDetailsQuery(string Owner, string Id)
     : IQuery<RunSession>;
 
 internal sealed class SessionDetailsHandler(
-    ILedgerReader ledgerReader,
-    LedgerSessions ledger)
+    Catalog catalog,
+    ISessionStateReader sessions)
     : ISyncQueryHandler<SessionDetailsQuery, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(SessionDetailsQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<RunSession>.Success(ledger.Session(
-                message.Owner,
-                message.Id) with
-            { BlockingRunId = ledger.BlockingRun(message.Owner, message.Id) });
+        return Result<RunSession>.Success(sessions.RequireSession(
+            catalog,
+            message.Owner,
+            message.Id) with
+        { BlockingRunId = sessions.ReadBlockingRun(message.Owner, message.Id) });
     }
 }

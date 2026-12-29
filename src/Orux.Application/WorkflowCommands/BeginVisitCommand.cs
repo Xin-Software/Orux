@@ -11,7 +11,7 @@ internal sealed record BeginVisitCommand(
 
 internal sealed class BeginVisitHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<BeginVisitCommand, int>
 {
     /// <inheritdoc />
@@ -23,7 +23,7 @@ internal sealed class BeginVisitHandler(
             message.Row.Id,
             message.Row.Title,
             Now());
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<int>.Success(Convert.ToInt32(
             executionStore.GetNumberByVisit(message.Visit)));
     }

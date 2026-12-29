@@ -5,17 +5,19 @@ public sealed record GrantCurrentQuery(string? Id)
     : IQuery<bool>;
 
 internal sealed class GrantCurrentHandler(
-    IGrantReader grantReader,
-    ILedgerReader ledgerReader)
+    IGrantReader grantReader)
     : ISyncQueryHandler<GrantCurrentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(GrantCurrentQuery message, CancellationToken cancellation)
     {
         string? id = message.Id;
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(id == null || grantReader.IsCurrent(
-                                id,
-                                DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        return Result<bool>.Success(grantReader.Current(id));
     }
+}
+
+internal static class GrantLookup
+{
+    internal static bool Current(this IGrantReader grants, string? id) =>
+        id == null || grants.IsCurrent(id, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 }

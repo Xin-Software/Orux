@@ -7,7 +7,6 @@ internal sealed class OperationUncertainHandler(
     IDispatchReader dispatchReader,
     IExecutionReader executionReader,
     IUsageReader usageReader,
-    ILedgerReader ledgerReader,
     ExecutionRecovery ledger)
     : ISyncQueryHandler<OperationUncertainQuery, bool>
 {
@@ -16,14 +15,11 @@ internal sealed class OperationUncertainHandler(
     {
         string run = message.Run;
         string visit = message.Visit;
-        lock (ledgerReader.Sync)
-        {
-            if (ledger.PendingDelegation(run))
-                return Result<bool>.Success(true);
-            return Result<bool>.Success(dispatchReader.HasUncertainIntent(run) ||
-                dispatchReader.HasUncertainCall(run, visit) ||
-                usageReader.IsOperationUncertain(run, visit) ||
-                executionReader.HasUnsettledChildren(run, visit));
-        }
+        if (ledger.PendingDelegation(run))
+            return Result<bool>.Success(true);
+        return Result<bool>.Success(dispatchReader.HasUncertainIntent(run) ||
+            dispatchReader.HasUncertainCall(run, visit) ||
+            usageReader.IsOperationUncertain(run, visit) ||
+            executionReader.HasUnsettledChildren(run, visit));
     }
 }

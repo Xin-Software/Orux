@@ -14,7 +14,7 @@ internal sealed record RecordOperationalResultCommand(
 internal sealed class RecordOperationalResultHandler(
     Catalog Catalog,
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<RecordOperationalResultCommand, int>
 {
     /// <inheritdoc />
@@ -41,7 +41,7 @@ internal sealed class RecordOperationalResultHandler(
                       message.Produced ? "produced" : "propagated",
                       payload);
         if (changed > 0)
-            writer.Changed(message.Run);
+            changes.Changed(message.Run);
         return Result<int>.Success(changed);
     }
 }

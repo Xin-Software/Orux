@@ -65,7 +65,7 @@ internal sealed class PublicationPolicy(
     LedgerSession writer,
     GrantAuthority Access,
     Catalog Catalog,
-    ProcedureAuthority Procedures)
+    ProcedureAuthority Procedures) : IPublicationPolicyProjection
 {
     internal void CheckPublication(ManagedPublication publication, DefinitionFile file)
     {
@@ -87,7 +87,8 @@ internal sealed class PublicationPolicy(
         Procedures.StageProcedure(run, publication.Author, file);
     }
 
-    internal object ComparePublication(JsonElement data)
+    /// <inheritdoc />
+    public object ComparePublication(JsonElement data)
     {
         Fields.Object(data, "id", "version");
         string? id = Fields.Text(data, "id", 64);

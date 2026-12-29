@@ -50,3 +50,9 @@ public interface IRunDispatchReader
     /// <summary>Lists suspended runs.</summary>
     List<Run> Suspended();
 }
+
+internal static class RunLookup
+{
+    internal static Run RequireRun(this IRunReader reader, string owner, string id) =>
+        reader.Get(owner, id) ?? throw new Orux.Core.ApiError(404, "unknown_run");
+}

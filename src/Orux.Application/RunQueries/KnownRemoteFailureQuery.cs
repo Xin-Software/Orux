@@ -4,15 +4,13 @@ internal sealed record KnownRemoteFailureQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class KnownRemoteFailureHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<KnownRemoteFailureQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(KnownRemoteFailureQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.HasExternalFailures(run));
+        return Result<bool>.Success(executionReader.HasExternalFailures(run));
     }
 }

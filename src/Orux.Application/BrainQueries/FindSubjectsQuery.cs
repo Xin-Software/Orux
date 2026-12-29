@@ -4,7 +4,7 @@ namespace Orux.Application.BrainQueries;
 public sealed record FindSubjectsQuery(string Query, long Offset) : IQuery<object>;
 
 internal sealed class FindSubjectsHandler(
-    ConversationAttention ledger) : ISyncQueryHandler<FindSubjectsQuery, object>
+    IConversationAttentionProjection ledger) : ISyncQueryHandler<FindSubjectsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(FindSubjectsQuery request, CancellationToken cancellation) =>

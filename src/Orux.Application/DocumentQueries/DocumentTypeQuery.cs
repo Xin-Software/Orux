@@ -10,7 +10,6 @@ public sealed record DocumentTypeQuery(
     : IQuery<DocumentDefinition>;
 
 internal sealed class DocumentTypeHandler(
-    ILedgerReader ledgerReader,
     IDocumentReader ledger)
     : ISyncQueryHandler<DocumentTypeQuery, DocumentDefinition>
 {
@@ -19,9 +18,8 @@ internal sealed class DocumentTypeHandler(
         DocumentTypeQuery message,
         CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<DocumentDefinition>.Success(
-                ledger.ReadDocumentType(message.Owner, message.Name, message.Version)
-                    ?? throw new ApiError(404, "unknown_definition"));
+        return Result<DocumentDefinition>.Success(
+            ledger.ReadDocumentType(message.Owner, message.Name, message.Version)
+                ?? throw new ApiError(404, "unknown_definition"));
     }
 }

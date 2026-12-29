@@ -4,14 +4,12 @@ internal sealed record DraftIdsQuery()
     : IQuery<List<string>>;
 
 internal sealed class DraftIdsHandler(
-    IWorkflowReader workflowReader,
-    ILedgerReader ledgerReader)
+    IWorkflowReader workflowReader)
     : ISyncQueryHandler<DraftIdsQuery, List<string>>
 {
     /// <inheritdoc />
     public Result<List<string>> Handle(DraftIdsQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<List<string>>.Success(workflowReader.DraftIds());
+        return Result<List<string>>.Success(workflowReader.DraftIds());
     }
 }

@@ -8,11 +8,13 @@ internal sealed partial class LedgerAccounting
     internal const long Scale = Balance.Scale;
     internal const int Week = 604800;
 
-    internal long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), writer.Usage.LatestPeriod());
+    /// <inheritdoc />
+    public long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), writer.Usage.LatestPeriod());
 
     internal static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
 
-    internal Balance ReadBalance(long period) =>
+    /// <inheritdoc />
+    public Balance ReadBalance(long period) =>
         writer.Usage.ReadBalance(period);
 
     internal (long Period, BudgetModel Model, OutputLimit Limit) Authorize(

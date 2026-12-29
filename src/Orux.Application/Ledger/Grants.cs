@@ -19,9 +19,13 @@ public sealed partial class GrantAuthority
     internal void Audit(string? caller, string operation, string? target) =>
         writer.Grant.Audit(Now(), caller, operation, target);
 
-    internal void RequireScope(string id, string operation, string? resource)
+    internal void RequireScope(string id, string operation, string? resource) =>
+        RequireScope(writer.Grant, id, operation, resource);
+
+    internal static void RequireScope(
+        IGrantReader reader, string id, string operation, string? resource)
     {
-        Grant grant = ActiveGrant(id);
+        Grant grant = reader.RequireActive(id);
         if (operation != "initialize" && !Authority(grant).Allows(operation, resource!))
             throw new ApiError(403, "forbidden");
     }
@@ -66,8 +70,8 @@ public sealed partial class GrantAuthority
             throw new ApiError(422, "incompatible_integration");
     }
 
-    internal bool RunGrantCurrent(string run) => writer.Queries.Get<GrantCurrentQuery, bool>(
-        new GrantCurrentQuery(writer.Grant.GrantForRun(run))).Require();
+    internal bool RunGrantCurrent(string run) =>
+        writer.Grant.Current(writer.Grant.GrantForRun(run));
 
     internal void BindGrant(Submission input, string run)
     {

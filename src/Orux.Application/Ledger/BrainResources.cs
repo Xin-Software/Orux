@@ -3,7 +3,14 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ResourceAccounting
+internal sealed class BrainResourceReader(
+    IBrainReader brain,
+    IUsageReader usage,
+    IDispatchReader dispatch,
+    BudgetReader budget,
+    ModelInvocationsReader models,
+    IAccountingProjection accounting,
+    IEffortHistoryProjection Effort)
 {
     internal object BrainResources(JsonElement request)
     {
@@ -11,45 +18,43 @@ internal sealed partial class ResourceAccounting
         string? layer = Fields.Text(request, "layer", 16);
         if (layer is not (null or "discovery" or "foreground"))
             throw new ApiError(422, "invalid_layer");
-        lock (writer.Sync)
+
+        var rows = brain.BrainResources(
+                       Fields.Text(request, "eventId", 512),
+                       Fields.Text(request, "itemId", 128),
+                       Fields.Text(request, "runId", 128),
+                       layer,
+                       Fields.Text(request, "cursor", 128)).Select(r => new
+                       {
+                           runId = r.Id,
+                           workflow = r.Workflow,
+                           version = r.Version,
+                           state = r.State,
+                           created = r.Created,
+                           updated = r.Updated,
+                           environment = r.Environment,
+                           environmentRevision = r.Revision,
+                           parent = r.Parent,
+                           root = r.Run,
+                           eventId = r.Event,
+                           itemId = r.Item,
+                           layer = r.Layer,
+                       }).ToList();
+        return new
         {
-            var rows = writer.Brain.BrainResources(
-                           Fields.Text(request, "eventId", 512),
-                           Fields.Text(request, "itemId", 128),
-                           Fields.Text(request, "runId", 128),
-                           layer,
-                           Fields.Text(request, "cursor", 128)).Select(r => new
-                           {
-                               runId = r.Id,
-                               workflow = r.Workflow,
-                               version = r.Version,
-                               state = r.State,
-                               created = r.Created,
-                               updated = r.Updated,
-                               environment = r.Environment,
-                               environmentRevision = r.Revision,
-                               parent = r.Parent,
-                               root = r.Run,
-                               eventId = r.Event,
-                               itemId = r.Item,
-                               layer = r.Layer,
-                           }).ToList();
-            return new
-            {
-                agent = writer.Brain.RequireBrain().Settings.Identity,
-                weekly = Budget.WeeklyUsage(),
-                hourlyRequests = accounting.RecentDiscoveryRequests(),
-                items = rows.Take(4).Select(
-                    execution => new { execution, usage = DirectUsage(execution.runId) }).ToArray(),
-                cursor = rows.Count > 4 ? rows[3].runId : null,
-            };
-        }
+            agent = brain.RequireBrain().Settings.Identity,
+            weekly = budget.Read(new()),
+            hourlyRequests = accounting.RecentDiscoveryRequests(),
+            items = rows.Take(4).Select(
+                execution => new { execution, usage = DirectUsage(execution.runId) }).ToArray(),
+            cursor = rows.Count > 4 ? rows[3].runId : null,
+        };
     }
 
     private object DirectUsage(string run)
     {
-        RecordPage<ModelInvocationRecord> page = Records.ModelInvocations("local", run, limit: 64);
-        var recalls = writer.Usage.DirectUsage(run).Select(r => new
+        RecordPage<ModelInvocationRecord> page = models.Read(new("local", run, null, 64));
+        var recalls = usage.DirectUsage(run).Select(r => new
         {
             id = r.Id,
             visit = r.Visit,
@@ -63,7 +68,7 @@ internal sealed partial class ResourceAccounting
             attempts = page.Items,
             attemptCursor = page.NextCursor,
             pressure = Effort.ExecutionPressure(run),
-            toolCalls = writer.Dispatch.ReadDirectUsage(run),
+            toolCalls = dispatch.ReadDirectUsage(run),
             recalls,
             cost = (decimal?)null,
             currency = (string?)null,
@@ -74,7 +79,8 @@ internal sealed partial class ResourceAccounting
 internal sealed partial class LedgerAccounting
 {
     // Count reservations including interrupted calls. A replayed settlement never adds a charge.
-    internal long RecentDiscoveryRequests() =>
+    /// <inheritdoc />
+    public long RecentDiscoveryRequests() =>
         (long)writer.Usage.ReadRecentDiscoveryRequests(
                                 DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))!;
 

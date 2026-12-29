@@ -5,14 +5,12 @@ public sealed record SubjectCountQuery()
     : IQuery<long>;
 
 internal sealed class SubjectCountHandler(
-    IConversationReader conversationReader,
-    ILedgerReader ledgerReader)
+    IConversationReader conversationReader)
     : ISyncQueryHandler<SubjectCountQuery, long>
 {
     /// <inheritdoc />
     public Result<long> Handle(SubjectCountQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<long>.Success((long)conversationReader.SubjectCount()!);
+        return Result<long>.Success((long)conversationReader.SubjectCount()!);
     }
 }

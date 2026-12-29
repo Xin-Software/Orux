@@ -4,7 +4,7 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides belief revision operations.</summary>
-public sealed class BeliefRevision
+public sealed class BeliefRevision : IBeliefRevisionProjection
 {
     private readonly LedgerSession writer;
     private readonly Catalog Catalog;
@@ -95,7 +95,7 @@ public sealed class BeliefRevision
             desiredOutcome = row.DesiredOutcome,
         }).ToList();
 
-    internal string CheckCandidate(string id, string reply)
+    string IBeliefRevisionProjection.CheckCandidate(string id, string reply)
     {
         JsonElement result;
         try

@@ -8,7 +8,7 @@ internal sealed record ConsumeCommand(string Parent, string Visit)
 internal sealed class ConsumeHandler(
     ReadInvocationsReader readInvocationsReader,
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     WorkflowCalls ledger)
     : ISyncCommandHandler<ConsumeCommand, List<Invocation>>
 {
@@ -30,7 +30,7 @@ internal sealed class ConsumeHandler(
             if (receipt.State is ("completed" or "failed") && !ledger.InvocationPolicyCurrent(
                 receipt.Child))
                 throw new InvalidOperationException("call_authority_changed");
-            writer.Changed(parent);
+            changes.Changed(parent);
         }
         executionStore.ConsumeCalls(parent, visit);
         List<Invocation> settled = ledger.ReconcileCalls(

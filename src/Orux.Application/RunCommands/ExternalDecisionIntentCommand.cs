@@ -11,7 +11,7 @@ internal sealed record ExternalDecisionIntentCommand(
 
 internal sealed class ExternalDecisionIntentHandler(
     IDispatchStore dispatchStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     EventIngressStore ledger)
     : ISyncCommandHandler<ExternalDecisionIntentCommand, (string, string?)>
 {
@@ -39,7 +39,7 @@ internal sealed class ExternalDecisionIntentHandler(
                 message.Digest,
                 operation))
             throw new ApiError(409, "checkpoint_claimed");
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<(string, string?)>.Success((operation, null));
     }
 }

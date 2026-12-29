@@ -247,8 +247,8 @@ internal sealed class BrainLibrary(
         if (errors.Length > 0)
             throw new ApiError(422, id + ": " + errors[0]);
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        WorkflowDraft? draft = queries.Get<LibraryDraftQuery, WorkflowDraft?>(
-            new LibraryDraftQuery(id)).Require();
+        WorkflowDraft? draft = queries.Get<DraftQuery, WorkflowDraft?>(
+            new DraftQuery(id)).Require();
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
         return await library.InstallTemplate(id, design, draft, discardOnFailure: false);

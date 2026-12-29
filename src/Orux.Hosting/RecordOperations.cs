@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class RecordOperations(
+    ICommandBus commands,
     IQueryBus queries,
     ExperienceRecords experience,
     LocalRecords local,
@@ -58,8 +59,8 @@ internal sealed class RecordOperations(
         if (method is "history" or "discoveryGraph")
         {
             JsonObject view = RecordJson.Object(
-                RecordJson.Encode(queries.Get<DiscoveryViewQuery, object>(
-                    new DiscoveryViewQuery(item)).Require()));
+                RecordJson.Encode(commands.Send<DiscoveryViewCommand, object>(
+                    new DiscoveryViewCommand(item)).Require()));
             if (method == "discoveryGraph" && queries.Get<LinkViewQuery, object?>(
                 new LinkViewQuery(item)).Require() is { } graph)
                 view["graph"] = RecordJson.Object(RecordJson.Encode(graph));

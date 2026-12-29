@@ -15,7 +15,7 @@ internal sealed class EndLocalCallHandler(
     EvidencePolicy evidencePolicy,
     Catalog Catalog,
     IDispatchStore dispatchStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<EndLocalCallCommand, int>
 {
     /// <inheritdoc />
@@ -35,7 +35,7 @@ internal sealed class EndLocalCallHandler(
             Now(),
             captured.Body,
             captured.Availability);
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<int>.Success(0);
     }
 }

@@ -14,8 +14,8 @@ internal sealed record RespondToInteractionCommand(
 internal sealed class RespondToInteractionHandler(
     Catalog Catalog,
     IExecutionStore executionStore,
-    LedgerStorage writer,
-    LedgerBlockState Blocks,
+    IExecutionChanges changes,
+    InteractionReader reader,
     LedgerRunLifecycle ledger)
     : ISyncCommandHandler<RespondToInteractionCommand, Decision>
 {
@@ -28,9 +28,8 @@ internal sealed class RespondToInteractionHandler(
         string id = message.Id;
         string response = message.Response;
         Catalog.Secrets.Reject(response);
-        Decision interaction = ledger.Interactions(
-            owner,
-            id).SingleOrDefault() ?? throw new ApiError(
+        Decision interaction = reader.Questions(owner, id, null).SingleOrDefault()
+            ?? throw new ApiError(
                 404,
                 "unknown_interaction");
         if (interaction.State == "resolved"
@@ -45,11 +44,11 @@ internal sealed class RespondToInteractionHandler(
                 "interaction_closed_or_stale");
         ValidateResponse(interaction, response);
         executionStore.ResolveQuestion(id, response, message.Key, owner);
-        writer.DescendantProjectionChanged(interaction.RunId);
+        changes.DescendantProjectionChanged(interaction.RunId);
         if ((string?)executionStore.GetStateById(interaction.RunId) == "suspended")
             ledger.Change(
                 interaction.RunId,
                 "resuming");
-        return Result<Decision>.Success(Blocks.Questions(owner, id, null).Single());
+        return Result<Decision>.Success(reader.Questions(owner, id, null).Single());
     }
 }

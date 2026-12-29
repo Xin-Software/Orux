@@ -14,7 +14,7 @@ internal sealed record ConsumeToolApprovalCommand(
 internal sealed class ConsumeToolApprovalHandler(
     Catalog Catalog,
     IDispatchStore dispatchStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerToolOperations ledger)
     : ISyncCommandHandler<ConsumeToolApprovalCommand, int>
 {
@@ -36,7 +36,7 @@ internal sealed class ConsumeToolApprovalHandler(
                             Now(),
                             block.Value.Visit))
             throw new InvalidOperationException("tool_approval_required");
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

@@ -8,7 +8,7 @@ internal sealed record WaitQuestionsCommand(
 
 internal sealed class WaitQuestionsHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerBlockState ledger)
     : ISyncCommandHandler<WaitQuestionsCommand, int>
 {
@@ -34,7 +34,7 @@ internal sealed class WaitQuestionsHandler(
             if (
                 executionStore.PublishQuestion(v, run.RunId)
             )
-                writer.DescendantProjectionChanged(run.RunId);
+                changes.DescendantProjectionChanged(run.RunId);
         ledger.Runs.Change(
             run.RunId,
             ledger.ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");

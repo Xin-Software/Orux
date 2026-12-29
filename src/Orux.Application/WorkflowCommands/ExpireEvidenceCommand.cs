@@ -9,7 +9,7 @@ internal sealed class ExpireEvidenceHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
     IUsageStore usageStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerBlockState ledger)
     : ISyncCommandHandler<ExpireEvidenceCommand, int>
 {
@@ -24,7 +24,7 @@ internal sealed class ExpireEvidenceHandler(
         executionStore.ExpireEvidence(run);
         dispatchStore.ExpireEvidence(run);
         usageStore.ExpireEvidence(run);
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

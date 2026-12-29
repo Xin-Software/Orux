@@ -8,7 +8,7 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class DiscoveryCycle
 {
-    internal object DiscoveryView(BrainReceipt item)
+    internal object DiscoveryView(BrainReceipt item, ReflectionEvidence evidence)
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
@@ -64,7 +64,7 @@ public sealed partial class DiscoveryCycle
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
-                    : ReflectionEvidence.RunEvidence(
+                    : evidence.RunEvidence(
                         source.Origin,
                         source.Run,
                         Math.Min(4096, EvidenceBudget)),
@@ -168,4 +168,7 @@ public sealed partial class DiscoveryCycle
         return writer.Commands.Send<SignalCommand, object>(
             new SignalCommand(item, request, id, relevance)).Require();
     }
+
+    object IDiscoveryCycleProjection.Assessments(string query) =>
+        Assessments(query);
 }

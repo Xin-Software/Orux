@@ -12,7 +12,7 @@ internal sealed record WakeExternalCommand(
 internal sealed class WakeExternalHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<WakeExternalCommand, int>
 {
     /// <inheritdoc />
@@ -32,7 +32,7 @@ internal sealed class WakeExternalHandler(
             throw new ApiError(429, "callback_capacity");
         dispatchStore.WakeExternal(message.Id, run, message.Digest);
         dispatchStore.ScheduleDecisionPoll(run, Now());
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

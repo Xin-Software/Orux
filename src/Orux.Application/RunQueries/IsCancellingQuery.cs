@@ -4,16 +4,14 @@ internal sealed record IsCancellingQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class IsCancellingHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<IsCancellingQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsCancellingQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.GetStateById(run) ==
-                "cancelling");
+        return Result<bool>.Success(executionReader.GetStateById(run) ==
+            "cancelling");
     }
 }

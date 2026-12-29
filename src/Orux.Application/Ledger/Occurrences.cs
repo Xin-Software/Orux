@@ -92,30 +92,6 @@ public sealed partial class LedgerExecutionRecords
         writer.Queries.Get<OccurrencesQuery, RecordPage<ActivityOccurrence>>(
             new OccurrencesQuery(owner, run, after, limit)).Require();
 
-    internal RecordPage<ActivityOccurrence> ReadOccurrences(
-        string owner,
-        string run,
-        string? after = null,
-        int limit = 50)
-    {
-        if (limit is < 1 or > 100 || after?.Length > 128)
-            throw new ApiError(
-                422,
-                "invalid_record_page");
-        lock (writer.Sync)
-        {
-            Runs.Get(owner, run);
-            long cursor = after == null ? 0L : Convert.ToInt64(
-                writer.Execution.ReadOccurrences(run, after)
-                ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<ActivityOccurrence> rows = writer.Execution.Occurrences(
-                                run,
-                                cursor,
-                                limit + 1).Select(ReadOccurrence).ToList();
-            return new(rows.Take(limit).ToArray(), rows.Count > limit ? rows[limit - 1].Id : null);
-        }
-    }
-
     /// <summary>Gets a single activity occurrence visible to the run owner.</summary>
     public ActivityOccurrence Occurrence(string owner, string run, string id) =>
         writer.Queries.Get<OccurrenceQuery, ActivityOccurrence>(

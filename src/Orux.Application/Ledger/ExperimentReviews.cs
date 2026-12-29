@@ -10,7 +10,7 @@ internal sealed class ExperimentReviews(
     LedgerSession writer,
     Catalog Catalog,
     DiscoveryCycle Discovery,
-    Func<PromiseLedger> getCommitments)
+    Func<PromiseLedger> getCommitments) : IExperimentReviewsProjection
 {
     private PromiseLedger PromiseLedger => getCommitments();
 
@@ -24,7 +24,8 @@ internal sealed class ExperimentReviews(
     internal bool CanReviewExperiments(BrainRevision revision) =>
         Catalog.DesignFor(revision.Version)?.Rows.Any(r => r.Kind == "Route experiment") == true;
 
-    internal string? ExperimentReference(BrainReceipt item)
+    /// <inheritdoc />
+    public string? ExperimentReference(BrainReceipt item)
     {
         if (!IsDiscovery(item.EventId))
             return null;
@@ -88,7 +89,8 @@ internal sealed class ExperimentReviews(
         Discovery.OfferReview(review, verdict);
     }
 
-    internal object[] ActivePredictions(BrainReceipt item, string? subject)
+    /// <inheritdoc />
+    public object[] ActivePredictions(BrainReceipt item, string? subject)
     {
         if (!IsOperatorEvent(item.EventId))
             return [];

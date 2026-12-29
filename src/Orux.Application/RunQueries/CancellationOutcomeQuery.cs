@@ -4,24 +4,20 @@ internal sealed record CancellationOutcomeQuery(string Run)
     : IQuery<string>;
 
 internal sealed class CancellationOutcomeHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
-    EventIngressStore ledger)
+    AmbiguityReader ambiguity,
+    IExecutionReader executionReader)
     : ISyncQueryHandler<CancellationOutcomeQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(CancellationOutcomeQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (ledgerReader.Sync)
-        {
-            if (ledger.KnownRemoteFailure(run))
-                return Result<string>.Success("failed");
+        if (executionReader.HasExternalFailures(run))
+            return Result<string>.Success("failed");
 
-            if (executionReader.HasRemoteCancellations(run))
-                return Result<string>.Success("cancelled");
+        if (executionReader.HasRemoteCancellations(run))
+            return Result<string>.Success("cancelled");
 
-            return Result<string>.Success(ledger.Runs.Ambiguous(run) ? "uncertain" : "cancelled");
-        }
+        return Result<string>.Success(ambiguity.Ambiguous(run) ? "uncertain" : "cancelled");
     }
 }

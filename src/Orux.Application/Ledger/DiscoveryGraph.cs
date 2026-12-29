@@ -78,4 +78,10 @@ public sealed partial class DiscoveryCycle
             Memory.SaveAssessment(item.Text, a, b, review);
         return new { recorded = kind, revision = Memory.LatestReview(a, b), replay = false };
     }
+
+    List<LinkTurn> IDiscoveryCycleProjection.LinkTurns(BrainReceipt item) =>
+        LinkTurns(item);
+
+    List<Relationship> IDiscoveryCycleProjection.PairLinks(LinkTurn newer, LinkTurn older) =>
+        PairLinks(newer, older);
 }

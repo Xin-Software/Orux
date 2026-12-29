@@ -9,7 +9,7 @@ internal sealed record CreateExternalIntentCommand(
 
 internal sealed class CreateExternalIntentHandler(
     IDispatchStore dispatchStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<CreateExternalIntentCommand, string>
 {
     /// <inheritdoc />
@@ -25,7 +25,7 @@ internal sealed class CreateExternalIntentHandler(
             Now()))
             throw new InvalidOperationException("ambiguous_external_create");
 
-        writer.Changed(message.Run);
+        changes.Changed(message.Run);
         return Result<string>.Success(key);
     }
 }

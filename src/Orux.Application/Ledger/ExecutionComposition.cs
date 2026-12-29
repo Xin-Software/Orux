@@ -51,8 +51,7 @@ internal sealed class ExecutionComposition
         Accounting = new(writer, limits, CurrentInvocation, catalog, captureEvidence, clock);
         Definitions = LearningComposition.CreateDefinitions(writer, this);
         Conversation = new(writer, catalog);
-        ExecutionRecovery = new(
-            writer);
+        ExecutionRecovery = new(writer.Dispatch, writer.Execution);
         // Deferred dependencies are only used after all three constructors return.
         Budget = CreateBudget();
         Access = CreateAccess();
@@ -69,7 +68,7 @@ internal sealed class ExecutionComposition
         Attention = CreateAttention();
         Discovery = CreateDiscovery();
         ExecutionLifecycle = CreateExecutionLifecycle();
-        Learning = new(this, writer, captureEvidence);
+        Learning = new(this, writer);
         Brain = new(this, writer);
         RunSetup = new RunSetup(
             writer,
@@ -117,7 +116,6 @@ internal sealed class ExecutionComposition
         () => Calls,
         Catalog,
         Documents,
-        () => Learning.ReflectionEvidence,
         Limits,
         () => Runs,
         Sessions,
@@ -218,13 +216,11 @@ internal sealed class ExecutionComposition
         () => Brain.PromiseLedger,
         Attention,
         () => Brain.Configuration,
-        () => Brain.Resources,
         Budget,
         Catalog,
         Conversation,
         Documents,
         Effort,
-        () => Learning.ReflectionEvidence,
         () => Learning.Experiments,
         () => Learning.Personal,
         Memory,

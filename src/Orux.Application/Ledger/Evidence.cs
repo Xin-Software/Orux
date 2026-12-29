@@ -23,14 +23,4 @@ public sealed partial class LedgerExecutionRecords
     /// <summary>Lists recent runs for the given owner and workflow.</summary>
     public object History(string owner, string workflow, int limit) =>
         writer.Queries.Get<HistoryQuery, object>(new(owner, workflow, limit)).Require();
-
-    internal object ReadHistory(string owner, string workflow, int limit)
-    {
-        Catalog.Version(workflow);
-        if (limit is < 1 or > 32)
-            throw new ApiError(422, "history_limit");
-        lock (writer.Sync)
-            return writer.Execution.History(owner, workflow, limit)
-                .Select(r => new { runId = r.Id, state = r.State }).ToList();
-    }
 }

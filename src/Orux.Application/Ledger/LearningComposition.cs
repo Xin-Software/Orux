@@ -7,7 +7,6 @@ internal sealed class LearningComposition
     internal ExperimentReviews Experiments { get; }
     internal ReviewQueue Reviews { get; }
     internal ActivationContext Activation { get; }
-    internal ReflectionEvidence ReflectionEvidence { get; }
     internal LearningChanges Changes { get; }
     internal PersonalLearning Personal { get; }
     internal ProcedureAuthority Procedures { get; }
@@ -22,8 +21,7 @@ internal sealed class LearningComposition
 
     internal LearningComposition(
         ExecutionComposition runtime,
-        LedgerSession writer,
-        bool captureEvidence)
+        LedgerSession writer)
     {
         Beliefs = new(
             writer,
@@ -39,15 +37,8 @@ internal sealed class LearningComposition
             writer,
             Experiments);
         Activation = new(
-            writer,
+            writer.Promise,
             Experiments);
-        ReflectionEvidence = new(
-            writer,
-            runtime.Calls,
-            runtime.Catalog,
-            runtime.Records,
-            runtime.Runs,
-            captureEvidence);
         Changes = new(
             writer,
             runtime.Discovery,
@@ -65,7 +56,6 @@ internal sealed class LearningComposition
             writer,
             runtime.Access,
             runtime.Catalog,
-            runtime.Definitions,
             () => runtime.Brain.Journal);
         Publications = new(
             writer,

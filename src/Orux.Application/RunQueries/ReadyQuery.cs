@@ -4,16 +4,13 @@ internal sealed record ReadyQuery(string Parent, string Visit)
     : IQuery<bool>;
 
 internal sealed class ReadyHandler(
-    IExecutionReader executionReader,
-    ILedgerReader ledgerReader,
-    WorkflowCalls ledger)
+    IExecutionReader executionReader)
     : ISyncQueryHandler<ReadyQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(ReadyQuery message, CancellationToken cancellation)
     {
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(ledger.Waiting(message.Parent, message.Visit)
-                && !executionReader.Ready(message.Parent, message.Visit));
+        return Result<bool>.Success(executionReader.IsWaiting(message.Parent, message.Visit)
+            && !executionReader.Ready(message.Parent, message.Visit));
     }
 }

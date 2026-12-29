@@ -4,9 +4,9 @@ namespace Orux.Application.DocumentQueries;
 
 /// <summary>Requests search documents data.</summary>
 public sealed record SearchDocumentsQuery(string Owner, FindDocuments Options)
-    : IQuery<DocumentMatches>;
+    : IQuery<DocumentMatches>, IPagedProjection;
 
-internal sealed class SearchDocumentsHandler(DocumentLibrary documents)
+internal sealed class SearchDocumentsHandler(DocumentSearchReader documents)
     : ISyncQueryHandler<SearchDocumentsQuery, DocumentMatches>
 {
     /// <inheritdoc />

@@ -3,16 +3,22 @@ namespace Orux.Application.ResourceQueries;
 internal sealed record WeeklyAvailableQuery()
     : IQuery<bool>;
 
-internal sealed class WeeklyAvailableHandler(
-    ILedgerReader ledgerReader,
-    LedgerAccounting ledger)
+internal sealed class WeeklyAvailableHandler(WeeklyAvailabilityReader reader)
     : ISyncQueryHandler<WeeklyAvailableQuery, bool>
 {
     /// <inheritdoc />
-    public Result<bool> Handle(WeeklyAvailableQuery message, CancellationToken cancellation)
+    public Result<bool> Handle(
+        WeeklyAvailableQuery message,
+        CancellationToken cancellation) =>
+        Result<bool>.Success(reader.Read(message));
+}
+
+internal sealed class WeeklyAvailabilityReader(
+    IAccountingProjection ledger)
+{
+    internal bool Read(WeeklyAvailableQuery message)
     {
-        lock (ledgerReader.Sync)
-            return Result<bool>.Success(ledger.Limits.Weekly is not { } policy
-                || ledger.ReadBalance(ledger.Period()).Restriction(policy) == null);
+        return ledger.Limits.Weekly is not { } policy
+            || ledger.ReadBalance(ledger.Period()).Restriction(policy) == null;
     }
 }

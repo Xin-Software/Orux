@@ -13,7 +13,8 @@ internal sealed record StageCheckpointCommand(
 
 internal sealed class StageCheckpointHandler(
     IContextStore contextStore,
-    LedgerSessions ledger)
+    LedgerSessions ledger,
+    ISessionsProjection sessions)
     : ISyncCommandHandler<StageCheckpointCommand, int>
 {
     /// <inheritdoc />
@@ -32,8 +33,8 @@ internal sealed class StageCheckpointHandler(
             System.Text.Encoding.UTF8.GetByteCount(message.Value),
             Capacity.Current.ContextBytes);
         ledger.WriteContext(
-            ledger.ContextId(run),
-            ledger.CheckpointKey(run, message.Activity),
+            sessions.ContextId(run),
+            sessions.CheckpointKey(run, message.Activity),
             "checkpoint",
             serialized);
         return Result<int>.Success(1);

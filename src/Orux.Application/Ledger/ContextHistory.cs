@@ -27,13 +27,12 @@ public sealed partial class ConversationAttention
         Observation[] Turns,
         bool More);
 
-    internal HistoryPage NewSubject(string id, BrainReceipt? item)
+    HistoryPage IConversationAttentionProjection.NewSubject(string id, BrainReceipt? item)
     {
         if (item == null || !SelectedSubject(item, id))
             throw new ApiError(404, "unknown_context");
         long revision = writer.Conversation.GetRevisionById(id) ?? 0;
-        string objective = writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
-            new RouteFocusQuery(item)).Require().Objective;
+        string objective = writer.Conversation.Focus(item).Objective;
         return new(id, objective, revision, "new", "", [], false);
     }
 
@@ -110,8 +109,7 @@ public sealed partial class ConversationAttention
     private void EnsureSubject(BrainReceipt item, string id) =>
         writer.Conversation.EnsureSubject(
             id,
-            writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
-                new RouteFocusQuery(item)).Require().Objective,
+            writer.Conversation.Focus(item).Objective,
             Now());
 
     internal void VerifyDetailLimit()
@@ -132,4 +130,7 @@ public sealed partial class ConversationAttention
         if (writer.Conversation.HasFocusPin(id, activeEvent))
             throw new ApiError(409, "context_active");
     }
+
+    bool IConversationAttentionProjection.SelectedSubject(BrainReceipt item, string id) =>
+        SelectedSubject(item, id);
 }

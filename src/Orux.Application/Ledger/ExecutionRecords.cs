@@ -40,36 +40,6 @@ public sealed partial class LedgerExecutionRecords
         writer.Queries.Get<ExecutionsQuery, RecordPage<ExecutionRecord>>(
             new ExecutionsQuery(owner, after, limit, workflow, status)).Require();
 
-    internal RecordPage<ExecutionRecord> ReadExecutions(
-        string owner,
-        string? after = null,
-        int limit = 50,
-        string? workflow = null,
-        string? status = null)
-    {
-        if (limit is < 1 or > 100
-            || after?.Length > 128 || workflow?.Length > 128 || status?.Length > 32)
-            throw new ApiError(422, "invalid_record_page");
-        lock (writer.Sync)
-        {
-            long cursor = after == null
-                ? long.MaxValue
-                : Convert.ToInt64(
-                    writer.Execution.ReadExecutions(owner, after)
-                        ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<(string Id, long Bytes)> ids = writer.Execution.Executions(
-                                owner,
-                                cursor,
-                                workflow,
-                                status,
-                                limit + 1).Select(r => (Id: r.Id, Bytes: r.Size)).ToList();
-            int count = ResultPageSize(ids.Select(item => item.Bytes), limit);
-            return new(
-                ids.Take(count).Select(item => Execution(owner, item.Id)).ToArray(),
-                ids.Count > count ? ids[count - 1].Id : null);
-        }
-    }
-
     ValueEvidence IExecutionRecords.EvidenceValue(
         string owner,
         string run,

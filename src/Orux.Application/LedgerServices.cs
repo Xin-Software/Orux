@@ -43,7 +43,8 @@ public abstract partial class ApplicationLedger
             AddRuntime(services);
             AddDependencies(services);
             AddStorage(services);
-            ReaderRegistration.Register(services);
+            ReaderRegistration<TLedger>.Register(services);
+            ProjectionRegistration<TLedger>.Register(services);
         }
 
         private static void AddRuntime(IServiceCollection services)
@@ -99,7 +100,6 @@ public abstract partial class ApplicationLedger
             Add(services, db => db.runtime.Documents);
             Add(services, db => db.runtime.Effort);
             Add(services, db => db.runtime.Events);
-            Add(services, db => db.runtime.Learning.ReflectionEvidence);
             Add(services, db => db.runtime.ExecutionLifecycle);
             Add(services, db => db.runtime.Limits);
             Add(services, db => db.runtime.Records);
@@ -112,7 +112,6 @@ public abstract partial class ApplicationLedger
             Add(services, db => db.runtime.Learning.Personal);
             Add(services, db => db.runtime.Learning.Procedures);
             Add(services, db => db.runtime.Learning.ResearchQueries);
-            Add(services, db => db.runtime.Brain.Resources);
             Add(services, db => db.runtime.Learning.Reviews);
             Add(services, db => db.runtime.Runs);
             Add(services, db => db.runtime.checkouts);
@@ -130,7 +129,6 @@ public abstract partial class ApplicationLedger
 
         private static void AddStorage(IServiceCollection services)
         {
-            Add(services, db => db.writer.Storage);
             Add(services, db => db.writer.Storage.Brain);
             Add(services, db => db.writer.Storage.Checkpoint);
             Add(services, db => db.writer.Storage.Context);

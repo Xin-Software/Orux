@@ -69,68 +69,8 @@ public sealed partial class LedgerBlockState
         writer.Queries.Get<EvidenceValueQuery, ValueEvidence>(
             new EvidenceValueQuery(owner, run, occurrence, direction, port)).Require();
 
-    internal ValueEvidence ReadEvidenceValue(
-        string owner,
-        string run,
-        string occurrence,
-        string direction,
-        string port)
-    {
-        if (direction is not ("input" or "output") || port.Length is < 1 or > 128)
-            throw new ApiError(
-                422,
-                "invalid_evidence_reference");
-        lock (writer.Sync)
-        {
-            ActivityOccurrence observed = Records.Occurrence(owner, run, occurrence);
-            JsonElement? contract = EvidenceContract(run, observed, direction, port);
-            return writer.Execution.EvidenceValue(
-                       occurrence,
-                       direction,
-                       port,
-                       run).Select(r => new ValueEvidence(
-                           occurrence,
-                           port,
-                           direction,
-                           r.Availability,
-                           r.Value is null ? null : JsonSerializer.Deserialize<JsonElement>(
-                               r.Value!),
-                           r.ResultCase,
-                           contract)).SingleOrDefault() ?? new(
-                               occurrence,
-                               port,
-                               direction,
-                               "unavailable",
-                               null,
-                               null,
-                               contract);
-        }
-    }
-
     /// <summary>Expires captured evidence for a run owned by the caller.</summary>
     public void ExpireEvidence(string owner, string run) =>
         _ = writer.Commands.Send<ExpireEvidenceCommand, int>(
             new ExpireEvidenceCommand(owner, run)).Require();
-
-    private JsonElement? EvidenceContract(
-        string run,
-        ActivityOccurrence observed,
-        string direction,
-        string port)
-    {
-        JsonElement? contract = null;
-        WorkflowDesign? design = Catalog.DesignFor(BlockVersion(run));
-        WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == observed.ActivityId);
-        if (row != null)
-        {
-            var typed = new TypedWorkflow(design!, Catalog);
-            if (direction == "output" && row.Routes.Any(
-                r => r.Id == port) && port is not ("operational" or "failed"))
-                contract = typed.Output(row, port).Document;
-            else if (direction == "input" && port == "input")
-                contract = typed.Input(
-                    row)?.Document;
-        }
-        return contract;
-    }
 }

@@ -8,7 +8,6 @@ internal sealed class BrainComposition
     internal BrainConfiguration Configuration { get; }
     internal BrainInbox Inbox { get; }
     internal MemoryRecall RecallQueries { get; }
-    internal ResourceAccounting Resources { get; }
     internal DecisionJournal Journal { get; }
     internal BrainDispositionStore Disposition { get; }
     internal BrainStimulus Stimuli { get; }
@@ -44,12 +43,6 @@ internal sealed class BrainComposition
             runtime.Catalog);
         RecallQueries = new(
             runtime.Documents);
-        Resources = new(
-            writer,
-            runtime.Budget,
-            runtime.Effort,
-            runtime.Records,
-            runtime.Accounting);
         Journal = new(
             writer,
             runtime.Catalog,
@@ -67,7 +60,6 @@ internal sealed class BrainComposition
             runtime.Calls,
             runtime.Documents,
             runtime.Memory,
-            () => runtime.Brain.PromiseLedger,
             runtime.Learning.Beliefs,
             runtime.Learning.Personal);
         AdmissionQueue = new(

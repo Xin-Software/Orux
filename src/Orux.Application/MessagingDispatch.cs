@@ -44,6 +44,9 @@ internal sealed class ScopedCommandBus(IServiceScopeFactory scopes) : ICommandBu
     }
 }
 
+// A paged projection releases the connection between bounded batches.
+internal interface IPagedProjection;
+
 internal sealed class ScopedQueryBus(IServiceScopeFactory scopes) : IQueryBus
 {
     /// <inheritdoc />
@@ -54,7 +57,12 @@ internal sealed class ScopedQueryBus(IServiceScopeFactory scopes) : IQueryBus
         cancellationToken.ThrowIfCancellationRequested();
         using IServiceScope scope = scopes.CreateScope();
         QueryBus bus = scope.ServiceProvider.GetRequiredService<QueryBus>();
-        return await bus.GetAsync<TQuery, T>(query, cancellationToken).ConfigureAwait(false);
+        // Standalone and offline queries do not require a live ledger.
+        IProjectionScope? reads = scope.ServiceProvider.GetService<IProjectionScope>();
+        if (reads == null || query is IPagedProjection)
+            return await bus.GetAsync<TQuery, T>(query, cancellationToken).ConfigureAwait(false);
+        return reads.Read(() =>
+            bus.GetAsync<TQuery, T>(query, cancellationToken).GetAwaiter().GetResult());
     }
 }
 

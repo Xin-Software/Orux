@@ -7,7 +7,8 @@ internal sealed record CancelVisitCommand(string Run, string Visit)
 
 internal sealed class CancelVisitHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    ICommitActions commit,
+    IExecutionChanges changes,
     ActiveRunRegistry Active,
     LedgerBlockState ledger)
     : ISyncCommandHandler<CancelVisitCommand, int>
@@ -18,7 +19,7 @@ internal sealed class CancelVisitHandler(
         string run = message.Run;
         string visit = message.Visit;
         if (executionStore.CancelQuestions(run, visit))
-            writer.DescendantProjectionChanged(run);
+            changes.DescendantProjectionChanged(run);
         foreach ((string Id, string State) child in executionStore.CancelVisit(
             run,
             visit)
@@ -26,7 +27,7 @@ internal sealed class CancelVisitHandler(
         {
             ledger.Runs.CloseInteraction(child.Id, "cancelled");
             ledger.Runs.Change(child.Id, Domain.Runs.Run.CancellationState(child.State));
-            writer.AfterCommit(() => Active.Signal(child.Id));
+            commit.AfterCommit(() => Active.Signal(child.Id));
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement
         // remains independently tracked by HasUnsettledChildren, including uncertain effects.

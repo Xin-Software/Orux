@@ -18,17 +18,13 @@ internal sealed class ProcedureGrantHandler(
 }
 
 internal sealed class ProcedureGrantReader(
-    ILedgerReader ledgerReader,
-    ProcedureAuthority ledger)
+    IProcedureAuthorityProjection ledger)
 {
     internal string Read(ProcedureGrantQuery message)
     {
-        lock (ledgerReader.Sync)
-        {
-            return ledger.ApprovedGrant(
-                message.Run,
-                message.Id,
-                message.Create) ?? throw new ApiError(403, "forbidden");
-        }
+        return ledger.ApprovedGrant(
+            message.Run,
+            message.Id,
+            message.Create) ?? throw new ApiError(403, "forbidden");
     }
 }

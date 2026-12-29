@@ -11,7 +11,7 @@ public sealed record ReserveBrainSetupCommand(
 
 internal sealed class ReserveBrainSetupHandler(
     IBrainStore brainStore,
-    IWorkflowDefinitions Definitions,
+    IWorkflowReader definitions,
     Catalog Catalog)
     : ISyncCommandHandler<ReserveBrainSetupCommand, WorkflowDraft?>
 {
@@ -22,7 +22,7 @@ internal sealed class ReserveBrainSetupHandler(
     {
         if (brainStore.Config() != null)
             throw new ApiError(409, "brain_already_configured");
-        WorkflowDraft? draft = Definitions.Draft(message.Id);
+        WorkflowDraft? draft = definitions.Draft(message.Id);
         string? active = Catalog.Active.GetValueOrDefault(message.Id);
         if (draft == null && active == null)
         {

@@ -6,7 +6,7 @@ public sealed record ActivePredictionsQuery(
     string? Subject) : IQuery<object[]>;
 
 internal sealed class ActivePredictionsHandler(
-    ExperimentReviews ledger) : ISyncQueryHandler<ActivePredictionsQuery, object[]>
+    IExperimentReviewsProjection ledger) : ISyncQueryHandler<ActivePredictionsQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(

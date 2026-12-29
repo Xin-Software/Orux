@@ -16,13 +16,11 @@ internal sealed class LimitsForAttentionHandler(
         Result<AttentionLimit>.Success(reader.Read(query));
 }
 
-internal sealed class LimitsForAttentionReader(IConversationReader conversationReader,
-    ILedgerReader ledgerReader)
+internal sealed class LimitsForAttentionReader(IConversationReader conversationReader)
 {
     internal AttentionLimit Read(LimitsForAttentionQuery message)
     {
-        lock (ledgerReader.Sync)
-            return conversationReader.LimitsForAttention()
-                .Select(r => new AttentionLimit(r.Contexts, r.Bytes)).Single();
+        return conversationReader.LimitsForAttention()
+            .Select(r => new AttentionLimit(r.Contexts, r.Bytes)).Single();
     }
 }

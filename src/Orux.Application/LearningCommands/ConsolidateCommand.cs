@@ -14,7 +14,7 @@ internal sealed class ConsolidateHandler(
     BeliefsReader beliefsReader,
     IBrainStore brainStore,
     IConversationStore conversationStore,
-    LedgerStorage writer,
+    ICommitActions commit,
     LedgerRunLifecycle Runs,
     BeliefRevision ledger)
     : ISyncCommandHandler<ConsolidateCommand, object>
@@ -33,7 +33,7 @@ internal sealed class ConsolidateHandler(
         string id = LearningPrefix + Guid.NewGuid().ToString("N");
         brainStore.QueueConsolidation(id, topic, Now());
         conversationStore.RecordBelief(id, topic, events);
-        writer.AfterCommit(Runs.Wake);
+        commit.AfterCommit(Runs.Wake);
         return Result<object>.Success(beliefsReader.Read(new BeliefsQuery(topic, 0))[0]);
     }
 }

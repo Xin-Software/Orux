@@ -11,7 +11,7 @@ internal sealed record RecordMetricCommand(
 
 internal sealed class RecordMetricHandler(
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerExecutionRecords ledger)
     : ISyncCommandHandler<RecordMetricCommand, Metric>
 {
@@ -31,7 +31,7 @@ internal sealed class RecordMetricHandler(
             >= 32)
             throw new ApiError(429, "metric_limit");
 
-        writer.Changed(run);
+        changes.Changed(run);
         long seq = Convert.ToInt64(
             executionStore.NextMetricSequence(run));
         executionStore.RecordMetric(run, name, value, seq);

@@ -10,7 +10,7 @@ internal sealed record ExternalDecisionOutcomeCommand(
 
 internal sealed class ExternalDecisionOutcomeHandler(
     IDispatchStore dispatchStore,
-    LedgerStorage writer)
+    IExecutionChanges changes)
     : ISyncCommandHandler<ExternalDecisionOutcomeCommand, int>
 {
     /// <inheritdoc />
@@ -24,7 +24,7 @@ internal sealed class ExternalDecisionOutcomeHandler(
             message.Key,
             message.Outcome);
         dispatchStore.ScheduleDecisionPoll(run, Now());
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

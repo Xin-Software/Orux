@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class ConversationAttention
+public sealed partial class ConversationAttention : IConversationAttentionProjection
 {
     private readonly LedgerSession writer;
     private readonly Func<DecisionJournal> getJournal;

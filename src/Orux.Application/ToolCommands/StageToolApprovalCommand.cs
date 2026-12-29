@@ -16,7 +16,7 @@ internal sealed record StageToolApprovalCommand(
 internal sealed class StageToolApprovalHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
-    LedgerStorage writer,
+    IExecutionChanges changes,
     LedgerToolOperations ledger)
     : ISyncCommandHandler<StageToolApprovalCommand, int>
 {
@@ -43,7 +43,7 @@ internal sealed class StageToolApprovalHandler(
                     "O"),
             message.Visit);
         dispatchStore.StageApproval(id, digest);
-        writer.Changed(run);
+        changes.Changed(run);
         return Result<int>.Success(0);
     }
 }

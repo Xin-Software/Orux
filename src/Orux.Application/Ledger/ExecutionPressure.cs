@@ -48,9 +48,12 @@ public sealed partial class EffortHistory
             lastAdmission = writer.Dispatch.ReadExecutionPressure(run),
         };
     }
+
+    object IEffortHistoryProjection.ExecutionPressure(string run) =>
+        ExecutionPressure(run);
 }
 
-internal sealed partial class LedgerAccounting
+internal sealed partial class LedgerAccounting : IAccountingProjection
 {
     // A rejected tool call has no admission. Keep only recognised names, never arguments.
     internal void RecordProposals(string attempt, IReadOnlyList<PromptPart> response)

@@ -71,4 +71,7 @@ public sealed partial class EffortHistory
             medianNonzeroTokens = Median(errors.Select(Tokens)),
         };
     }
+
+    List<PriorWork> IEffortHistoryProjection.RecentWork(string current, string profile) =>
+        RecentWork(current, profile);
 }

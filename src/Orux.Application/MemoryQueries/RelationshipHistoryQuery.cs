@@ -12,8 +12,7 @@ public sealed record RelationshipHistoryQuery(
 
 internal sealed class RelationshipHistoryHandler(
     IConversationReader conversationReader,
-    ILedgerReader ledgerReader,
-    MemoryRecallIndex ledger)
+    IMemoryRecallIndexProjection ledger)
     : ISyncQueryHandler<RelationshipHistoryQuery, object>
 {
     /// <inheritdoc />
@@ -21,26 +20,23 @@ internal sealed class RelationshipHistoryHandler(
     {
         string newer = message.Newer;
         string older = message.Older;
-        lock (ledgerReader.Sync)
-        {
-            var pair =
-                conversationReader.RelationshipHistory(newer, older).Select(r => new
-                {
-                    A = new LinkTurn(r.Seq, newer, "", null),
-                    B = new LinkTurn(r.RelatedSeq, older, "", null),
-                    Thread = r.Thread,
-                    Route = r.Route,
-                }).SingleOrDefault();
-            if (pair == null)
-                return Result<object>.Success(Array.Empty<LinkReview>());
-            bool Visible(string id) => conversationReader.HasDialogueTurn(
-                                pair.Thread,
-                                pair.Route,
-                                id);
-            if (!Visible(newer) || !Visible(older))
-                return Result<object>.Success(Array.Empty<LinkReview>());
-            return Result<object>.Success(
-                ledger.ReadReviews(pair.A, pair.B, Visible, message.Before, 16));
-        }
+        var pair =
+            conversationReader.RelationshipHistory(newer, older).Select(r => new
+            {
+                A = new LinkTurn(r.Seq, newer, "", null),
+                B = new LinkTurn(r.RelatedSeq, older, "", null),
+                Thread = r.Thread,
+                Route = r.Route,
+            }).SingleOrDefault();
+        if (pair == null)
+            return Result<object>.Success(Array.Empty<LinkReview>());
+        bool Visible(string id) => conversationReader.HasDialogueTurn(
+                            pair.Thread,
+                            pair.Route,
+                            id);
+        if (!Visible(newer) || !Visible(older))
+            return Result<object>.Success(Array.Empty<LinkReview>());
+        return Result<object>.Success(
+            ledger.ReadReviews(pair.A, pair.B, Visible, message.Before, 16));
     }
 }

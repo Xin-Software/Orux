@@ -133,11 +133,9 @@ public sealed partial class ConversationAttention
     internal static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
-    internal object ReadAttention(BrainReceipt item, int limit)
+    object IConversationAttentionProjection.ReadAttention(BrainReceipt item, int limit)
     {
-        (string id, string objective) = writer.Queries.Get<
-            RouteFocusQuery,
-            (string Id, string Objective)>(new RouteFocusQuery(item)).Require();
+        (string id, string objective) = writer.Conversation.Focus(item);
         string cue = limit == 0 ? "" : writer.Conversation.ReadAttentionWorkingMemory(id)
             ?? "";
         IEnumerable<Episode> history =
@@ -159,9 +157,7 @@ public sealed partial class ConversationAttention
     {
         if (!HasSubject(item.EventId))
             return;
-        (string id, string objective) = writer.Queries.Get<
-            RouteFocusQuery,
-            (string Id, string Objective)>(new RouteFocusQuery(item)).Require();
+        (string id, string objective) = writer.Conversation.Focus(item);
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Conversation.RecordEpisode(
             item.EventId,
@@ -231,4 +227,16 @@ public sealed partial class ConversationAttention
         excerpts.Reverse();
         return string.Join("\n", excerpts);
     }
+
+    object IConversationAttentionProjection.OlderSubjects(string? previous) =>
+        OlderSubjects(previous);
+
+    List<Focus> IConversationAttentionProjection.WorkingContexts(
+        long offset,
+        long limit,
+        string? previous) =>
+        WorkingContexts(offset, limit, previous);
+
+    object IConversationAttentionProjection.FindSubjects(string query, long offset) =>
+        FindSubjects(query, offset);
 }

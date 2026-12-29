@@ -4,8 +4,8 @@ using static Orux.Application.Ledger.BrainInbox;
 namespace Orux.Application.Ledger;
 
 internal sealed class ActivationContext(
-    LedgerSession writer,
-    ExperimentReviews Experiments)
+    IPromiseReader promises,
+    IExperimentReviewsProjection Experiments)
 {
     internal string StimulusKind(BrainReceipt item)
     {
@@ -15,9 +15,8 @@ internal sealed class ActivationContext(
             return "consolidation";
         if (IsReview(item.EventId))
         {
-            lock (writer.Sync)
-                if (writer.Promise.ReadStimulusKind(ReviewId(item.EventId)) is string)
-                    return "prediction";
+            if (promises.ReadStimulusKind(ReviewId(item.EventId)) is string)
+                return "prediction";
         }
         return IsOperatorEvent(item.EventId) ? "operator" : "followup";
     }
