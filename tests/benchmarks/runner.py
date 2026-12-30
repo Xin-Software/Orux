@@ -9,6 +9,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from autonomous import call as tool_call
 from brain_evaluation import response
 from brain_profile_evaluation import MODEL, decide
 from delayed_learning import drain
@@ -32,13 +33,16 @@ class Relay:
         self.error = None
         self.tools = []
         self.decision_version = None
+        self.script_call = False
+        self.optional = False
         self.script_route = "DECIDE"
         self.reset_turn()
 
     def reset_turn(self):
         self.route = self.advice = None
         self.advisers = self.decision_tokens = 0
-        self.delivered = False
+        self.delivered = self.offered = False
+        self.trace = []
 
     def chat(self, request):
         try:
@@ -50,8 +54,17 @@ class Relay:
             if (router or adviser) and request.get("tools"):
                 raise ValueError("Decision workflow requested tools")
             if self.advice and not adviser:
-                self.delivered |= any(self.advice in str(m["content"]) for m in request["messages"] if m["role"] == "user")
-            allowed = [t for t in request.get("tools", []) if t["function"]["name"] in INTERNAL]
+                for m in request["messages"]:
+                    if m["role"] not in ("user", "tool"):
+                        continue
+                    body = str(m["content"])
+                    if self.advice in body or json.dumps(self.advice, ensure_ascii=False)[1:-1] in body:
+                        self.delivered = True
+                        self.trace[-1]["seen"] = m["role"]
+            allowed = [t for t in request.get("tools", []) if t["function"]["name"] in INTERNAL
+                       or (self.optional and t["function"]["name"] == "decide")]
+            offered = any(t["function"]["name"] == "decide" for t in allowed)
+            self.offered |= offered
             if self.live:
                 messages = request["messages"]
                 if allowed or any(m.get("tool_calls") for m in messages):
@@ -77,6 +90,8 @@ class Relay:
                 if adviser:
                     content = "Synthetic advice for the current request."
                 answer = dict(content=content)
+                if offered and self.script_call and "decide" not in self.tools:
+                    answer = tool_call("decide", question="Compare the options.")
             if router or adviser:
                 self.decision_tokens += self.usage[-1].get("total_tokens", 0)
                 if router:
@@ -85,6 +100,9 @@ class Relay:
                 else:
                     self.advisers += 1
                     self.advice = answer["content"]
+                    detail = result.get("incomplete_details") if self.live else None
+                    self.trace.append(dict(chars=len(self.advice), seen=None,
+                        output=self.usage[-1].get("output_tokens"), limit=(detail or {}).get("reason") == "max_output_tokens"))
             for call in answer.get("tool_calls", []):
                 name = call["function"]["name"]
                 if name not in {t["function"]["name"] for t in allowed}:
@@ -113,6 +131,7 @@ def session(arm, live, role=ROLE):
         with service(Path(root), "host", probe, True, role=role, template=template,
                      extra_workflows=("decide",) if arm in native.ARMS else (), window=32768) as (api, _):
             if arm in native.ARMS:
+                probe.optional = arm.startswith("callable")
                 probe.decision_version = native.install(api, arm)
             if arm == "discovery":
                 api("brain/discovery-install", intake="automatic", hourly=64)

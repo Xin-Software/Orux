@@ -31,7 +31,7 @@ def grade(data, entry, answer):
 
 def run(args, family, arm, repeat):
     with ExitStack() as stack:
-        fresh = arm in ("fresh", "decide", "selective")
+        fresh = arm in ("fresh", "decide", "selective", "callable")
         if not fresh:
             state = stack.enter_context(session(arm, args.live))
         for index, entry, data in cases(family, args.profile):
@@ -43,7 +43,14 @@ def run(args, family, arm, repeat):
             with ExitStack() as single:
                 if fresh:
                     state = single.enter_context(session(arm, args.live))
+                if arm == "callable" and not args.live:
+                    state[0].script_call = index % 2 == 0
                 answer = ask(state, arm, prompt, index, row)
+                if arm == "callable" and not args.live:
+                    wanted = int(state[0].script_call)
+                    assert row["decisionOffered"] and answer == "OK", row
+                    assert row["decisionCalls"] == row["decisionCompleted"] == wanted, row
+                    assert row["decisionDelivered"] == bool(wanted), row
             if "draft" in row:
                 row["first"] = grade(data, entry, row.pop("draft"))
             row.update(score=grade(data, entry, answer), empty=not answer,
@@ -65,7 +72,7 @@ if __name__ == "__main__":
     size = PROFILES[args.profile][1]
     if not 0 <= args.start < (args.stop if args.stop is not None else size) <= size:
         parser.error("Invalid question range.")
-    if args.start and set(args.arm) - {"direct", "fresh", "review", "decide", "selective"}:
+    if args.start and set(args.arm) - {"direct", "fresh", "review", "decide", "selective", "callable"}:
         parser.error("Replay each stateful sequence from the beginning.")
     configure(args)
     for family in args.family:

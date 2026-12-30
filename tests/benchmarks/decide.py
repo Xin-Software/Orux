@@ -4,7 +4,7 @@ from copy import deepcopy
 from record_queries import records
 from workflow_invocation import caller, publish, ref, ret, route, row, typed_graph
 
-ARMS = ("decide", "selective", "decide-persistent", "selective-persistent")
+ARMS = ("callable", "callable-persistent", "decide", "selective", "decide-persistent", "selective-persistent")
 ADVISER = "Decision adviser."
 ROUTER = "Decision routing."
 GUIDANCE = (
@@ -40,10 +40,24 @@ def install(api, arm):
         ret("reply", "ports.advise.done")], grants=reflect["callable"]["grants"])
     child["callable"]["input"]["contract"] = dict(type="object", additionalProperties=False,
         properties=dict(question=dict(type="string")), required=["question"])
+    if arm.startswith("callable"):
+        child["callable"]["description"] = (
+            "Compare options when uncertain about a consequential choice. Include the objective, "
+            "constraints, evidence and alternatives in question. Returns advice without taking action.")
     revision = publish(api, child)["basis"]
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
     graph = deepcopy(draft["design"])
     rows = {item["id"]: item for item in graph["rows"]}
+    if arm.startswith("callable"):
+        rows["reason"]["tools"].append("workflow:decide@" + revision)
+    else:
+        insert_advice(api, graph, rows, arm, revision)
+    coordinator = publish(api, graph, draft["revision"])["basis"]
+    api("brain/activate", workflow="orux-brain", version=coordinator)
+    return revision
+
+
+def insert_advice(api, graph, rows, arm, revision):
     invoke, returns = caller(api, "recommend", "Call workflow", "workflow:decide@" + revision)
     invoke.pop("model", None)
     invoke["value"] = dict(kind="object", properties=dict(question=ref("ports.orient.done")))
@@ -65,9 +79,6 @@ def install(api, arm):
                  value=ref("ports.classify.done"), right=dict(kind="literal", value="DIRECT"))])
     rows["context"]["value"]["properties"]["message"] = dict(kind="template",
         value="{{ports.orient.done}}{{vars.advice}}")
-    coordinator = publish(api, graph, draft["revision"])["basis"]
-    api("brain/activate", workflow="orux-brain", version=coordinator)
-    return revision
 
 
 def observe(api, run, relay, result):
@@ -76,4 +87,5 @@ def observe(api, run, relay, result):
     result.update(decisionVersion=relay.decision_version, decisionRoute=relay.route,
                   decisionCalls=relay.advisers, decisionChildren=len(children),
                   decisionCompleted=sum(c["state"] == "completed" for c in children),
-                  decisionDelivered=relay.delivered, decisionTokens=relay.decision_tokens)
+                  decisionDelivered=relay.delivered, decisionOffered=relay.offered,
+                  adviceTrace=relay.trace, decisionTokens=relay.decision_tokens)

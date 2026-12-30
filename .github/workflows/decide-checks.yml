@@ -34,7 +34,8 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/test_benchmarks.py
           set -eo pipefail
-          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective | tee paired.log
+          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective callable | tee paired.log
+          python tests/benchmarks/hard_choices.py --model gpt-6-luna --arm persistent --check
           python tests/benchmarks/decision_cases.py --model gpt-6-luna
   paired:
     if: >-
@@ -49,7 +50,15 @@ jobs:
       matrix:
         model: [gpt-6-luna, gpt-6-sol]
         family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic, operational]
+        include:
+          - {model: gpt-6-luna, family: callable-persistent}
+          - {model: gpt-6-luna, family: decide-persistent}
+          - {model: gpt-6-luna, family: selective-persistent}
+          - {model: gpt-6-sol, family: callable-persistent}
+          - {model: gpt-6-sol, family: decide-persistent}
+          - {model: gpt-6-sol, family: selective-persistent}
     env:
+      CALLABLE: ${{ startsWith(github.event.head_commit.message, '[host-decide] callable') }}
       RECORDED: ${{ startsWith(github.event.head_commit.message, '[host-decide] baseline') }}
       FAMILY: ${{ matrix.family }}
       MODEL: ${{ matrix.model }}
@@ -80,12 +89,19 @@ jobs:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
         run: |
           set -eo pipefail
-          if [[ "$FAMILY" == operational ]]; then
+          if [[ "$FAMILY" == *-persistent || ( "$CALLABLE" == true && "$FAMILY" == operational ) ]]; then
+            if [[ "$CALLABLE" != true ]]; then exit 0; fi
+            arm="$FAMILY"
+            if [[ "$arm" == operational ]]; then arm=persistent; fi
+            python tests/benchmarks/hard_choices.py --live --model "$MODEL" --arm "$arm" | tee operational.log
+          elif [[ "$FAMILY" == operational ]]; then
             python tests/benchmarks/decision_cases.py --live --model "$MODEL" | tee operational.log
-          elif [[ "$GITHUB_EVENT_NAME" == push && "$RECORDED" == true ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == push && ( "$RECORDED" == true || "$CALLABLE" == true ) ]]; then
+            arms=(decide selective)
+            if [[ "$CALLABLE" == true ]]; then arms=(callable); fi
             for profile in quick full; do
               python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$profile" \
-                --family "$FAMILY" --arm decide selective | tee "$profile.log"
+                --family "$FAMILY" --arm "${arms[@]}" | tee "$profile.log"
               python - "$profile" <<'PY' > control.log
           import json, os, sys
           with open(f"benchmarks/reasoning-gym/2026-12-30-dev/{sys.argv[1]}.log") as log:
@@ -95,8 +111,18 @@ jobs:
                       print(line, end="")
           PY
               python tests/benchmarks/report.py control.log "$profile.log" --profile "$profile" --models "$MODEL" \
-                --families "$FAMILY" --arms fresh decide selective --control fresh | tee -a comparison.log
+                --families "$FAMILY" --arms fresh "${arms[@]}" --control fresh | tee -a comparison.log
             done
+            if [[ "$MODEL" == gpt-6-luna && "$CALLABLE" == true ]]; then
+              replay() {
+                python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile full --family "$FAMILY" \
+                  --arm "$1" --start "$2" --stop "$(($2+1))" | tee -a replay.log
+              }
+              case "$FAMILY" in
+                zebra_puzzles) replay decide 16; replay decide 24; replay selective 1 ;;
+                rotten_oranges) replay selective 12; replay decide 1; replay decide 18 ;;
+              esac
+            fi
           else
             python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$PROFILE" \
               --family "$FAMILY" --arm fresh decide selective | tee paired.log
@@ -108,6 +134,7 @@ jobs:
         with:
           name: decisions-${{ matrix.model }}-${{ matrix.family }}
           path: |
+            replay.log
             quick.log
             full.log
             comparison.log
