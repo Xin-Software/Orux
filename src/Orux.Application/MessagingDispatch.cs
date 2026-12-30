@@ -77,7 +77,8 @@ internal sealed class CommandUnitOfWork(
             throw new InvalidOperationException(SynchronousDispatch.Error);
     }
 
-    private Result<T> Invoke<T>(Func<CancellationToken, Task<Result<T>>> operation,
+    private Result<T> Invoke<T>(
+        Func<CancellationToken, Task<Result<T>>> operation,
         CancellationToken cancellation)
     {
         owner = Environment.CurrentManagedThreadId;

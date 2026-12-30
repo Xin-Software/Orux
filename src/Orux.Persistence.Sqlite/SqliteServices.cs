@@ -14,7 +14,10 @@ public sealed class SqliteStorage(string path, int databaseMiB)
     {
         var services = new ServiceCollection();
         services.AddSingleton(sp =>
-            new SqliteLedger(path, databaseMiB, active,
+            new SqliteLedger(
+                path,
+                databaseMiB,
+                active,
                 sp.GetRequiredService<Catalog>().Access.Owner));
         services.AddSingleton(sp => sp.GetRequiredService<SqliteLedger>().Writer);
         services.AddSingleton<ICommandTransaction>(Writer);

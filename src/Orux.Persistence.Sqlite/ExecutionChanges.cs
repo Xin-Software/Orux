@@ -1,7 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class ExecutionChanges(
-    IExecutionReader execution, SqliteWriteContext writer) : IExecutionChanges
+    IExecutionReader execution,
+    SqliteWriteContext writer) : IExecutionChanges
 {
     public void Changed(string run) => writer.Changed(run);
 

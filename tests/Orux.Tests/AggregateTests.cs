@@ -154,12 +154,15 @@ public sealed class AggregateTests
         using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         ICommandTransaction writes = db.Services.GetRequiredService<ICommandTransaction>();
         Result<int> Nested() => writes.ExecuteCommand(() => Result<int>.Success(1), default, false);
-        Result<int> result = writes.ExecuteCommand(() =>
-        {
-            Assert.Throws<InvalidOperationException>(() => Nested());
-            Assert.Null(db.Admission.Prior("owner", "unknown", "fingerprint"));
-            return Result<int>.Success(2);
-        }, default, false);
+        Result<int> result = writes.ExecuteCommand(
+            () =>
+            {
+                Assert.Throws<InvalidOperationException>(() => Nested());
+                Assert.Null(db.Admission.Prior("owner", "unknown", "fingerprint"));
+                return Result<int>.Success(2);
+            },
+            default,
+            false);
         Assert.Equal(2, result.Require());
     }
 

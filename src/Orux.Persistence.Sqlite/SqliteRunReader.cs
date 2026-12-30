@@ -4,7 +4,8 @@ using Orux.Application;
 namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SqliteRunReader(
-    SqliteWriteContext db, ISessionStateReader sessions)
+    SqliteWriteContext db,
+    ISessionStateReader sessions)
     : IRunReader, IRunDispatchReader
 {
     private const string Details = """

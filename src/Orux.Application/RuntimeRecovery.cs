@@ -9,16 +9,19 @@ internal sealed class RuntimeRecovery(
     GrantAuthority access)
 {
     internal void Run() =>
-        transaction.ExecuteCommand(() =>
-        {
-            while (index.IndexDialogueLinks())
+        transaction.ExecuteCommand(
+            () =>
             {
-                // Complete the initial projection in bounded batches.
-            }
-            foreach (string root in sessions.InitializeCheckouts())
-                checkouts.ReleaseIfIdle(root);
-            if (catalog.Access.RefreshEnvironments != null)
-                access.RecoverEnvironments();
-            return Result<int>.Success(0);
-        }, default, false).Require();
+                while (index.IndexDialogueLinks())
+                {
+                    // Complete the initial projection in bounded batches.
+                }
+                foreach (string root in sessions.InitializeCheckouts())
+                    checkouts.ReleaseIfIdle(root);
+                if (catalog.Access.RefreshEnvironments != null)
+                    access.RecoverEnvironments();
+                return Result<int>.Success(0);
+            },
+            default,
+            false).Require();
 }
