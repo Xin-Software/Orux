@@ -91,10 +91,6 @@ internal sealed partial class SchemaInitialization
                     INTEGER,error TEXT);
                 """);
             InitializeContexts();
-            foreach (
-                string root in writer.Session.InitializeCheckouts()
-            )
-                release(root);
             return 0;
         });
 

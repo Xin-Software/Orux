@@ -81,10 +81,6 @@ internal sealed partial class SchemaInitialization
                 """);
             InitializeRelationshipHistory();
             InitializeDocumentGraph();
-            while (indexLinks())
-            {
-                // Complete the initial projection in bounded batches.
-            }
             return true;
         });
 

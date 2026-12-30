@@ -33,15 +33,16 @@ internal sealed class SessionCrash(string point) : IOruxModule
         public Task StartAsync(CancellationToken cancellationToken)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var ledger = (ILedgerConnection)typeof(Orux.Application.ApplicationRuntime)
-                .GetField("storage", flags)!.GetValue(store)!;
+            var services = (IServiceProvider)typeof(ApplicationRuntime)
+                .GetField("messages", flags)!.GetValue(store)!;
+            var ledger = services.GetRequiredService<ICommandTransaction>();
             var db = (SqliteConnection)ledger.GetType().GetField("db", flags)!.GetValue(ledger)!;
             db.CreateFunction(
                 "session_crash",
                 () =>
                 {
                     if (point.StartsWith("after-", StringComparison.Ordinal))
-                        ledger.Writer.AfterCommit(Crash);
+                        ((Orux.Application.Persistence.ICommitActions)ledger).AfterCommit(Crash);
                     else
                         Crash();
                     return 0;

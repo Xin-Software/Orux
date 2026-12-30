@@ -5,12 +5,12 @@ using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLedger : ILedgerConnection
+internal sealed class SqliteLedger : IDisposable
 {
     private readonly SqliteConnection db;
     internal SqliteWriteContext Writer { get; }
 
-    internal SqliteLedger(string path, int databaseMiB, ActiveRunRegistry active)
+    internal SqliteLedger(string path, int databaseMiB, ActiveRunRegistry active, string? owner)
     {
         db = new(
             new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
@@ -22,9 +22,8 @@ internal sealed class SqliteLedger : ILedgerConnection
             db.Open();
             db.CreateFunction<string, bool>("orux_active_operation", active.HasOperation);
             Writer = new(db);
-            RunReader = new SqliteRunReader(Writer);
-            RunStore = new SqliteRunStore(Writer);
             ConfigureStorage(databaseMiB);
+            new SchemaInitialization(Writer).Initialize(CheckSchema(db, owner));
         }
         catch
         {
@@ -32,30 +31,6 @@ internal sealed class SqliteLedger : ILedgerConnection
             throw;
         }
     }
-
-    T IProjectionScope.Read<T>(Func<T> projection) => Writer.Read(projection);
-
-    StoragePages IStorageStatistics.Read() => new(
-        "SQLite",
-        Writer.Scalar<long>("PRAGMA page_count"),
-        Writer.Scalar<long>("PRAGMA freelist_count"),
-        Writer.Scalar<long>("PRAGMA page_size"),
-        Writer.Scalar<long>("PRAGMA max_page_count"));
-
-    private SqliteRunReader RunReader { get; }
-    IRunReader ILedgerConnection.RunReader => RunReader;
-    IRunDispatchReader ILedgerConnection.DispatchReader => RunReader;
-    public IRunStore RunStore { get; }
-
-    LedgerStorage ILedgerConnection.Writer => Writer;
-
-    void ILedgerConnection.Initialize(
-        string? owner,
-        Func<bool> indexLinks,
-        Action<string> release,
-        Func<int>? recover) =>
-        new SchemaInitialization(Writer, indexLinks, release, recover)
-            .Initialize(CheckSchema(db, owner));
 
     /// <inheritdoc />
     public void Dispose() => db.Dispose();

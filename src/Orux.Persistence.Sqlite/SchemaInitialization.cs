@@ -1,10 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SchemaInitialization(
-    SqliteWriteContext writer,
-    Func<bool> indexLinks,
-    Action<string> release,
-    Func<int>? recover)
+    SqliteWriteContext writer)
 {
     internal const int SupportedSchema = 13;
 
@@ -121,12 +118,8 @@ internal sealed partial class SchemaInitialization(
         InitializeUsage();
         InitializeCheckouts();
         InitializeCheckpointStore();
-        if (recover != null)
-        {
-            writer.Execute(
-                "CREATE TABLE IF NOT EXISTS execution_catalog("
-                    + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)");
-            writer.Write(recover);
-        }
+        writer.Execute(
+            "CREATE TABLE IF NOT EXISTS execution_catalog("
+                + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)");
     }
 }

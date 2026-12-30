@@ -36,7 +36,8 @@ internal sealed class ExecutionLifecycle(
             NotifyCaller(id, state);
         if (state is "resuming" or "cancelling" or "suspended")
             commits.AfterCommit(runSignals.Wake);
-        Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
+        commits.AfterCommit(() =>
+            Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state)));
         executionChanges.ChildProjectionChanged(id);
         if (state == "suspended" || IsTerminal(state))
             workflowSubscriptions.NotifySubscribers(id);

@@ -61,7 +61,7 @@ internal sealed class ScopedQueryBus(IServiceScopeFactory scopes) : IQueryBus
         if (reads == null || query is IPagedProjection)
             return await bus.GetAsync<TQuery, T>(query, cancellationToken).ConfigureAwait(false);
         return reads.Read(() =>
-            bus.GetAsync<TQuery, T>(query, cancellationToken).GetAwaiter().GetResult());
+            SynchronousDispatch.Complete(bus.GetAsync<TQuery, T>(query, cancellationToken)));
     }
 }
 
@@ -69,6 +69,27 @@ internal sealed class CommandUnitOfWork(
     ICommandTransaction transaction, IUnitOfWorkExecutionContext context) : IUnitOfWork
 {
     internal bool Recoverable { get; set; }
+    private volatile int owner;
+
+    internal void RequireOwner()
+    {
+        if (owner != Environment.CurrentManagedThreadId)
+            throw new InvalidOperationException(SynchronousDispatch.Error);
+    }
+
+    private Result<T> Invoke<T>(Func<CancellationToken, Task<Result<T>>> operation,
+        CancellationToken cancellation)
+    {
+        owner = Environment.CurrentManagedThreadId;
+        try
+        {
+            return SynchronousDispatch.Complete(operation(cancellation));
+        }
+        finally
+        {
+            owner = 0;
+        }
+    }
 
     /// <inheritdoc />
     public Task<Result<T>> ExecuteAsync<T>(
@@ -79,7 +100,7 @@ internal sealed class CommandUnitOfWork(
         try
         {
             return Task.FromResult(transaction.ExecuteCommand(
-                () => operation(cancellationToken).GetAwaiter().GetResult(),
+                () => Invoke(operation, cancellationToken),
                 cancellationToken,
                 Recoverable));
         }
@@ -88,5 +109,35 @@ internal sealed class CommandUnitOfWork(
         {
             return Task.FromResult(Result<T>.Failure(new RequestError(500, "domain_event_cycle")));
         }
+    }
+}
+
+internal static class SynchronousDispatch
+{
+    internal const string Error = "Database operations must finish on the owning thread.";
+
+    internal static T Complete<T>(Task<T> pending)
+    {
+        if (!pending.IsCompleted)
+            throw new InvalidOperationException(Error);
+        return pending.GetAwaiter().GetResult();
+    }
+}
+
+// A middleware that resumes after rollback must never enter the handler.
+internal sealed class HandlerBoundary<TCommand, T>(CommandUnitOfWork transaction)
+    : ICommandMiddleware<TCommand, T> where TCommand : ICommand<T>
+{
+    /// <inheritdoc />
+    public int Order => int.MaxValue;
+
+    /// <inheritdoc />
+    public Task<Result<T>> HandleAsync(
+        TCommand command,
+        Func<TCommand, CancellationToken, Task<Result<T>>> next,
+        CancellationToken cancellationToken)
+    {
+        transaction.RequireOwner();
+        return next(command, cancellationToken);
     }
 }

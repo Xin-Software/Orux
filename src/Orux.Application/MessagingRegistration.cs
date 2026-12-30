@@ -20,6 +20,7 @@ internal static class MessagingRegistration
         services.AddScoped<IEventSink, EventSink>();
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(UnitOfWorkMiddleware<,>));
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(DispatchEventsMiddleware<,>));
+        services.AddScoped(typeof(ICommandMiddleware<,>), typeof(HandlerBoundary<,>));
         services.AddHandlers(assembly, administration);
     }
 

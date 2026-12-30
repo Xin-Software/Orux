@@ -234,7 +234,7 @@ internal sealed partial class SqliteExecutionStore
             "UPDATE runs SET checkpoint_at=@checkpointAt WHERE id=@run",
             new { run, checkpointAt });
 
-    public void AdvanceRecordRevision(string run) =>
+    internal static void AdvanceRecordRevision(SqliteWriteContext db, string run) =>
         db.Execute(
             "UPDATE runs SET record_revision=record_revision+1 WHERE id=@run",
             new { run });

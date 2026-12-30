@@ -111,7 +111,7 @@ public sealed class DatabaseCompositionTests
     {
         Type[] forbidden =
         [
-            typeof(LedgerStorage), typeof(ILedgerConnection), typeof(ApplicationRuntime),
+            typeof(ICommandTransaction), typeof(IProjectionScope), typeof(ApplicationRuntime),
             typeof(IServiceProvider), typeof(IServiceScopeFactory),
         ];
         foreach (ServiceDescriptor registration in RuntimeRegistration.Shared)

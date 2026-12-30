@@ -20,8 +20,8 @@ public sealed class CommandPipelineTests
     [Fact]
     public async Task SharedBusesPreserveResults()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = Register(db, new Probe());
+        using ApplicationRuntime db = Open(new Probe());
+        IServiceProvider services = db.Services;
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
         Run run = (await commands.SendAsync<AdmitRun, Run>(Request)).Require();
@@ -40,9 +40,9 @@ public sealed class CommandPipelineTests
     [Fact]
     public void ConcurrentRetriesProduceOneEvent()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
-        using ServiceProvider services = Register(db, probe);
+        using ApplicationRuntime db = Open(probe);
+        IServiceProvider services = db.Services;
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         string[] ids = Enumerable.Range(0, 8).AsParallel().Select(
             _ => commands.Send<AdmitRun, Run>(Request).Require().RunId).ToArray();
@@ -56,9 +56,9 @@ public sealed class CommandPipelineTests
     [Fact]
     public void RejectedCommandDoesNotReserveTheKey()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
-        using ServiceProvider services = Register(db, probe);
+        using ApplicationRuntime db = Open(probe);
+        IServiceProvider services = db.Services;
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         AdmitRun denied = Request with { Input = Request.Input with { GrantId = "missing" } };
         Result<Run> result = commands.Send<AdmitRun, Run>(denied);
@@ -77,10 +77,10 @@ public sealed class CommandPipelineTests
     [InlineData("cancel")]
     public async Task FailedEventLeavesNoRun(string mode)
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using var cancellation = new CancellationTokenSource();
         var probe = new Probe { Mode = mode, Cancel = cancellation.Cancel };
-        using ServiceProvider services = Register(db, probe);
+        using ApplicationRuntime db = Open(probe);
+        IServiceProvider services = db.Services;
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         Result<Run> Send() => commands.Send<AdmitRun, Run>(Request, cancellation.Token);
         if (mode == "throw")
@@ -123,8 +123,8 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerHandlersReturnExpectedFailures()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = Register(db, new Probe());
+        using ApplicationRuntime db = Open(new Probe());
+        IServiceProvider services = db.Services;
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
         Run run = commands.Send<AdmitRun, Run>(Request).Require();
@@ -144,12 +144,18 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerCommandRollsBackOnMiddlewareFailure()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        var registrations = new ServiceCollection();
-        registrations.AddSingleton(db);
-        registrations.AddOruxApplication();
-        registrations.AddScoped<ICommandMiddleware<CancelRunCommand, Run>, RejectCancellation>();
-        using ServiceProvider services = registrations.BuildServiceProvider(true);
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:", configure: services =>
+            services.AddScoped<ICommandMiddleware<CancelRunCommand, Run>, RejectCancellation>());
+        ServiceProvider Attach() => new ServiceCollection().AddSingleton(db)
+            .AddOruxApplication().BuildServiceProvider(true);
+        using ServiceProvider services = Attach();
+        using ServiceProvider second = Attach();
+        Assert.Null(services.GetService<ICommandTransaction>());
+        Assert.Null(services.GetService<IRunStore>());
+        Assert.Same(second.GetRequiredService<ICommandBus>(),
+            services.GetRequiredService<ICommandBus>());
+        Assert.Same(db.Services.GetRequiredService<IQueryBus>(),
+            services.GetRequiredService<IQueryBus>());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
         Run run = commands.Send<AdmitRun, Run>(Request).Require();
@@ -157,7 +163,60 @@ public sealed class CommandPipelineTests
         Assert.Equal(new RequestError(409, "rejected"), result.Error);
         Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId))
             .Require().State);
-        Assert.Equal("cancelled", db.Admission.Cancel("owner", run.RunId).State);
+        ApiError error = Assert.Throws<ApiError>(() => db.Admission.Cancel("owner", run.RunId));
+        Assert.Equal("rejected", error.Message);
+        Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId))
+            .Require().State);
+    }
+
+    /// <summary>Suspending middleware cannot leak a write past the transaction.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RejectSuspendedMiddleware(bool before)
+    {
+        var delay = new Delay(before);
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:", configure: services =>
+            services.AddSingleton<ICommandMiddleware<CancelRunCommand, Run>>(delay));
+        ICommandBus commands = db.Services.GetRequiredService<ICommandBus>();
+        Run run = commands.Send<AdmitRun, Run>(Request).Require();
+        var cancel = new CancelRunCommand("owner", run.RunId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            commands.SendAsync<CancelRunCommand, Run>(cancel).WaitAsync(TimeSpan.FromSeconds(5)));
+        delay.Resume.SetResult();
+        if (before)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => delay.Pending);
+        else
+            await delay.Pending;
+        Assert.Equal("queued", db.Services.GetRequiredService<IQueryBus>()
+            .Get<GetRunQuery, Run>(new("owner", run.RunId)).Require().State);
+    }
+
+    private sealed class Delay(bool before) : ICommandMiddleware<CancelRunCommand, Run>
+    {
+        internal TaskCompletionSource Resume { get; } = new();
+        internal Task<Result<Run>> Pending { get; private set; } = null!;
+        /// <inheritdoc />
+        public int Order => 200;
+
+        /// <inheritdoc />
+        public Task<Result<Run>> HandleAsync(
+            CancelRunCommand command,
+            Func<CancelRunCommand, CancellationToken, Task<Result<Run>>> next,
+            CancellationToken cancellation)
+        {
+            return Pending = Execute();
+
+            async Task<Result<Run>> Execute()
+            {
+                if (before)
+                    await Resume.Task;
+                Result<Run> result = await next(command, cancellation);
+                if (!before)
+                    await Resume.Task;
+                return result;
+            }
+        }
     }
 
     private sealed class RejectCancellation : ICommandMiddleware<CancelRunCommand, Run>
@@ -180,8 +239,8 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerRequestsResolveOnce()
     {
-        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = Register(db, new Probe());
+        using ApplicationRuntime db = Open(new Probe());
+        IServiceProvider services = db.Services;
         using IServiceScope scope = services.CreateScope();
         using ServiceProvider offline = AdministrationScope.Open(null, () => { });
         using IServiceScope admin = offline.CreateScope();
@@ -218,7 +277,7 @@ public sealed class CommandPipelineTests
             typeof(IServiceScopeFactory), typeof(IUnitOfWork),
             typeof(ICommandTransaction), typeof(IEventHandler),
             typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IEventHandler<>),
-            typeof(ICommand<>), typeof(LedgerStorage), typeof(ApplicationRuntime),
+            typeof(ICommand<>), typeof(ApplicationRuntime),
         ];
         bool Forbidden(Type type) => forbidden.Contains(type)
             || type.IsGenericType && (forbidden.Contains(type.GetGenericTypeDefinition())
@@ -242,16 +301,14 @@ public sealed class CommandPipelineTests
             || i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>)
             || i.GetGenericTypeDefinition() == typeof(IEventHandler<>)));
 
-    private static ServiceProvider Register(ApplicationRuntime db, Probe probe)
-    {
-        var registrations = new ServiceCollection();
-        registrations.AddSingleton(db);
-        registrations.AddOruxApplication();
-        registrations.AddSingleton(probe);
-        registrations.AddKeyedScoped<IEventHandler, Observe>(typeof(Notification<RunAdmitted>));
-        registrations.AddKeyedScoped<IEventHandler, Follow>(typeof(Notification<Followup>));
-        return registrations.BuildServiceProvider(true);
-    }
+    private static ApplicationRuntime Open(Probe probe) =>
+        SqliteDatabase.Open(":memory:", configure: registrations =>
+        {
+            registrations.AddSingleton(probe);
+            registrations.AddKeyedScoped<IEventHandler, Observe>(
+                typeof(Notification<RunAdmitted>));
+            registrations.AddKeyedScoped<IEventHandler, Follow>(typeof(Notification<Followup>));
+        });
 
     private sealed record ReadNumber(int Number) : IQuery<int>;
 

@@ -100,4 +100,39 @@ public sealed class CommitTests
         Assert.Equal(1, await first);
         Assert.Equal(1, delivered);
     }
+
+    /// <summary>Nested previews discard writes, callbacks and revision changes.</summary>
+    [Fact]
+    public void PreviewRestoresOuterTransaction()
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        var writer = new SqliteWriteContext(db);
+        writer.Execute("CREATE TABLE sample(value INTEGER)");
+        int delivered = 0;
+        void Preview()
+        {
+            writer.Execute("INSERT INTO sample VALUES(2)");
+            writer.Changed("preview");
+            writer.AfterCommit(() => delivered += 100);
+        }
+        writer.Write(() =>
+        {
+            writer.AfterCommit(() => delivered++);
+            writer.Preview(() =>
+            {
+                Preview();
+                writer.Preview(Preview);
+                Assert.Equal(1, writer.Scalar<int>("SELECT count(*) FROM sample"));
+            });
+            Assert.Throws<InvalidOperationException>(() => writer.Preview(() =>
+            {
+                Preview();
+                throw new InvalidOperationException();
+            }));
+            return writer.Execute("INSERT INTO sample VALUES(1)");
+        });
+        Assert.Equal(1, delivered);
+        Assert.Equal(1, writer.Scalar<int>("SELECT sum(value) FROM sample"));
+    }
 }

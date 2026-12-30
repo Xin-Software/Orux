@@ -55,9 +55,7 @@ public sealed class RunPortTests
     public void SqliteRoundTrip()
     {
         using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
-            .AddOruxApplication()
-            .BuildServiceProvider();
+        IServiceProvider services = db.Services;
         IRunStore store = services.GetRequiredService<IRunStore>();
         IRunReader reader = services.GetRequiredService<IRunReader>();
         Run run = db.Admit("owner", Input);

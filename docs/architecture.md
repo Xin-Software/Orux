@@ -158,16 +158,17 @@ Application handlers never receive a database connection.
 `SqliteLedger` owns the connection and checks the schema.
 Hosting selects the modules and supplies their configuration. Each project registers its own services.
 Hosting registers the catalog, profiles and active runs. Tools registers workflow execution.
-SQLite registers a ledger factory. Application registers handlers, stores and buses for the selected ledger.
+SQLite registers stores and readers that share one writer. Application registers handlers and buses.
+SQLite prepares the schema. Application then rebuilds dialogue links, releases idle checkouts and recovers environments in one transaction.
 `SqliteDatabase.Open` connects an `ApplicationRuntime` to the SQLite connection. Production assemblies use public contracts.
 Only the test assembly can access internals.
 Each application runtime owns a service provider. It creates one instance of each runtime service on demand.
-`RuntimeRegistration` lists shared services. Hosts resolve those instances from the runtime and keep their own message pipeline.
+`RuntimeRegistration` lists shared services. Hosts share these instances and both buses with embedded callers.
 Separate databases never share runtime instances. Keep the runtime dependency graph acyclic.
 Inject each service directly. Extract a shared operation when two services need each other.
 For example, checkout and workflow services signal the dispatcher through `RunSignals`.
 Runtime services request specific readers, stores, buses and transaction capabilities through their constructors.
-Keep the connection, storage container and service provider in startup code.
+Keep the connection and service provider in startup code.
 Use `ILedgerSynchronization` for operations that must serialize several calls, including commands.
 Use `ITransactionPreview` for validation that checks tentative changes inside a command.
 Routes and activities receive buses and the runtime contracts they need.
@@ -208,7 +209,11 @@ exists, the offline lock protects the configuration change. SQLite cannot roll b
 ### Command and query dispatch
 
 For embedded use, open the runtime with `using var runtime = SqliteDatabase.Open(path);`.
-To extend the pipeline, call `services.AddSingleton(runtime).AddOruxApplication();`.
+To attach a host, call `services.AddSingleton(runtime).AddOruxApplication();`.
+Register middleware when you open the runtime. Use the optional `configure` argument.
+Each attached host uses that pipeline. Host modules can still supply local workflow checkpoints.
+Complete middleware, handlers and events synchronously while the database lock is held.
+The writer discards tentative changes, revision updates and callbacks when a preview ends.
 SQLite supplies the same writer for aggregate changes and the command transaction.
 Registration discovers handlers in Orux.Application. Each request has one handler.
 Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.

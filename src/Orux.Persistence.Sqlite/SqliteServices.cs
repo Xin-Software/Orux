@@ -1,3 +1,4 @@
+using Orux.Application.Resources;
 using Orux.Application.RunManagement;
 using Orux.Application;
 using Microsoft.Data.Sqlite;
@@ -9,9 +10,54 @@ namespace Orux.Persistence.Sqlite;
 /// <summary>Opens independent ledgers using the configured database path and size limit.</summary>
 public sealed class SqliteStorage(string path, int databaseMiB)
 {
-    /// <summary>Opens a connection owned by the calling runtime.</summary>
-    public ILedgerConnection Open(ActiveRunRegistry active) =>
-        new SqliteLedger(path, databaseMiB, active);
+    internal IServiceCollection CreateServices(ActiveRunRegistry active)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(sp =>
+            new SqliteLedger(path, databaseMiB, active,
+                sp.GetRequiredService<Catalog>().Access.Owner));
+        services.AddSingleton(sp => sp.GetRequiredService<SqliteLedger>().Writer);
+        services.AddSingleton<ICommandTransaction>(Writer);
+        services.AddSingleton<IProjectionScope>(Writer);
+        services.AddSingleton<IStorageStatistics>(Writer);
+        services.AddSingleton<ICommitActions>(Writer);
+        services.AddSingleton<ILedgerSynchronization>(Writer);
+        services.AddSingleton<ITransactionPreview>(Writer);
+        services.AddSingleton<IExecutionChanges, ExecutionChanges>();
+        services.AddSingleton<IRunStore, SqliteRunStore>();
+        services.AddSingleton<SqliteRunReader>();
+        services.AddSingleton<IRunReader>(sp => sp.GetRequiredService<SqliteRunReader>());
+        services.AddSingleton<IRunDispatchReader>(sp => sp.GetRequiredService<SqliteRunReader>());
+        Add<IBrainStore, IBrainReader, SqliteBrainStore>();
+        Add<ICheckpointStore, ICheckpointReader, SqliteCheckpointStore>();
+        Add<IContextStore, IContextReader, SqliteContextStore>();
+        Add<IConversationStore, IConversationReader, SqliteConversationStore>();
+        Add<IDiscoveryStore, IDiscoveryReader, SqliteDiscoveryStore>();
+        Add<IDispatchStore, IDispatchReader, SqliteDispatchStore>();
+        Add<IDocumentStore, IDocumentReader, SqliteDocumentStore>();
+        Add<IExecutionStore, IExecutionReader, SqliteExecutionStore>();
+        Add<IGrantStore, IGrantReader, SqliteGrantStore>();
+        Add<IMemoryStore, IMemoryReader, SqliteMemoryStore>();
+        Add<IPromiseStore, IPromiseReader, SqlitePromiseStore>();
+        Add<IRelationshipStore, IRelationshipReader, SqliteRelationshipStore>();
+        Add<ISessionStateStore, ISessionStateReader, SqliteSessionStore>();
+        Add<ITaskStore, ITaskReader, SqliteTaskStore>();
+        Add<IUsageStore, IUsageReader, SqliteUsageStore>();
+        Add<IWorkflowStore, IWorkflowReader, SqliteWorkflowStore>();
+        return services;
+
+        static SqliteWriteContext Writer(IServiceProvider sp) =>
+            sp.GetRequiredService<SqliteWriteContext>();
+
+        void Add<TStore, TReader, TImplementation>()
+            where TReader : class
+            where TStore : class, TReader
+            where TImplementation : class, TStore
+        {
+            services.AddSingleton<TStore, TImplementation>();
+            services.AddSingleton<TReader>(sp => sp.GetRequiredService<TStore>());
+        }
+    }
 }
 
 /// <summary>Creates runtime ledgers and registers offline database services.</summary>
@@ -132,11 +178,11 @@ internal sealed class SqliteAdministration : IAdministrationReader, ICommandTran
 
     /// <inheritdoc />
     public bool ProtectsProvider(string name) =>
-        writer?.Execution.ProtectsProvider(name) ?? false;
+        writer != null && new SqliteExecutionStore(writer).ProtectsProvider(name);
 
     /// <inheritdoc />
     public IEnumerable<string> PublishedBodies() =>
-        writer?.Workflow.PublishedBodies() ?? [];
+        writer == null ? [] : new SqliteWorkflowStore(writer).PublishedBodies();
 
     /// <inheritdoc />
     public List<string> TypeConsumers(string id) =>

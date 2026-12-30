@@ -1,11 +1,13 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Orux.Application;
 
 /// <summary>Owns the application runtime and its ledger lifetime.</summary>
 public sealed partial class ApplicationRuntime : IDisposable
 {
     private readonly RunSignals signals;
-    private readonly ILedgerConnection storage;
-    private readonly Microsoft.Extensions.DependencyInjection.ServiceProvider messages;
+    internal IServiceProvider Services => messages;
+    private readonly ServiceProvider messages;
 
     /// <summary>Gets the resource accounting service used by the store.</summary>
     public IResourceAccounting Accounting => Resolve<ResourceAccounting>();
@@ -22,36 +24,41 @@ public sealed partial class ApplicationRuntime : IDisposable
 
     /// <summary>Connects runtime services to one ledger.</summary>
     public ApplicationRuntime(
-        ILedgerConnection connection,
+        IServiceCollection services,
         ExecutionLimits? limits,
         Catalog? catalog,
         ActiveRunRegistry active,
         bool captureEvidence,
-        TimeProvider? clock)
+        TimeProvider? clock,
+        Action<IServiceCollection>? configure = null)
     {
-        storage = connection;
-        readScope = new(connection);
         Active = active;
         try
         {
             Catalog = catalog ?? new();
             Limits = limits ?? new ExecutionLimits();
             Limits.Weekly?.Validate();
-            this.captureEvidence = captureEvidence;
-            this.clock = clock ?? TimeProvider.System;
-            messages = CreateServices();
+            services.AddSingleton(Active);
+            services.AddSingleton(Catalog);
+            services.AddSingleton(Limits);
+            services.AddSingleton(clock ?? TimeProvider.System);
+            services.AddSingleton(new EvidencePolicy(captureEvidence));
+            services.AddApplication();
+            foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
+                services.Add(descriptor);
+            foreach (ServiceDescriptor descriptor in Capabilities)
+                services.Add(descriptor);
+            services.AddSingleton<RuntimeRecovery>();
+            configure?.Invoke(services);
+            messages = services.BuildServiceProvider(
+                new ServiceProviderOptions { ValidateScopes = true });
             signals = Resolve<RunSignals>();
-            storage.Initialize(
-                Catalog.Access.Owner,
-                Resolve<DialogueIndex>().IndexDialogueLinks,
-                Resolve<SessionCheckouts>().ReleaseIfIdle,
-                Catalog.Access.RefreshEnvironments == null ? null : Access.RecoverEnvironments);
+            Resolve<RuntimeRecovery>().Run();
             Active.CancellationSettled += signals.Wake;
         }
         catch
         {
             messages?.Dispose();
-            storage.Dispose();
             throw;
         }
     }
@@ -59,9 +66,8 @@ public sealed partial class ApplicationRuntime : IDisposable
     /// <summary>Releases the database connection and dispatch signal.</summary>
     public void Dispose()
     {
-        messages.Dispose();
         Active.CancellationSettled -= signals.Wake;
-        storage.Dispose();
         signals.Stop();
+        messages.Dispose();
     }
 }

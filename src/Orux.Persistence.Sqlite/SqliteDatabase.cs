@@ -16,14 +16,16 @@ public static class SqliteDatabase
         Catalog? catalog = null,
         ActiveRunRegistry? active = null,
         bool captureEvidence = true,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configure = null)
         => Open(
             new SqliteStorage(path, databaseMiB),
             limits,
             catalog,
             active ?? new(),
             captureEvidence,
-            clock);
+            clock,
+            configure);
 
     /// <summary>Creates a runtime for the configured storage and cancellation registry.</summary>
     public static ApplicationRuntime Open(
@@ -32,12 +34,14 @@ public static class SqliteDatabase
         Catalog? catalog,
         ActiveRunRegistry active,
         bool captureEvidence,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? configure = null)
         => new(
-            storage.Open(active),
+            storage.CreateServices(active),
             limits,
             catalog,
             active,
             captureEvidence,
-            clock);
+            clock,
+            configure);
 }

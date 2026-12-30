@@ -1,12 +1,15 @@
+using Orux.Application;
 using Xin.Libs.Results;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWriteContext : LedgerStorage
+internal sealed class SqliteWriteContext :
+    ICommandTransaction, ICommitActions, ILedgerSynchronization, ITransactionPreview,
+    IProjectionScope, IStorageStatistics
 {
-    public override Result<T> ExecuteCommand<T>(
+    public Result<T> ExecuteCommand<T>(
         Func<Result<T>> operation,
         CancellationToken cancellation,
         bool recoverable) =>
@@ -17,46 +20,22 @@ internal sealed class SqliteWriteContext : LedgerStorage
     internal SqliteWriteContext(SqliteConnection connection)
     {
         db = connection;
-        Brain = new(this);
-        Checkpoint = new(this);
-        Context = new(this);
-        Conversation = new(this);
-        Discovery = new(this);
-        Dispatch = new(this);
-        Document = new(this);
-        Execution = new(this);
-        Grant = new(this);
-        Memory = new(this);
-        Promise = new(this);
-        Relationship = new(this);
-        Session = new(this);
-        Task = new(this);
-        Usage = new(this);
-        Workflow = new(this);
     }
 
-    public override SqliteBrainStore Brain { get; }
-    public override SqliteCheckpointStore Checkpoint { get; }
-    public override SqliteContextStore Context { get; }
-    public override SqliteConversationStore Conversation { get; }
-    public override SqliteDiscoveryStore Discovery { get; }
-    public override SqliteDispatchStore Dispatch { get; }
-    public override SqliteDocumentStore Document { get; }
-    public override SqliteExecutionStore Execution { get; }
-    public override SqliteGrantStore Grant { get; }
-    public override SqliteMemoryStore Memory { get; }
-    public override SqlitePromiseStore Promise { get; }
-    public override SqliteRelationshipStore Relationship { get; }
-    public override SqliteSessionStore Session { get; }
-    public override SqliteTaskStore Task { get; }
-    public override SqliteUsageStore Usage { get; }
-    public override SqliteWorkflowStore Workflow { get; }
+    T IProjectionScope.Read<T>(Func<T> projection) => Read(projection);
 
-    public override object Sync { get; } = new();
-    private readonly HashSet<Action> committed = [];
-    private readonly HashSet<string> changed = [];
-    public override void Changed(string run) => changed.Add(run);
-    public override void AfterCommit(Action action) => committed.Add(action);
+    StoragePages IStorageStatistics.Read() => Read(() => new StoragePages(
+        "SQLite",
+        Scalar<long>("PRAGMA page_count"),
+        Scalar<long>("PRAGMA freelist_count"),
+        Scalar<long>("PRAGMA page_size"),
+        Scalar<long>("PRAGMA max_page_count")));
+
+    public object Sync { get; } = new();
+    private HashSet<Action> committed = [];
+    private HashSet<string> changed = [];
+    public void Changed(string run) => changed.Add(run);
+    public void AfterCommit(Action action) => committed.Add(action);
 
     private int projectionDepth;
 
@@ -149,7 +128,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
             if (accept != null && !accept(value))
                 return (value, false);
             foreach (string run in changed)
-                Execution.AdvanceRecordRevision(run);
+                SqliteExecutionStore.AdvanceRecordRevision(this, run);
             return (value, true);
         }
         catch (SqliteException error) when (recoverable)
@@ -186,10 +165,24 @@ internal sealed class SqliteWriteContext : LedgerStorage
     internal object? Scalar(string sql, object? parameters = null) =>
         db.ExecuteScalar(sql, parameters, current);
 
-    public override void Preview(Action action)
+    public void Preview(Action action)
     {
+        if (current == null)
+            throw new InvalidOperationException("A preview requires a command transaction.");
+        HashSet<Action> outerActions = committed;
+        HashSet<string> outerChanges = changed;
         Execute("SAVEPOINT preview");
-        action();
-        Execute("ROLLBACK TO preview; RELEASE preview");
+        try
+        {
+            committed = [];
+            changed = [];
+            action();
+        }
+        finally
+        {
+            committed = outerActions;
+            changed = outerChanges;
+            Execute("ROLLBACK TO preview; RELEASE preview");
+        }
     }
 }

@@ -139,9 +139,7 @@ public sealed class AggregateTests
     public void ProjectionsRejectWrites()
     {
         using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
-            .AddOruxApplication()
-            .BuildServiceProvider();
+        IServiceProvider services = db.Services;
         IProjectionScope reads = services.GetRequiredService<IProjectionScope>();
         ICommandTransaction writes = services.GetRequiredService<ICommandTransaction>();
         Result<int> Write() => writes.ExecuteCommand(() => Result<int>.Success(1), default, false);
@@ -149,30 +147,42 @@ public sealed class AggregateTests
         Assert.True(Write().IsSuccess);
     }
 
+    /// <summary>Reads join the outer write. A second write cannot own it.</summary>
+    [Fact]
+    public void ReadsJoinTransaction()
+    {
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
+        ICommandTransaction writes = db.Services.GetRequiredService<ICommandTransaction>();
+        Result<int> Nested() => writes.ExecuteCommand(() => Result<int>.Success(1), default, false);
+        Result<int> result = writes.ExecuteCommand(() =>
+        {
+            Assert.Throws<InvalidOperationException>(() => Nested());
+            Assert.Null(db.Admission.Prior("owner", "unknown", "fingerprint"));
+            return Result<int>.Success(2);
+        }, default, false);
+        Assert.Equal(2, result.Require());
+    }
+
     /// <summary>Checks that each reader uses the store for the current connection.</summary>
     [Fact]
     public void ReadersShareTheLedger()
     {
         using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
-        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
-            .AddOruxApplication()
-            .BuildServiceProvider();
-        Assert.Null(services.GetService<LedgerStorage>());
-        LedgerStorage storage = Assert.IsAssignableFrom<LedgerStorage>(
-            services.GetRequiredService<IExecutionChanges>());
+        IServiceProvider services = db.Services;
+        ICommandTransaction storage = services.GetRequiredService<ICommandTransaction>();
         Assert.Same(storage, services.GetRequiredService<ICommitActions>());
-        foreach (PropertyInfo property in typeof(LedgerStorage).GetProperties())
+        Assert.Same(storage, services.GetRequiredService<IProjectionScope>());
+        Assert.Same(storage, services.GetRequiredService<ITransactionPreview>());
+        Assert.Same(storage, services.GetRequiredService<ILedgerSynchronization>());
+        foreach (Type type in typeof(IMemoryStore).Assembly.GetTypes())
         {
-            Type type = property.PropertyType;
-            if (!type.IsInterface || type.Namespace != typeof(IMemoryStore).Namespace)
+            if (!type.IsInterface || type.Namespace != typeof(IMemoryStore).Namespace
+                || !type.Name.EndsWith("Store", StringComparison.Ordinal))
                 continue;
             object service = services.GetRequiredService(type);
-            Assert.Same(property.GetValue(storage), service);
             foreach (Type reader in type.GetInterfaces())
                 Assert.Same(service, services.GetRequiredService(reader));
         }
-        Assert.Same(storage.Memory, services.GetRequiredService<IMemoryReader>());
-        Assert.Same(storage, services.GetRequiredService<ICommandTransaction>());
         Assert.NotEqual(typeof(Catalog).Assembly, storage.GetType().Assembly);
     }
 

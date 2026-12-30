@@ -393,7 +393,7 @@ update++)
             return Result<bool>.Failure(new RequestError(409, "rejected"));
         }
 
-        Result<bool> result = runtime.GetRequiredService<ICommandTransaction>()
+        Result<bool> result = store.Services.GetRequiredService<ICommandTransaction>()
             .ExecuteCommand(RejectChild, default, false);
         Assert.Equal("rejected", result.Error?.Message);
         Assert.Equal(before, store.Tools.Resolved("o", run).Count);

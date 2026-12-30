@@ -265,8 +265,6 @@ public interface IExecutionStore : IExecutionReader
     void ChangeState(string id, string state, string? result, string updated);
     /// <summary>Replaces checkpoint.</summary>
     void ReplaceCheckpoint(string run, string checkpointAt);
-    /// <summary>Advance record revision.</summary>
-    void AdvanceRecordRevision(string run);
     /// <summary>Record environment changes.</summary>
     void RecordEnvironmentChanges(string revision, string previous);
     /// <summary>Replaces reason.</summary>

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -80,11 +81,10 @@ public sealed class StoreTests : IDisposable
         expected.Add("Dispatching");
         expected.Add("RetiredContexts");
 
-        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.Public;
-        string[] mappings = typeof(SqliteWriteContext).GetProperties(flags)
-            .Select(property => property.PropertyType)
-            .Where(type => type.Name.EndsWith("Store", StringComparison.Ordinal))
+        string[] mappings = typeof(IMemoryStore).Assembly.GetTypes()
+            .Where(type => type.IsInterface && type.Namespace == typeof(IMemoryStore).Namespace
+                && type.Name.EndsWith("Store", StringComparison.Ordinal))
+            .Select(type => ledger.Services.GetRequiredService(type).GetType())
             .SelectMany(type => type.GetCustomAttributes(typeof(LedgerTableAttribute), false))
             .Cast<LedgerTableAttribute>()
             .Select(table => table.Name)
