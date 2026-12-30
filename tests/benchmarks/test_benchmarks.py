@@ -3,6 +3,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import deliberation as study
+import expanded_choices
 import gym_run
 import managed
 import runner
@@ -129,6 +131,22 @@ class PublicTests(unittest.TestCase):
             agent.send(dict(model=runner.MODEL.model, store=False,
                             reasoning=dict(effort="low"), **extra))
             self.assertIsInstance(agent.error, ValueError)
+
+    def test_forecast_visibility(self):
+        prepared = study.prepare(SimpleNamespace(live=False), "role", "prompt")
+        self.assertEqual(study.evidence("hidden", prepared), "Proposed answer: A")
+        self.assertEqual(study.evidence("visible", prepared), "Proposed answer: A\nConfidence: 68%")
+        self.assertIn("Independent check", study.evidence("challenge", prepared))
+        self.assertNotIn("68", study.evidence("preliminary", prepared))
+        for invalid in ("", "null", '{"answer":"B","confidence":true}', '{"answer":"B","confidence":101}'):
+            self.assertIsNone(study.parse(invalid))
+
+    def test_expanded_choices(self):
+        cases = list(expanded_choices.cases())
+        self.assertEqual(24, len(cases))
+        for topic, turns in cases:
+            for _, costs in turns:
+                self.assertEqual(1, sum(study.hard.grade(a, costs)["correct"] for a in "ABCD"), topic)
 
     def test_paired_reporting(self):
         rows = [dict(index=i, family="test", model="m", profile="quick", seed=454, live=True,

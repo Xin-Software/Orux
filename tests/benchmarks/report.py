@@ -7,6 +7,7 @@ from math import comb
 from pathlib import Path
 from statistics import mean
 
+from deliberation import ARMS as DELIBERATION
 from gym_run import ARMS, MODELS, FAMILIES, PROFILES, native
 
 
@@ -80,8 +81,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("logs", nargs="+", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
-    parser.add_argument("--arms", nargs="+", choices=(*ARMS, "managed", *native.ARMS), default=ARMS)
-    parser.add_argument("--reference", "--control", choices=(*ARMS, "managed", *native.ARMS))
+    parser.add_argument("--arms", nargs="+", choices=(*ARMS, "managed", *native.ARMS, *DELIBERATION), default=ARMS)
+    parser.add_argument("--reference", "--control", choices=(*ARMS, "managed", *native.ARMS, *DELIBERATION))
     parser.add_argument("--models", nargs="+", choices=MODELS, default=MODELS)
     parser.add_argument("--families", nargs="+", choices=FAMILIES, default=FAMILIES)
     parser.add_argument("--by-family", action="store_true")

@@ -50,6 +50,7 @@ class Relay:
         self.decision_version = None
         self.script_call = False
         self.optional = False
+        self.supplement = None
         self.script_route = "DECIDE"
         self.reset_turn()
 
@@ -59,6 +60,7 @@ class Relay:
         self.delivered = self.offered = False
         self.trace = []
         self.available = set()
+        self.supplement_seen = False
         self.estimate = None
         self.estimate_seen = False
 
@@ -86,6 +88,13 @@ class Relay:
                        or (self.optional and t["function"]["name"] == "decide")]
             offered = any(t["function"]["name"] == "decide" for t in allowed)
             self.offered |= offered
+            if offered and self.supplement:
+                messages = list(request["messages"])
+                pos = next(i for i in reversed(range(len(messages))) if messages[i]["role"] == "user")
+                suffix = "\nFallible private evidence. Check independently and follow the original task.\n"
+                messages[pos] = dict(messages[pos], content=messages[pos]["content"] + suffix + self.supplement)
+                request = dict(request, messages=messages)
+                self.supplement_seen = True
             self.available.update(t["function"]["name"] for t in allowed)
             if self.live:
                 inputs, tools = response_inputs(dict(request, tools=allowed))

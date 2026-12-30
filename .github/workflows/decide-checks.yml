@@ -37,6 +37,7 @@ jobs:
           python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective callable aware guided | tee paired.log
           python tests/benchmarks/hard_choices.py --model gpt-6-luna --arm persistent --check
           python tests/benchmarks/hard_choices.py --model gpt-6-luna --arm forecast-persistent --smoke
+          python tests/benchmarks/deliberation.py --model gpt-6-luna --shard 0 --smoke
           python tests/benchmarks/decision_cases.py --model gpt-6-luna
   paired:
     if: >-
@@ -162,3 +163,57 @@ jobs:
             comparison.log
             operational.log
             paired.log
+  deliberation:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[host-deliberation]')
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gpt-6-luna, gpt-6-sol]
+        batch: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic, op0, op1, op2, op3, op4, op5]
+    env:
+      MODEL: ${{ matrix.model }}
+      BATCH: ${{ matrix.batch }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          if [[ "$BATCH" == op* ]]; then
+            python tests/benchmarks/deliberation.py --live --model "$MODEL" --shard "${BATCH#op}" | tee choices.log
+          else
+            for profile in quick full; do
+              python tests/benchmarks/deliberation.py --live --model "$MODEL" --profile "$profile" --family "$BATCH" | tee "$profile.log"
+            done
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deliberation-${{ matrix.model }}-${{ matrix.batch }}
+          path: |
+            choices.log
+            quick.log
+            full.log
