@@ -1,5 +1,6 @@
 """Test recognition separately from voluntary use. Each probe has fresh state."""
 import argparse
+import re
 from runner import MODELS, ask, configure, emit, session
 
 TASKS = {
@@ -23,6 +24,10 @@ def run(args):
             row = dict(model=args.model, arm=arm, probe=name, live=args.live)
             with session(arm, args.live) as state:
                 answer = ask(state, arm, prompt, index, row)
+            words = set(re.findall(r"[a-z_]+", answer.lower()))
+            matches = sorted(words.intersection(row["available"]))
+            row.update(named=name in matches, uniqueMatch=matches == [name], names=matches,
+                       answerLength=len(answer), blank=not answer)
             row.update(exposed=name in row["available"], recognised=answer.strip().lower() == name)
             emit(row)
         row = dict(model=args.model, arm=arm, probe="requested", live=args.live)
