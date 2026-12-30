@@ -127,7 +127,7 @@ internal static class ModelTools
         WorkflowModel model,
         string run)
     {
-        var access = c.GetService<IBrainGuidance>();
+        IBrainGuidance? access = c.GetService<IBrainGuidance>();
         var tools = new List<AITool>();
         if (access?.RestrictedIntegration(run) == true)
             return tools;

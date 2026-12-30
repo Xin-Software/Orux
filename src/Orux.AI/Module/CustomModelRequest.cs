@@ -137,7 +137,7 @@ internal static class CustomFunction
 {
     internal static IEnumerable<string> Allowed(ActivityExecutionContext c, WorkflowRow row)
     {
-        var brain = c.GetService<IBrainGuidance>();
+        IBrainGuidance? brain = c.GetService<IBrainGuidance>();
         if (brain?.RestrictedIntegration(c.ExecutionRunId()) == true)
             throw new InvalidDataException("integration_tool_forbidden");
         return (row.Tools ?? []).Where(
