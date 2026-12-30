@@ -35,7 +35,7 @@ internal sealed class SessionCrash(string point) : IOruxModule
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var services = (IServiceProvider)typeof(ApplicationRuntime)
                 .GetField("messages", flags)!.GetValue(store)!;
-            var ledger = services.GetRequiredService<ICommandTransaction>();
+            ICommandTransaction ledger = services.GetRequiredService<ICommandTransaction>();
             var db = (SqliteConnection)ledger.GetType().GetField("db", flags)!.GetValue(ledger)!;
             db.CreateFunction(
                 "session_crash",

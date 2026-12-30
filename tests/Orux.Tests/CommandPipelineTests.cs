@@ -287,25 +287,35 @@ public sealed class CommandPipelineTests
                 Type definition = contract.GetGenericTypeDefinition();
                 if (definition != typeof(ICommand<>) && definition != typeof(IQuery<>))
                     continue;
-                Type handler = definition == typeof(ICommand<>)
-                    ? typeof(ICommandHandler<,>) : typeof(IQueryHandler<,>);
-                Type type = handler.MakeGenericType(request, contract.GenericTypeArguments[0]);
-                (IServiceScope owner, IServiceScope other) =
-                    request.Namespace == typeof(ReadLedgerStatus).Namespace
-                        ? (admin, scope) : (scope, admin);
-                Assert.Empty(other.ServiceProvider.GetServices(type));
-                object? instance = Assert.Single(owner.ServiceProvider.GetServices(type));
-                Assert.NotNull(instance);
-                Assert.Equal(request.Assembly, instance.GetType().Assembly);
-                Assert.Equal(typeof(object), instance.GetType().BaseType);
-                if (request.Namespace != typeof(AdministrationServices).Namespace)
-                {
-                    string suffix = definition == typeof(ICommand<>) ? ".Commands" : ".Queries";
-                    Assert.EndsWith(suffix, request.Namespace, StringComparison.Ordinal);
-                }
-                Assert.Equal(request.Namespace, instance.GetType().Namespace);
+                AssertHandler(request, contract, scope, admin);
             }
         }
+    }
+
+    private static void AssertHandler(
+        Type request,
+        Type contract,
+        IServiceScope scope,
+        IServiceScope admin)
+    {
+        Type definition = contract.GetGenericTypeDefinition();
+        Type handler = definition == typeof(ICommand<>)
+            ? typeof(ICommandHandler<,>) : typeof(IQueryHandler<,>);
+        Type type = handler.MakeGenericType(request, contract.GenericTypeArguments[0]);
+        (IServiceScope owner, IServiceScope other) =
+            request.Namespace == typeof(ReadLedgerStatus).Namespace
+                ? (admin, scope) : (scope, admin);
+        Assert.Empty(other.ServiceProvider.GetServices(type));
+        object? instance = Assert.Single(owner.ServiceProvider.GetServices(type));
+        Assert.NotNull(instance);
+        Assert.Equal(request.Assembly, instance.GetType().Assembly);
+        Assert.Equal(typeof(object), instance.GetType().BaseType);
+        if (request.Namespace != typeof(AdministrationServices).Namespace)
+        {
+            string suffix = definition == typeof(ICommand<>) ? ".Commands" : ".Queries";
+            Assert.EndsWith(suffix, request.Namespace, StringComparison.Ordinal);
+        }
+        Assert.Equal(request.Namespace, instance.GetType().Namespace);
     }
 
     /// <summary>Production projects must communicate through their public contracts.</summary>

@@ -47,14 +47,7 @@ internal sealed partial class WorkflowModel(
         string result;
         if (row.Kind == "Managed Inference")
         {
-            ChatResponse response = await client.GetResponseAsync(
-                messages,
-                cancellationToken: OperationTokens.Token(context));
-            if (response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Any())
-                throw ValueSchema.Error(
-                    "response",
-                    "Managed Inference does not execute function calls.");
-            result = response.Text;
+            result = await ModelMessages.ManagedInference(client, messages, context);
         }
         else
         {
@@ -177,6 +170,21 @@ internal sealed class ModelMessages(
     Skills skills,
     IBrainGuidance? optionalGuidance = null)
 {
+    internal static async Task<string> ManagedInference(
+        GuardedClient client,
+        List<ChatMessage> messages,
+        ActivityExecutionContext context)
+    {
+        ChatResponse response = await client.GetResponseAsync(
+            messages,
+            cancellationToken: OperationTokens.Token(context));
+        if (response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Any())
+            throw ValueSchema.Error(
+                "response",
+                "Managed Inference does not execute function calls.");
+        return response.Text;
+    }
+
     internal async Task<List<ChatMessage>> Messages(
         WorkflowRow row,
         string prompt,

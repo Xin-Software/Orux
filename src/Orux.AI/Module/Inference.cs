@@ -87,17 +87,15 @@ internal sealed class GuardedClient(
             store.SetReason(run, reason);
             throw new InvalidOperationException("provider_outcome_uncertain");
         }
-        SettleResponse(response, attempt, started);
+        ResponseSettlement.Accept(
+            store,
+            run,
+            response,
+            attempt,
+            started,
+            admission.EstimatedInput,
+            AuthoritativeContext);
         span?.SetTag("orux.input.reported", response.Usage?.InputTokenCount);
-        if (AuthoritativeContext)
-            RequestContext.Validate(response);
-        store.RecordModelResponse(run, attempt, ModelEvidence.Response(response));
-        if (response.FinishReason == ChatFinishReason.Length
-            || response.FinishReason == ChatFinishReason.ContentFilter)
-        {
-            store.SetReason(run, "incomplete_completion");
-            throw new InvalidOperationException("incomplete_completion");
-        }
         return response;
     }
 
@@ -117,41 +115,6 @@ internal sealed class GuardedClient(
             : reasoning;
         if (effort != null)
             options.Reasoning = new() { Effort = Enum.Parse<ReasoningEffort>(effort, true) };
-    }
-
-    private void SettleResponse(ChatResponse response, string attempt, long started)
-    {
-        string? rejection = RequestContext.Rejection(response);
-        Settle(response, attempt, started, rejection);
-        if (rejection != null)
-        {
-            store.SetReason(run, rejection);
-            throw new InvalidOperationException(rejection);
-        }
-    }
-
-    private void Settle(
-        ChatResponse response,
-        string attempt,
-        long started,
-        string? rejection)
-    {
-        if (!store.SettleReported(
-            run,
-            attempt,
-            response.Usage?.InputTokenCount,
-            response.Usage?.OutputTokenCount,
-            response.Usage?.CachedInputTokenCount,
-            response.Usage?.ReasoningTokenCount,
-            Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                rejection ?? response.FinishReason?.Value,
-                admission.EstimatedInput,
-                CacheReporting.Read(response))
-        )
-        {
-            store.SetReason(run, "usage_uncertain");
-            throw new InvalidOperationException("usage_uncertain");
-        }
     }
 
     private async Task<ChatResponse> Stream(
@@ -184,6 +147,51 @@ internal sealed class GuardedClient(
     {
         if (disposing)
             Interlocked.Exchange(ref onRelease, null)?.Invoke();
+    }
+}
+
+file static class ResponseSettlement
+{
+    internal static void Accept(
+        ICommandBus store,
+        string run,
+        ChatResponse response,
+        string attempt,
+        long started,
+        bool estimatedInput,
+        bool authoritativeContext)
+    {
+        string? rejection = RequestContext.Rejection(response);
+        if (!store.SettleReported(
+            run,
+            attempt,
+            response.Usage?.InputTokenCount,
+            response.Usage?.OutputTokenCount,
+            response.Usage?.CachedInputTokenCount,
+            response.Usage?.ReasoningTokenCount,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                rejection ?? response.FinishReason?.Value,
+                estimatedInput,
+                CacheReporting.Read(response))
+        )
+        {
+            store.SetReason(run, "usage_uncertain");
+            throw new InvalidOperationException("usage_uncertain");
+        }
+        if (rejection != null)
+        {
+            store.SetReason(run, rejection);
+            throw new InvalidOperationException(rejection);
+        }
+        if (authoritativeContext)
+            RequestContext.Validate(response);
+        store.RecordModelResponse(run, attempt, ModelEvidence.Response(response));
+        if (response.FinishReason == ChatFinishReason.Length
+            || response.FinishReason == ChatFinishReason.ContentFilter)
+        {
+            store.SetReason(run, "incomplete_completion");
+            throw new InvalidOperationException("incomplete_completion");
+        }
     }
 }
 
