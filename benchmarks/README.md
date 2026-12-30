@@ -9,6 +9,10 @@ The [benchmark harness](../tests/benchmarks/README.md) contains the runners and 
 | --- | --- | --- | --- | --- |
 | 2026-12-30 | Reasoning Gym | Host | [dev at 10919b9](https://github.com/Xin-Software/Orux/commit/10919b9a71554d6abea3ee12e4a12dc099f7b292) | [Luna and Sol, 1,088 trials](reasoning-gym/2026-12-30-dev/README.md) |
 
+## Comparisons
+
+- [Decide and selective routing against dev on Host](reasoning-gym/2026-12-30-decide/README.md) covers 998 new Luna and Sol trials.
+
 ## Record a comparison
 
 1. Create a directory under the suite using the date and a short variant name.
