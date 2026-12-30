@@ -8,7 +8,8 @@ internal static class MessagingRegistration
     internal static void AddMessaging(
         this IServiceCollection services,
         System.Reflection.Assembly assembly,
-        bool administration = false)
+        bool administration = false,
+        Action<IServiceCollection>? configure = null)
     {
         services.AddSingleton<ICommandBus, ScopedCommandBus>();
         services.AddSingleton<IQueryBus, ScopedQueryBus>();
@@ -20,8 +21,10 @@ internal static class MessagingRegistration
         services.AddScoped<IEventSink, EventSink>();
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(UnitOfWorkMiddleware<,>));
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(DispatchEventsMiddleware<,>));
-        services.AddScoped(typeof(ICommandMiddleware<,>), typeof(HandlerBoundary<,>));
         services.AddHandlers(assembly, administration);
+        configure?.Invoke(services);
+        // The bus preserves registration order when middleware priorities match.
+        services.AddScoped(typeof(ICommandMiddleware<,>), typeof(HandlerBoundary<,>));
     }
 
     internal static void AddHandlers(

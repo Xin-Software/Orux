@@ -4,9 +4,9 @@ namespace Orux.Application;
 
 internal static class Registration
 {
-    internal static void AddApplication(this IServiceCollection services)
+    internal static void AddApplication(
+        this IServiceCollection services, Action<IServiceCollection>? configure = null)
     {
-        services.AddMessaging(typeof(Registration).Assembly);
         services.AddScoped<RunCreation>();
         services.AddExecutionReaders();
         services.AddScoped<OutstandingObligationsReader>();
@@ -24,6 +24,7 @@ internal static class Registration
         services.AddScoped<ProcedureGrantReader>();
         services.AddScoped<PromisesReader>();
         services.AddScoped<ReferencesReader>();
+        services.AddMessaging(typeof(Registration).Assembly, configure: configure);
     }
 }
 

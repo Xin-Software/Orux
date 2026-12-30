@@ -43,13 +43,12 @@ public sealed partial class ApplicationRuntime : IDisposable
             services.AddSingleton(Limits);
             services.AddSingleton(clock ?? TimeProvider.System);
             services.AddSingleton(new EvidencePolicy(captureEvidence));
-            services.AddApplication();
             foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
                 services.Add(descriptor);
             foreach (ServiceDescriptor descriptor in Capabilities)
                 services.Add(descriptor);
             services.AddSingleton<RuntimeRecovery>();
-            configure?.Invoke(services);
+            services.AddApplication(configure);
             messages = services.BuildServiceProvider(
                 new ServiceProviderOptions { ValidateScopes = true });
             signals = Resolve<RunSignals>();

@@ -175,11 +175,12 @@ public sealed class CommandPipelineTests
 
     /// <summary>Suspending middleware cannot leak a write past the transaction.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RejectSuspendedMiddleware(bool before)
+    [InlineData(true, 200)]
+    [InlineData(false, 200)]
+    [InlineData(true, int.MaxValue)]
+    public async Task RejectSuspendedMiddleware(bool before, int order)
     {
-        var delay = new Delay(before);
+        var delay = new Delay(before, order);
         using ApplicationRuntime db = SqliteDatabase.Open(
             ":memory:",
             configure: services =>
@@ -198,12 +199,41 @@ public sealed class CommandPipelineTests
             .Get<GetRunQuery, Run>(new("owner", run.RunId)).Require().State);
     }
 
-    private sealed class Delay(bool before) : ICommandMiddleware<CancelRunCommand, Run>
+    /// <summary>A suspended projection releases the lock and fails immediately.</summary>
+    [Fact]
+    public async Task RejectSuspendedQuery()
+    {
+        var query = new PendingRead();
+        using ApplicationRuntime db = SqliteDatabase.Open(
+            ":memory:",
+            configure: services => services.AddSingleton<IQueryHandler<ReadNumber, int>>(query));
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                db.Queries.GetAsync<ReadNumber, int>(new(1)).WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("queued", db.Commands.Send<AdmitRun, Run>(Request).Require().State);
+        }
+        finally
+        {
+            query.Resume.SetResult(Result<int>.Success(1));
+        }
+    }
+
+    private sealed class PendingRead : IQueryHandler<ReadNumber, int>
+    {
+        internal TaskCompletionSource<Result<int>> Resume { get; } = new();
+
+        /// <inheritdoc />
+        public Task<Result<int>> HandleAsync(ReadNumber query, CancellationToken cancellation) =>
+            Resume.Task;
+    }
+
+    private sealed class Delay(bool before, int order) : ICommandMiddleware<CancelRunCommand, Run>
     {
         internal TaskCompletionSource Resume { get; } = new();
         internal Task<Result<Run>> Pending { get; private set; } = null!;
         /// <inheritdoc />
-        public int Order => 200;
+        public int Order => order;
 
         /// <inheritdoc />
         public Task<Result<Run>> HandleAsync(
