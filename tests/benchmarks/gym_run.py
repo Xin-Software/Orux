@@ -4,8 +4,7 @@ from contextlib import ExitStack
 import hashlib
 import math
 import reasoning_gym
-from decide import ARMS as DECISION_ARMS
-from runner import ARMS, MODELS, ask, configure, emit, session
+from runner import ARMS, MODELS, ask, configure, emit, session, native
 
 FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
             "calendar_arithmetic", "rotten_oranges", "color_cube_rotation", "basic_arithmetic")
@@ -55,7 +54,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--arm", choices=ARMS + DECISION_ARMS, nargs="+", default=ARMS)
+    parser.add_argument("--arm", choices=ARMS + native.ARMS, nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
     parser.add_argument("--live", action="store_true")
     args = parser.parse_args()
