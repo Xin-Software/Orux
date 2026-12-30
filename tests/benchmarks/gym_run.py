@@ -2,7 +2,6 @@
 import argparse
 from contextlib import ExitStack
 import hashlib
-import json
 import math
 import reasoning_gym
 from runner import ARMS, MODELS, ask, configure, emit, session
@@ -22,6 +21,8 @@ def cases(family, profile):
 
 
 def grade(data, entry, answer):
+    if not answer:
+        return 0.0
     score = float(data.score_answer(answer, entry))
     if not math.isfinite(score) or not 0 <= score <= 1:
         raise ValueError("Invalid reward")

@@ -15,9 +15,9 @@ jobs:
   sample:
     if: github.ref == 'refs/heads/experiment/public-brain-benchmarks'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     strategy:
-      max-parallel: 8
+      max-parallel: 16
       fail-fast: false
       matrix:
         model: [gpt-6-luna, gpt-6-sol]
@@ -53,9 +53,18 @@ jobs:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
         run: |
           set -eo pipefail
-          python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --profile "$PROFILE" --live | tee results.log
+          run_suite() {
+            python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
+          }
+          run_suite --profile "$PROFILE" | tee "$PROFILE.log"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            run_suite --profile full --arm direct fresh | tee full.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ${{ matrix.model }}-${{ matrix.family }}
-          path: results.log
+          path: |
+            quick.log
+            full.log
+            qualification.log

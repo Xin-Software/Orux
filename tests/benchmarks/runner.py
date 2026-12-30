@@ -13,6 +13,7 @@ from brain_evaluation import response
 from brain_profile_evaluation import MODEL, decide
 from delayed_learning import drain
 from learning_loop import service
+from responses_probe import forward
 
 ARMS = ("direct", "review", "fresh", "persistent", "discovery", "sequential")
 MODELS = ("gpt-6-luna", "gpt-6-sol")
@@ -36,10 +37,26 @@ class Relay:
                 raise RuntimeError("Inference limit")
             allowed = [t for t in request.get("tools", []) if t["function"]["name"] in INTERNAL]
             if self.live:
-                answer = decide(dict(request, tools=allowed), self.usage)
+                messages = request["messages"]
+                if allowed or any(m.get("tool_calls") for m in messages):
+                    answer = decide(dict(request, tools=allowed), self.usage)
+                else:
+                    result = forward(dict(model=MODEL.model, input=messages, store=False,
+                                          reasoning=dict(effort=MODEL.effort), max_output_tokens=768))
+                    self.usage.append(result["usage"])
+                    answer = dict(content="".join(
+                        part["text"] for item in result["output"] if item["type"] == "message"
+                        for part in item["content"] if part["type"] == "output_text"))
             else:
                 self.usage.append({})
-                answer = dict(content="{}")
+                content = "OK"
+                try:
+                    turn = json.loads(request["messages"][-1]["content"])
+                    if isinstance(turn, dict) and turn.get("stage") == "attention":
+                        content = json.dumps(dict(contextId=turn["conversationId"], query="Problem"))
+                except json.JSONDecodeError:
+                    pass
+                answer = dict(content=content)
             for call in answer.get("tool_calls", []):
                 name = call["function"]["name"]
                 if name not in {t["function"]["name"] for t in allowed}:
@@ -82,8 +99,13 @@ def ask(state, arm, prompt, index, row):
         receipt = response(api, f"session-{index}", f"case-{index}", prompt)
         probe.check()
         if receipt["state"] != "handled":
-            raise RuntimeError("Unsettled turn")
-        answer = receipt.get("reply") or ""
+            if receipt["state"] != "failed" or not probe.usage:
+                raise RuntimeError("Unsettled turn")
+            reason = receipt.get("reason")
+            row["failure"] = reason if reason in (
+                "missing_disposition", "invalid_brain_disposition", "invalid_attention",
+                "invalid_attention_output", "invalid_model_output") else "unhandled"
+        answer = (receipt.get("reply") or "") if receipt["state"] == "handled" else ""
         if arm == "discovery":
             row["queued"] = len(drain(api, probe))
             probe.check()
@@ -99,7 +121,7 @@ def ask(state, arm, prompt, index, row):
                          dict(role="user", content="Check the solution. Return only the final answer.")]
             answer = probe.chat(dict(messages=messages))["content"]
             probe.check()
-    row.update(seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
+    row.update(transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
                tokens=sum(u.get("total_tokens", 0) for u in probe.usage), tools=list(probe.tools),
                promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     return answer.strip()
