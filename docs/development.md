@@ -33,6 +33,7 @@ The script ignores `ORUX_STATE` to protect installed data.
 During research on `feature/brain`, run the checks that exercise the change.
 Use a disposable Linux runner with a non-root Host account for commands.
 See the [brain research log](brain-research.md) for experiments and interpretation.
+See the [benchmark records](../benchmarks/README.md) for reproducible baseline results.
 
 For C# changes, build the AI service, run lint and run the unit tests.
 

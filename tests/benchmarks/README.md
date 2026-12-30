@@ -1,5 +1,7 @@
 # Public brain benchmarks
 
+See the [benchmark records](../../benchmarks/README.md) for the dev baseline and comparisons.
+
 Use Python 3.12 on Linux. Build the AI host with the SDK from the repository root.
 Initialise the Xin.Libs submodule before the build.
 
