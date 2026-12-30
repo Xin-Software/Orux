@@ -14,6 +14,7 @@ from brain_profile_evaluation import MODEL, decide
 from delayed_learning import drain
 from learning_loop import service
 from responses_probe import forward
+import decide as native
 
 ARMS = ("direct", "review", "fresh", "persistent", "discovery", "sequential")
 MODELS = ("gpt-6-luna", "gpt-6-sol")
@@ -30,11 +31,26 @@ class Relay:
         self.usage = []
         self.error = None
         self.tools = []
+        self.decision_version = None
+        self.script_route = "DECIDE"
+        self.reset_turn()
+
+    def reset_turn(self):
+        self.route = self.advice = None
+        self.advisers = self.decision_tokens = 0
+        self.delivered = False
 
     def chat(self, request):
         try:
             if self.error or len(self.usage) >= 24:
                 raise RuntimeError("Inference limit")
+            system = [str(m["content"]) for m in request["messages"] if m["role"] == "system"]
+            router = self.decision_version and any(native.ROUTER in s for s in system)
+            adviser = self.decision_version and any(native.ADVISER in s for s in system)
+            if (router or adviser) and request.get("tools"):
+                raise ValueError("Decision workflow requested tools")
+            if self.advice and not adviser:
+                self.delivered |= any(self.advice in str(m["content"]) for m in request["messages"] if m["role"] == "user")
             allowed = [t for t in request.get("tools", []) if t["function"]["name"] in INTERNAL]
             if self.live:
                 messages = request["messages"]
@@ -56,7 +72,19 @@ class Relay:
                         content = json.dumps(dict(contextId=turn["conversationId"], query="Problem"))
                 except json.JSONDecodeError:
                     pass
+                if router:
+                    content = self.script_route
+                if adviser:
+                    content = "Synthetic advice for the current request."
                 answer = dict(content=content)
+            if router or adviser:
+                self.decision_tokens += self.usage[-1].get("total_tokens", 0)
+                if router:
+                    value = answer["content"]
+                    self.route = value if value in ("DIRECT", "DECIDE", "RECONSIDER") else "invalid"
+                else:
+                    self.advisers += 1
+                    self.advice = answer["content"]
             for call in answer.get("tool_calls", []):
                 name = call["function"]["name"]
                 if name not in {t["function"]["name"] for t in allowed}:
@@ -73,7 +101,7 @@ class Relay:
 
 
 @contextmanager
-def session(arm, live):
+def session(arm, live, role=ROLE):
     probe = Relay(live)
     if arm in ("direct", "review"):
         yield probe, None
@@ -82,21 +110,26 @@ def session(arm, live):
         raise RuntimeError("Prepare a dedicated Host account.")
     template = "sequential" if arm == "sequential" else None
     with tempfile.TemporaryDirectory() as root:
-        with service(Path(root), "host", probe, True, role=ROLE, template=template,
-                     window=32768) as (api, _):
+        with service(Path(root), "host", probe, True, role=role, template=template,
+                     extra_workflows=("decide",) if arm in native.ARMS else (), window=32768) as (api, _):
+            if arm in native.ARMS:
+                probe.decision_version = native.install(api, arm)
             if arm == "discovery":
                 api("brain/discovery-install", intake="automatic", hourly=64)
                 api("brain/discovery-control", action="pause")
             yield probe, api
 
 
-def ask(state, arm, prompt, index, row):
+def ask(state, arm, prompt, index, row, *, thread=None):
     probe, api = state
+    probe.reset_turn()
     probe.usage.clear()
     probe.tools.clear()
     started = time.monotonic()
     if api:
-        receipt = response(api, f"session-{index}", f"case-{index}", prompt)
+        receipt = response(api, thread or f"session-{index}", f"case-{index}", prompt)
+        if probe.decision_version:
+            native.observe(api, receipt["runId"], probe, row)
         probe.check()
         if receipt["state"] != "handled":
             if receipt["state"] != "failed" or not probe.usage:

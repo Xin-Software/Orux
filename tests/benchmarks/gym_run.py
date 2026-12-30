@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import hashlib
 import math
 import reasoning_gym
+from decide import ARMS as DECISION_ARMS
 from runner import ARMS, MODELS, ask, configure, emit, session
 
 FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
@@ -31,14 +32,15 @@ def grade(data, entry, answer):
 
 def run(args, family, arm, repeat):
     with ExitStack() as stack:
-        if arm != "fresh":
+        fresh = arm in ("fresh", "decide", "selective")
+        if not fresh:
             state = stack.enter_context(session(arm, args.live))
         for index, entry, data in cases(family, args.profile):
             row = dict(model=args.model, family=family, arm=arm, index=index, repeat=repeat,
                        profile=args.profile, live=args.live, seed=PROFILES[args.profile][0])
             prompt = entry["question"] + "\nReturn only the answer in the requested format."
             with ExitStack() as single:
-                if arm == "fresh":
+                if fresh:
                     state = single.enter_context(session(arm, args.live))
                 answer = ask(state, arm, prompt, index, row)
             if "draft" in row:
@@ -53,7 +55,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--arm", choices=ARMS, nargs="+", default=ARMS)
+    parser.add_argument("--arm", choices=ARMS + DECISION_ARMS, nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
     parser.add_argument("--live", action="store_true")
     args = parser.parse_args()
