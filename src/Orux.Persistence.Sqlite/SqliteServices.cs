@@ -1,3 +1,4 @@
+using Orux.Application.Administration;
 using Orux.Application.Resources;
 using Orux.Application.Runs;
 using Orux.Application;
@@ -86,7 +87,10 @@ public static class SqliteServices
         string? path,
         string? writeOwner = null)
     {
-        services.AddScoped(_ => new SqliteAdministration(path, writeOwner));
+        services.AddScoped(sp => new SqliteAdministration(
+            path,
+            writeOwner,
+            writeOwner == null ? null : sp.GetRequiredService<ProviderRemovalEdit>()));
         services.AddScoped<IAdministrationReader>(
             sp => sp.GetRequiredService<SqliteAdministration>());
         services.AddScoped<ICommandTransaction>(
@@ -104,8 +108,11 @@ internal sealed class SqliteAdministration : IAdministrationReader, ICommandTran
     private readonly SqliteWriteContext? writer;
     private readonly bool writable;
 
-    internal SqliteAdministration(string? path, string? writeOwner)
+    private readonly ProviderRemovalEdit? edit;
+
+    internal SqliteAdministration(string? path, string? writeOwner, ProviderRemovalEdit? edit)
     {
+        this.edit = edit;
         writable = writeOwner != null;
         if (path == null && writable)
             return;
@@ -144,10 +151,20 @@ internal sealed class SqliteAdministration : IAdministrationReader, ICommandTran
         if (!writable)
             throw new InvalidOperationException("Read-only administration session.");
         cancellation.ThrowIfCancellationRequested();
-        // Before first start, the host holds the offline file lock instead.
-        if (writer == null)
-            return operation();
-        return writer.ExecuteCommand(operation, cancellation, recoverable);
+        // The file is the only durable write. Keep admissions excluded until replacement.
+        // Before first start the host holds the offline file lock instead.
+        return writer == null ? ValidateAndApply() : writer.Guard(ValidateAndApply);
+
+        Result<T> ValidateAndApply()
+        {
+            Result<T> result = operation();
+            if (result.IsSuccess)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                edit!.Apply();
+            }
+            return result;
+        }
     }
 
     /// <inheritdoc />

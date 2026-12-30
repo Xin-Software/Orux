@@ -55,6 +55,28 @@ internal sealed class SqliteWriteContext :
         }
     }
 
+    // Reserve the writer while checking references. The ledger stays read-only and
+    // disposing the reservation rolls it back without a commit after the file edit.
+    internal T Guard<T>(Func<T> operation)
+    {
+        lock (Sync)
+        {
+            RequireWritable();
+            if (current != null)
+                throw new InvalidOperationException("Cannot nest a publication reservation.");
+            using SqliteTransaction reservation = db.BeginTransaction(deferred: false);
+            current = reservation;
+            try
+            {
+                return Read(operation);
+            }
+            finally
+            {
+                current = null;
+            }
+        }
+    }
+
     private void RequireWritable()
     {
         if (projectionDepth != 0)

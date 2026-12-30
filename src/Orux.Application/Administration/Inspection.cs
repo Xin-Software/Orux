@@ -6,8 +6,11 @@ namespace Orux.Application.Administration;
 public static class AdministrationServices
 {
     /// <summary>Uses the same buses and transaction middleware as the runtime.</summary>
-    public static void AddAdministration(this IServiceCollection services) =>
+    public static void AddAdministration(this IServiceCollection services)
+    {
+        services.AddScoped<ProviderRemovalEdit>();
         services.AddMessaging(typeof(AdministrationServices).Assembly, administration: true);
+    }
 }
 
 /// <summary>Reads the offline service counters.</summary>

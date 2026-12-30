@@ -12,10 +12,27 @@ public sealed class ProviderConflict(int exitCode, string message) : Exception(m
 /// <summary>Persists the validated configuration edit under the publication lock.</summary>
 public delegate void SaveProviderRemoval();
 
+/// <summary>Stages one file replacement until the command pipeline accepts the edit.</summary>
+public sealed class ProviderRemovalEdit(SaveProviderRemoval save)
+{
+    private bool pending;
+
+    internal void Stage() => pending = true;
+
+    /// <summary>Replaces the file under the publication and admission locks.</summary>
+    public void Apply()
+    {
+        if (!pending)
+            return;
+        pending = false;
+        save();
+    }
+}
+
 /// <summary>Removes an unused provider after checking pinned and dynamic references.</summary>
 public sealed record RemoveProvider(string Name, bool AllowDynamic) : ICommand<bool>;
 
-internal sealed class RemoveProviderHandler(IAdministrationReader store, SaveProviderRemoval save)
+internal sealed class RemoveProviderHandler(IAdministrationReader store, ProviderRemovalEdit edit)
     : ISyncCommandHandler<RemoveProvider, bool>
 {
     /// <inheritdoc />
@@ -25,7 +42,7 @@ internal sealed class RemoveProviderHandler(IAdministrationReader store, SavePro
             throw new ProviderConflict(3, "An unfinished run protects this provider.");
         CheckPublished(command.Name, command.AllowDynamic);
         cancellation.ThrowIfCancellationRequested();
-        save();
+        edit.Stage();
         return Result<bool>.Success(true);
     }
 

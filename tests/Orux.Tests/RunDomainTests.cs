@@ -61,7 +61,10 @@ public sealed class RunDomainTests
         Assert.Null(run.Cancel());
         Assert.Equal(expected ?? initial, run.State);
         string expired = initial == "queued" ? "failed" : expected ?? initial;
-        Assert.Equal(expired, Aggregate.ExpirationState(initial));
+        var timer = Aggregate.Restore("id", "owner", Input, DateTimeOffset.UnixEpoch, initial);
+        Assert.Equal(expected != null, timer.Expire());
+        Assert.Equal(expired, timer.State);
+        Assert.False(timer.Expire());
     }
 
     /// <summary>Active capacity takes precedence if both limits are reached.</summary>

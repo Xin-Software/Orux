@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -72,7 +71,7 @@ public sealed class InvocationTests : IDisposable
                 lifecycle.Expire(parentFirst ? root : child);
                 lifecycle.Expire(parentFirst ? child : root);
                 lifecycle.Expire(child);
-                return Result<int>.Success(0);
+                return Xin.Libs.Results.Result<int>.Success(0);
             },
             default,
             false).Require();

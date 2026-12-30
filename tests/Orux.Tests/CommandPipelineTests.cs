@@ -308,6 +308,29 @@ public sealed class CommandPipelineTests
         }
     }
 
+    /// <summary>Production projects must communicate through their public contracts.</summary>
+    [Fact]
+    public void ProductionBoundaries()
+    {
+        Type[] layers =
+        [
+            typeof(AdmitRun), typeof(Orux.Domain.Runs.Run), typeof(Run),
+            typeof(SqliteWriteContext), typeof(HostApplication),
+        ];
+        foreach (Type layer in layers)
+        {
+            var friends = layer.Assembly.GetCustomAttributes(
+                typeof(System.Runtime.CompilerServices.InternalsVisibleToAttribute),
+                false);
+            foreach (System.Runtime.CompilerServices.InternalsVisibleToAttribute friend in friends)
+                Assert.Equal("Orux.Tests", friend.AssemblyName);
+        }
+        Assert.DoesNotContain(
+            typeof(AdmitRun).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name is "Orux.Hosting" or "Orux.Persistence.Sqlite"
+                or "Orux.Tools" or "Dapper" or "Microsoft.Data.Sqlite");
+    }
+
     /// <summary>Handlers cannot request other handlers, buses or transactions.</summary>
     [Fact]
     public void HandlersRemainIndependent()

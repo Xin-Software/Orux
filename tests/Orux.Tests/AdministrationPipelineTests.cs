@@ -1,3 +1,4 @@
+using Xin.Libs.Results;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
@@ -55,5 +56,41 @@ public sealed class AdministrationPipelineTests : IDisposable
         Assert.True(queries.Get<RequireIdleLedger, bool>(new()).Require());
         Assert.True(commands.Send<RemoveProvider, bool>(request).Require());
         Assert.Equal(1, saves);
+    }
+
+    /// <summary>Middleware can still reject a validated edit before file replacement.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RejectedEditKeepsConfiguration(bool online)
+    {
+        using ApplicationRuntime? db = online ? SqliteDatabase.Open(PathName) : null;
+        int saves = 0;
+        var services = new ServiceCollection();
+        services.AddAdministration();
+        services.AddSqliteAdministration(online ? PathName : null, Protocol.Owner);
+        services.AddSingleton<SaveProviderRemoval>(() => saves++);
+        services.AddScoped<ICommandMiddleware<RemoveProvider, bool>, RejectEdit>();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ICommandBus commands = provider.GetRequiredService<ICommandBus>();
+        var result = commands.Send<RemoveProvider, bool>(new("example", false));
+        Assert.Equal("rejected", result.Error?.Message);
+        Assert.Equal(0, saves);
+    }
+
+    private sealed class RejectEdit : ICommandMiddleware<RemoveProvider, bool>
+    {
+        /// <inheritdoc />
+        public int Order => 200;
+
+        /// <inheritdoc />
+        public async Task<Result<bool>> HandleAsync(
+            RemoveProvider command,
+            Func<RemoveProvider, CancellationToken, Task<Result<bool>>> next,
+            CancellationToken cancellation)
+        {
+            Assert.True((await next(command, cancellation)).Require());
+            return Result<bool>.Failure(new RequestError(409, "rejected"));
+        }
     }
 }
