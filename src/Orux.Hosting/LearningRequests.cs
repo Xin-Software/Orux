@@ -30,9 +30,21 @@ internal sealed partial class DocumentRequests
             new CommitLearningCommand(
                 item,
                 changes,
-                replacement?.Deserialize<Replacement>(Options),
+                ReadReplacement(replacement),
                 embeddings.Model,
                 operation)).Require();
+    }
+
+    private static Replacement? ReadReplacement(JsonElement? replacement)
+    {
+        try
+        {
+            return replacement?.Deserialize<Replacement>(Options);
+        }
+        catch (JsonException)
+        {
+            throw new ApiError(422, "invalid_representation");
+        }
     }
 
     private static DocumentDefinition Definition(JsonElement p) =>

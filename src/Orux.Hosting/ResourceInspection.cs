@@ -22,7 +22,8 @@ internal sealed class ResourceInspection(
             queries.Get<ObjectiveProgressQuery, object>(new ObjectiveProgressQuery(item)).Require(),
             JsonSerializerOptions.Web);
         snapshot["pressure"] = JsonSerializer.SerializeToNode(
-            queries.Get<ResourcePressureQuery, object>(new ResourcePressureQuery()).Require());
+            queries.Get<ResourcePressureQuery, object>(new ResourcePressureQuery()).Require(),
+            JsonSerializerOptions.Web);
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new

@@ -1,3 +1,4 @@
+using Orux.Application.LearningCommands;
 using Orux.Application.DiscoveryCommands;
 using Orux.Application.DocumentQueries;
 using System.Text.Json;
@@ -24,6 +25,20 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Null(EffortComparison.Variation([0, 0]));
         Assert.Equal(0d, EffortComparison.Variation([4, 4]));
         Assert.Equal(0.5d, EffortComparison.Variation([10, 20, 30]));
+    }
+
+    /// <summary>Reject incomplete reflections before recording learning.</summary>
+    [Fact]
+    public void MissingReflectionFieldsRejectTheReplacement()
+    {
+        using SqliteDatabase store = new(Path);
+        BrainReceipt item = Start(store, "reflection");
+        Replacement replacement = JsonSerializer.Deserialize<Replacement>("{}")!;
+        ApiError error = Assert.Throws<ApiError>(() =>
+            store.Commands.Send<CommitLearningCommand, StoredDocument[]>(
+                new(item, [], replacement, null, null)).Require());
+        Assert.Equal(422, error.Status);
+        Assert.Equal("invalid_representation", error.Message);
     }
 
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
