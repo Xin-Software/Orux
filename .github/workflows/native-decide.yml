@@ -59,7 +59,7 @@ jobs:
         run: |
           python -m pip install websocket-client==1.9.0
           dotnet build src/Orux.AI
-      - name: Verify all 36 conditions
+      - name: Verify native calls in 36 conditions
         run: python tests/native_decide.py --profile "$PROFILE" --pair scripted --repeat 1 --model gpt-6-luna
   evaluate:
     needs: [provider, scripted]

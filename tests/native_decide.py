@@ -28,6 +28,9 @@ def install(api, result):
     if not (direct or optional):
         return
     child = json.loads((Path(__file__).parent / "fixtures/decide.json").read_text())
+    reflect = api("workflow/manage/get", id="reflect")["draft"]["design"]
+    model_row = next(r for r in reflect["rows"] if r["kind"] == "Managed Inference")
+    child["rows"][1]["model"] = model_row["model"]
     result["decisionVersion"] = publish(api, child)["basis"]
     binding = "workflow:decide@" + result["decisionVersion"]
     draft = api("workflow/manage/get", id="orux-brain")["draft"]

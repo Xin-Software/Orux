@@ -65,8 +65,7 @@
       "value": {
         "kind": "template",
         "value": "{{ports.entry.done}}"
-      },
-      "model": "check"
+      }
     },
     {
       "id": "reply",
