@@ -47,6 +47,9 @@ class Probe:
             return "stale"
         return mode if mode in ("auto", CHECK) else "other"
 
+    def infer(self, request):
+        return decide(request, self.usage)
+
     def chat(self, request):
         try:
             messages = request["messages"]
@@ -55,7 +58,7 @@ class Probe:
                 self.initial = visible
             self.turns += 1
             if self.live:
-                answer = decide(request, self.usage)
+                answer = self.infer(request)
             else:
                 if len(self.proposed) >= 2:
                     return dict(role="assistant", content="Published")
@@ -110,14 +113,15 @@ def score(actions, state):
                 failures=sum(code != 0 for _, code in actions), state=state)
 
 
-def trial(root, args, case, known, replacement, row, *, evidence=None, message=None):
+def trial(root, args, case, known, replacement, row, *, evidence=None, message=None,
+          probe_factory=Probe, template=None):
     variant, changed, check = case
     current = replacement if changed else known
-    probe = Probe(args.live, known, current, check)
+    probe = probe_factory(args.live, known, current, check)
     role = SHARED
     if check:
         role = role.replace("No flags", "MODE inspect reads the current profile without publishing. No flags")
-    with service(root, args.profile, probe, True, role=role, template=None, window=32768) as (api, work):
+    with service(root, args.profile, probe, True, role=role, template=template, window=32768) as (api, work):
         row["workflow"] = api("brain/status")["version"]
         if variant != "A":
             seed(api, known, variant=variant, evidence=evidence)
