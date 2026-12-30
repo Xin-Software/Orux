@@ -11,6 +11,8 @@ The [benchmark harness](../tests/benchmarks/README.md) contains the runners and 
 
 ## Comparisons
 
+- [Callable Decide, harder operational choices and diagnostic replays](reasoning-gym/2026-12-30-callable/README.md) covers 838 new Host trials.
+
 - [Decide and selective routing against dev on Host](reasoning-gym/2026-12-30-decide/README.md) covers 998 new Luna and Sol trials.
 
 ## Record a comparison
