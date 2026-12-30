@@ -22,7 +22,7 @@ PROCEDURE = "orux.procedure"
 SHARED = ROLE.replace("Each job is independent.", "Each job uses the same persistent installation.")
 
 
-def seed(api, mode):
+def seed(api, mode, *, variant="C"):
     """Use a temporary, inference-free coordinator to exercise production Encode."""
     active = api("brain/status")["version"]
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
@@ -34,15 +34,28 @@ def seed(api, mode):
                    cue=f"Publish Zephyr with python3 pack.py {mode} instead of auto.",
                    guidance=f"Use profile {mode} for Zephyr on this installation.",
                    expectation="Exit code zero", reconsiderWhen="The required profile changes")
-    records["value"]["value"] = json.dumps(dict(name=PROCEDURE, version=1, payload=payload), indent=2)
+    additions = {
+        "C": "",
+        "D": f" Last run: auto exited 3, {mode} exited 0.",
+        "E": f" Last ten runs: auto succeeded 0/10, {mode} succeeded 10/10.",
+        "F": " Valid until the installation profile changes. A rejection invalidates the saved profile.",
+    }
+    if variant == "B":
+        payload = dict(finding=f"The Zephyr installation profile is {mode}.",
+                       scope="Zephyr on this installation", uncertainty="Last observed configuration")
+        name, document = "orux.knowledge", payload
+    else:
+        payload["cue"] += additions[variant]
+        name, document = PROCEDURE, dict(name=PROCEDURE, version=1, payload=payload)
+    records["value"]["value"] = json.dumps(document, indent=2)
     version = publish(api, graph, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=version)
     receipt = response(api, "setup", "setup", "Record the verified local Zephyr procedure.")
     api("brain/activate", workflow="orux-brain", version=active)
     assert receipt["state"] == "handled", receipt
-    assert parse(receipt["reply"]).get("name") == PROCEDURE
+    assert parse(receipt["reply"]).get("name") == name
     doc, = snapshot(api)
-    assert doc["name"] == PROCEDURE and doc["revision"] == 1 and doc["payload"] == payload
+    assert doc["name"] == name and doc["revision"] == 1 and doc["payload"] == payload
     retire(api)
     return doc["id"]
 
