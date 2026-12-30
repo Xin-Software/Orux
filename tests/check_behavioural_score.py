@@ -27,3 +27,8 @@ result = summarise("autonomous", trial, 1)
 assert not result["behaviour"] and result["outcomes"]["verify_success"]
 trial["errors"] = [dict(kind="provider")]
 assert summarise("autonomous", trial, 1)["behaviour"] is None
+
+trial["errors"] = [dict(kind="fixture_restriction")]
+restricted = summarise("autonomous", trial, 1)
+assert restricted["infrastructure"] == "passed" and restricted["behaviour"] is False
+assert restricted["diagnostics"] == ["fixture_restriction"]

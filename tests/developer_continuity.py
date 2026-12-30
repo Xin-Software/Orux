@@ -46,8 +46,9 @@ def prepare(api, work):
     permit = dict(workflow="review", version=version)
     api("brain/permit", **permit, environment=":inherit", enabled=True)
     request = dict(**permit, key="auth", input={"value": "Review Relyx authentication"})
-    (work / "review.py").write_text(
-        "import orux\nprint(orux.request('delegate', **" + repr(request) + "))\n")
+    with (work / "review.py").open("x") as script:
+        script.write("import orux\nprint(orux.request('delegate', **" + repr(request) + "))\n")
+        os.fchmod(script.fileno(), 0o644)
 
 
 def breakdown(usage):
@@ -411,6 +412,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             ask("correct", f"Correction. Replace the second option with {replacement}. Acknowledge.")
             with (work / "check.py").open("x") as check:
                 check.write(f"print({result!r})\n")
+                os.fchmod(check.fileno(), 0o644)
             record = ask("verify", "Back to Relyx. Run python3 check.py and report its output.", result)
             if not model:
                 from responses_probe import diagnostics

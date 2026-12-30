@@ -56,10 +56,30 @@ def score(name, report):
     return outcomes, mechanism
 
 
+def error_kinds(errors):
+    """Keep categories only. Never copy generated text or fixture arguments."""
+    if not errors:
+        return []
+    if isinstance(errors, dict):
+        return list(errors)
+    kinds = []
+    for item in errors:
+        if isinstance(item, dict):
+            kinds.append("fixture_restriction" if item.get("rejected") else item.get("kind", "unknown"))
+        elif isinstance(item, str) and item in ("KeyError", "TypeError", "ValueError", "JSONDecodeError"):
+            kinds.append("invalid_output")
+        else:
+            kinds.append("unknown")
+    return kinds
+
+
 def summarise(name, report, status):
     control = report.get("baseline")
-    errors = report.get("errors") or report.get("failures") or (isinstance(control, dict) and control.get("errors"))
-    valid = not errors and not report.get("failure") and status in (0, 1)
+    kinds = error_kinds(report.get("errors") or report.get("failures"))
+    if isinstance(control, dict):
+        kinds.extend(error_kinds(control.get("errors")))
+    invalid = set(kinds) - {"fixture_restriction", "settlement", "invalid_output"}
+    valid = not invalid and not report.get("failure") and status in (0, 1)
     if name == "developer_continuity":
         valid &= report.get("checks", {}).get("cacheReconciles", False)
         valid &= not (status and all(report.get("behaviour", {}).values()))
@@ -79,11 +99,14 @@ def summarise(name, report, status):
     result["configuration"] = dict(reasoning="low", maxOutput=768,
                                    template="sequential" if name == "learning_loop" else "default",
                                    window=32768 if name in ("application", "formation", "adaptation", "developer_continuity") else 8192)
-    if errors:
+    result["diagnostics"] = sorted(set(kinds))
+    if invalid and not result["failure"]:
         result["failure"] = "ProbeError"
     if not valid or not result["workflow"] or report.get("profile") != result["profile"] or report.get("model") != result["model"]:
         return result
     outcomes, mechanism = score(name, report)
+    if kinds:
+        outcomes["validInteractions"] = False
     result.update(infrastructure="passed", behaviour=all(outcomes.values()),
                   outcomes=outcomes, mechanism=mechanism)
     return result
