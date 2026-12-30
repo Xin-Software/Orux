@@ -16,7 +16,7 @@ public sealed class PromiseLedger
     private readonly IQueryBus queries;
     private readonly Catalog catalog;
     private readonly BrainProfiles profiles;
-    private readonly ConversationAttention attention;
+    private readonly SubjectCapture subjectCapture;
 
     internal PromiseLedger(
         ICommandBus commands,
@@ -25,7 +25,7 @@ public sealed class PromiseLedger
         IQueryBus queries,
         Catalog catalog,
         BrainProfiles profiles,
-        ConversationAttention attention)
+        SubjectCapture subjectCapture)
     {
         this.commands = commands;
         this.documentData = documentData;
@@ -33,7 +33,7 @@ public sealed class PromiseLedger
         this.queries = queries;
         this.catalog = catalog;
         this.profiles = profiles;
-        this.attention = attention;
+        this.subjectCapture = subjectCapture;
     }
 
     internal bool InsertPromise(BrainReceipt source, string id, BrainPromise promise)
@@ -49,7 +49,7 @@ public sealed class PromiseLedger
         bool inserted = promiseData.Insert(source, id, proposal);
         if (inserted && promise.Procedure is { } procedure)
             CheckForecastProcedure(source.RunId!, procedure);
-        attention.CaptureSubject(ReviewPrefix + id, source.RunId!);
+        subjectCapture.CaptureSubject(ReviewPrefix + id, source.RunId!);
         return inserted;
     }
 

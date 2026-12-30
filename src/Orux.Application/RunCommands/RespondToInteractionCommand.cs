@@ -16,7 +16,7 @@ internal sealed class RespondToInteractionHandler(
     IExecutionStore executionStore,
     IExecutionChanges changes,
     InteractionReader reader,
-    LedgerRunLifecycle ledger)
+    ExecutionLifecycle executionLifecycle)
     : ISyncCommandHandler<RespondToInteractionCommand, Decision>
 {
     /// <inheritdoc />
@@ -46,7 +46,7 @@ internal sealed class RespondToInteractionHandler(
         executionStore.ResolveQuestion(id, response, message.Key, owner);
         changes.DescendantProjectionChanged(interaction.RunId);
         if ((string?)executionStore.GetStateById(interaction.RunId) == "suspended")
-            ledger.Change(
+            executionLifecycle.Change(
                 interaction.RunId,
                 "resuming");
         return Result<Decision>.Success(reader.Questions(owner, id, null).Single());

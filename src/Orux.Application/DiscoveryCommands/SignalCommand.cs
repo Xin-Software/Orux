@@ -12,7 +12,7 @@ internal sealed record SignalCommand(
     : ICommand<object>;
 
 internal sealed class SignalHandler(
-    PersonalLearning personal,
+    LearningReads learningReads,
     DocumentLibrary Documents,
     IDiscoveryStore discoveryStore)
     : ISyncCommandHandler<SignalCommand, object>
@@ -21,7 +21,7 @@ internal sealed class SignalHandler(
     public Result<object> Handle(SignalCommand message, CancellationToken cancellation)
     {
         StoredDocument doc = Documents.ReadDocument("local", message.Id);
-        if (!HasSupport(doc) || !personal.ReadRevision(message.Item, doc)
+        if (!HasSupport(doc) || !learningReads.ReadRevision(message.Item, doc)
             || doc.Revision != (long?)message.Request["revision"])
             throw new ApiError(409, "evidence_conflict");
         int added = discoveryStore.Signal(

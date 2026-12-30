@@ -13,6 +13,7 @@ public sealed record PersonalDefinitionCommand(
 
 internal sealed class PersonalDefinitionHandler(
     ActivationReader activationReader,
+    LearningTypes learningTypes,
     LearningChanges Changes)
     : ISyncCommandHandler<PersonalDefinitionCommand, DocumentDefinition>
 {
@@ -28,7 +29,7 @@ internal sealed class PersonalDefinitionHandler(
         string digest = Convert.ToHexString(
             SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition)));
         if (Changes.ReplayLearning(item.EventId, message.Operation, digest) == null)
-            Changes.LearnType(
+            learningTypes.LearnType(
                 item.EventId,
                 new(definition.Name, definition.Version, default),
                 definition);

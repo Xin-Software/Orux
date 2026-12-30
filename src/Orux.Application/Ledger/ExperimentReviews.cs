@@ -12,10 +12,9 @@ internal sealed class ExperimentReviews(
     IPromiseReader promiseData,
     ILedgerSynchronization synchronization,
     Catalog Catalog,
-    DiscoveryCycle Discovery,
-    PromiseLedger PromiseLedger) : IExperimentReviewsProjection
+    PromiseLedger PromiseLedger,
+    DiscoveryQueue discoveryQueue) : IExperimentReviewsProjection
 {
-
     // Pin the review policy to the coordinator that created the experiment.
     internal bool BackgroundExperiment(string version, string? kind) =>
         kind == "expectation" && Catalog.DesignFor(version)?.Rows.Any(
@@ -40,7 +39,7 @@ internal sealed class ExperimentReviews(
     internal void QueueExperiment(string origin, string reference)
     {
         brainData.QueueExperiment(reference);
-        Discovery.OfferDiscovery(new(origin, "prediction", reference));
+        discoveryQueue.OfferDiscovery(new(origin, "prediction", reference));
     }
 
     internal BrainDisposition CheckVerdict(
@@ -88,7 +87,7 @@ internal sealed class ExperimentReviews(
             && promiseData.GetEvaluationById(id) is not string)
             PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
         brainData.CloseExperiment(reference, verdict.Reply, verdict.Reason);
-        Discovery.OfferReview(review, verdict);
+        discoveryQueue.OfferReview(review, verdict);
     }
 
     /// <inheritdoc />

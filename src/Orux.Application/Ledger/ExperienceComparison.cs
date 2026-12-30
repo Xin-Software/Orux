@@ -34,7 +34,7 @@ public sealed partial class EffortHistory
                 .Distinct().Select(id => Documents.ReadDocument("local", id))
                 .Where(d => d.EvidenceEvents != null);
             StoredDocument[] documents = FitEvidence(candidates, limit, 8192);
-            Personal.RecordLearningReads(item, documents);
+            learningReads.RecordLearningReads(item, documents);
             string[] events = documents.SelectMany(d => d.EvidenceEvents!)
                 .Distinct().Take(64).ToArray();
             return new { topic, documents, experiences = RelatedEpisodes(topic, events, limit) };

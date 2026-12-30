@@ -15,8 +15,8 @@ internal static class BrainRegistration
         services.AddSingleton(sp => new BrainDispatch(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<Catalog>(),
-            sp.GetRequiredService<DiscoveryCycle>(),
-            sp.GetRequiredService<BrainCycle>()));
+            sp.GetRequiredService<BrainCycle>(),
+            sp.GetRequiredService<DiscoveryDelivery>()));
         services.AddSingleton(sp => new BrainInbox(
             sp.GetRequiredService<IBrainReader>(),
             sp.GetRequiredService<ICommandBus>(),
@@ -24,8 +24,8 @@ internal static class BrainRegistration
         services.AddSingleton(sp => new BrainProfiles(
             sp.GetRequiredService<IBrainReader>(),
             sp.GetRequiredService<ISessionStateStore>(),
-            sp.GetRequiredService<WorkflowCalls>(),
-            sp.GetRequiredService<Catalog>()));
+            sp.GetRequiredService<Catalog>(),
+            sp.GetRequiredService<TaskSessionReader>()));
         services.AddSingleton(sp => new BrainStimulus(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IExecutionReader>(),
@@ -33,11 +33,11 @@ internal static class BrainRegistration
             sp.GetRequiredService<IQueryBus>(),
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<ConversationAttention>(),
-            sp.GetRequiredService<WorkflowCalls>(),
             sp.GetRequiredService<DocumentLibrary>(),
             sp.GetRequiredService<MemoryRecallIndex>(),
             sp.GetRequiredService<BeliefRevision>(),
-            sp.GetRequiredService<PersonalLearning>()));
+            sp.GetRequiredService<WorkflowSubscriptions>(),
+            sp.GetRequiredService<LearningReads>()));
         services.AddSingleton(sp => new PromiseLedger(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IDocumentReader>(),
@@ -45,6 +45,6 @@ internal static class BrainRegistration
             sp.GetRequiredService<IQueryBus>(),
             sp.GetRequiredService<Catalog>(),
             sp.GetRequiredService<BrainProfiles>(),
-            sp.GetRequiredService<ConversationAttention>()));
+            sp.GetRequiredService<SubjectCapture>()));
     }
 }

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
@@ -93,18 +92,6 @@ public sealed partial class LedgerSessions
     public Run ContinueSession(string owner, string session, string run) =>
         commands.Send<ContinueSessionCommand, Run>(
             new ContinueSessionCommand(owner, session, run)).Require();
-
-    internal Run ReleaseBlocker(string owner, string session, string run)
-    {
-        if (BlockingRun(owner, session) != run)
-            throw new ApiError(409, "session_blocker_changed");
-        if (Tools.CheckoutTree(run).Any(
-            member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)))
-            throw new ApiError(409, "execution_still_active");
-        Tools.ReleaseCheckout(run);
-        RetireContexts(run);
-        return Runs.Get(owner, run);
-    }
 
     /// <summary>Updates the title or archived status of a session.</summary>
     public RunSession LabelSession(

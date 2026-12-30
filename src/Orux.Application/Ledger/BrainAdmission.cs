@@ -9,12 +9,12 @@ internal sealed class BrainAdmission(
     IBrainStore brainData,
     GrantAuthority Access,
     BudgetPolicy Budget,
-    DiscoveryCycle Discovery,
     ExecutionLimits Limits,
     LedgerAccounting accounting,
     ReviewQueue Reviews,
     BrainStimulus Stimuli,
-    LedgerRunLifecycle Runs)
+    LedgerRunLifecycle Runs,
+    DiscoveryAssignments assignments)
 {
     internal Submission PrepareActivation(BrainConfig config, BrainReceipt next)
     {
@@ -42,7 +42,7 @@ internal sealed class BrainAdmission(
     {
         if (input.BrainEvent is string id && IsDiscovery(id))
         {
-            Discovery.ClaimDiscovery(input, run);
+            assignments.ClaimDiscovery(input, run);
             if (!accounting.AdmitOperating(run))
                 throw new ApiError(409, "brain_changed");
             return;

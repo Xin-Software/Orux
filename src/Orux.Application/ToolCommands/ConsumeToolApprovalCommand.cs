@@ -15,7 +15,8 @@ internal sealed class ConsumeToolApprovalHandler(
     Catalog Catalog,
     IDispatchStore dispatchStore,
     IExecutionChanges changes,
-    LedgerToolOperations ledger)
+    LocalCallAdmission localCallAdmission,
+    ToolProposals toolProposals)
     : ISyncCommandHandler<ConsumeToolApprovalCommand, int>
 {
     /// <inheritdoc />
@@ -26,8 +27,9 @@ internal sealed class ConsumeToolApprovalHandler(
         if (block?.Run != run)
             throw new InvalidOperationException("tool_approval_required");
         string id = ToolInvocationScope.ApprovalId ?? block.Value.Visit;
-        (string _, string? digest) = ledger.ToolProposal(run, id, message.Tool, message.Arguments);
-        if (!ledger.OperationAdmitted(
+        (string _, string? digest) =
+            toolProposals.ToolProposal(run, id, message.Tool, message.Arguments);
+        if (!localCallAdmission.OperationAdmitted(
             run) || !dispatchStore.ConsumeApproval(
                             message.Call,
                             digest,

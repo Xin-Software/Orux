@@ -12,9 +12,9 @@ internal sealed class Settlement(
     IQueryBus queries,
     LedgerRunLifecycle runs,
     ProcedureAuthority learning,
-    DecisionJournal journal,
-    LedgerToolOperations tools,
-    ExecutionLimits limits)
+    ExecutionLimits limits,
+    DecisionRecovery decisionRecovery,
+    AllowanceWait allowanceWait)
 {
     internal bool SettleBrain(BrainReceipt pending)
     {
@@ -30,9 +30,9 @@ internal sealed class Settlement(
         }
         string? reply = run.Result is { ValueKind: JsonValueKind.String } text
             ? text.GetString() : null;
-        if (journal.RecoverDecision(pending, run) is string saved)
+        if (decisionRecovery.RecoverDecision(pending, run) is string saved)
             return SettleDecision(pending, run, saved);
-        if (run.State == "failed" && tools.AwaitAllowance(pending, run))
+        if (run.State == "failed" && allowanceWait.AwaitAllowance(pending, run))
             return true;
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {

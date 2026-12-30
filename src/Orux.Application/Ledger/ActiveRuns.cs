@@ -18,5 +18,5 @@ public sealed partial class LedgerRunLifecycle
 
     /// <summary>Checks whether the run or a descendant has an uncertain outcome.</summary>
     public bool Ambiguous(string run) =>
-        queries.Get<AmbiguousQuery, bool>(new AmbiguousQuery(run)).Require();
+        runStatus.Ambiguous(run);
 }

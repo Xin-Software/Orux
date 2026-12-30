@@ -8,19 +8,19 @@ public sealed class BrainDispatch
 {
     private readonly ICommandBus commands;
     private readonly Catalog Catalog;
-    private readonly DiscoveryCycle Discovery;
     private readonly BrainCycle BrainCycle;
+    private readonly DiscoveryDelivery discoveryDelivery;
 
     internal BrainDispatch(
         ICommandBus commands,
         Catalog Catalog,
-        DiscoveryCycle Discovery,
-        BrainCycle BrainCycle)
+        BrainCycle BrainCycle,
+        DiscoveryDelivery discoveryDelivery)
     {
         this.commands = commands;
         this.Catalog = Catalog;
-        this.Discovery = Discovery;
         this.BrainCycle = BrainCycle;
+        this.discoveryDelivery = discoveryDelivery;
     }
 
     /// <summary>Advances the current brain activation.</summary>
@@ -30,7 +30,7 @@ public sealed class BrainDispatch
         try
         {
             if (Catalog.Activities.ContainsKey("Managed Agent"))
-                input = BrainCycle.Next() ?? Discovery.NextDiscovery();
+                input = BrainCycle.Next() ?? discoveryDelivery.NextDiscovery();
             if (input != null)
                 admit(input);
         }

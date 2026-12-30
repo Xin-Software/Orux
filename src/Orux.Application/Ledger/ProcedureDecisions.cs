@@ -14,10 +14,8 @@ internal sealed partial class ProcedureAuthority(
     IWorkflowStore workflowData,
     GrantAuthority Access,
     Catalog Catalog,
-    Func<DecisionJournal> getJournal)
+    DecisionJournal Journal)
 {
-    private DecisionJournal Journal => getJournal();
-
     internal static string Fingerprint(string proposal) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal)));
 

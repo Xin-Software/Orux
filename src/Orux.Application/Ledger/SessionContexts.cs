@@ -86,7 +86,8 @@ public sealed partial class LedgerSessions
         if (schema == null || destination.StartsWith("session/", StringComparison.Ordinal)
             || !name.StartsWith("vars.session.", StringComparison.Ordinal))
             return false;
-        WorkflowDesign? graph = Catalog.DesignFor(Blocks.BlockVersion(destination.Split('/')[0]));
+        WorkflowDesign? graph = Catalog.DesignFor(
+            executionData.GetVersionById(destination.Split('/')[0])!);
         WorkflowVariable? declaration = graph?.Data?.Variables.FirstOrDefault(v => v.Key == name);
         return declaration != null
             && !JsonElement.DeepEquals(

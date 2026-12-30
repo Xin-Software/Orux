@@ -13,13 +13,13 @@ internal sealed record ReconcileDiscoveryCommand(
 
 internal sealed class ReconcileDiscoveryHandler(
     ExperimentReviews experiments,
-    DiscoveryCycle ledger)
+    DiscoveryAssignments assignments)
     : ISyncCommandHandler<ReconcileDiscoveryCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ReconcileDiscoveryCommand message, CancellationToken cancellation)
     {
-        int changed = ledger.CompleteDiscovery(
+        int changed = assignments.CompleteDiscovery(
             message.Run.RunId,
             message.State,
             message.Detail,

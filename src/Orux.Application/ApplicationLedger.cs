@@ -5,6 +5,7 @@ namespace Orux.Application;
 /// <summary>Owns the application runtime and its ledger lifetime.</summary>
 public abstract partial class ApplicationLedger : IDisposable
 {
+    private readonly RunSignals signals;
     private readonly ILedgerConnection storage;
     private readonly Microsoft.Extensions.DependencyInjection.ServiceProvider messages;
 
@@ -40,13 +41,14 @@ public abstract partial class ApplicationLedger : IDisposable
             this.captureEvidence = captureEvidence;
             this.clock = clock ?? TimeProvider.System;
             messages = CreateServices();
+            signals = Resolve<RunSignals>();
             Runs = Resolve<LedgerRunLifecycle>();
             storage.Initialize(
                 Catalog.Access.Owner,
                 Memory.IndexDialogueLinks,
-                Tools.ReleaseIfIdle,
+                Resolve<SessionCheckouts>().ReleaseIfIdle,
                 Catalog.Access.RefreshEnvironments == null ? null : Access.RecoverEnvironments);
-            Active.CancellationSettled += Runs.Wake;
+            Active.CancellationSettled += signals.Wake;
         }
         catch
         {
@@ -60,8 +62,8 @@ public abstract partial class ApplicationLedger : IDisposable
     public void Dispose()
     {
         messages.Dispose();
-        Active.CancellationSettled -= Runs.Wake;
+        Active.CancellationSettled -= signals.Wake;
         storage.Dispose();
-        Runs.Stop();
+        signals.Stop();
     }
 }

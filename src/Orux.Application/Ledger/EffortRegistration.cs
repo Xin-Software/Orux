@@ -18,12 +18,12 @@ internal static class EffortRegistration
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<ITaskStore>(),
             sp.GetRequiredService<IUsageReader>(),
-            sp.GetRequiredService<WorkflowCalls>(),
             sp.GetRequiredService<Catalog>(),
             sp.GetRequiredService<DocumentLibrary>(),
-            sp.GetRequiredService<Func<PersonalLearning>>(),
             sp.GetRequiredService<ExecutionLimits>(),
-            sp.GetRequiredService<LedgerAccounting>()));
+            sp.GetRequiredService<LedgerAccounting>(),
+            sp.GetRequiredService<WorkflowPolicy>(),
+            sp.GetRequiredService<LearningReads>()));
         services.AddSingleton(sp => new BudgetPolicy(
             sp.GetRequiredService<IBrainReader>(),
             sp.GetRequiredService<IExecutionChanges>(),

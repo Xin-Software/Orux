@@ -12,8 +12,8 @@ internal sealed class RunSetup(
     EffortHistory Effort,
     BrainAdmission AdmissionQueue,
     ISessionStateStore checkouts,
-    LedgerToolOperations Tools,
-    LedgerRunLifecycle runs) : IRunSetup
+    ResourceGrants resourceGrants,
+    RunSignals runSignals) : IRunSetup
 {
     public string? RefreshPolicy()
     {
@@ -43,10 +43,10 @@ internal sealed class RunSetup(
         }
 
         if (Catalog.Access.For(owner) is { } grants)
-            Tools.SaveScope(id, "", grants);
-        Tools.SaveProviderSnapshot(id, owner);
+            resourceGrants.SaveScope(id, "", grants);
+        resourceGrants.SaveProviderSnapshot(id, owner);
         executionChanges.Changed(id);
-        commits.AfterCommit(runs.Wake);
+        commits.AfterCommit(runSignals.Wake);
     }
 }
 

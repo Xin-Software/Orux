@@ -8,7 +8,7 @@ public sealed record CreateGrantCommand(string? Caller, Grant Requested)
     : ICommand<object>;
 
 internal sealed class CreateGrantHandler(
-    LedgerToolOperations tools,
+    CommandGrants commandGrants,
     IBrainStore brainStore,
     IGrantStore grantStore,
     GrantAuthority ledger)
@@ -29,7 +29,7 @@ internal sealed class CreateGrantHandler(
         if (grant.ApproveCustomBrain)
             grantStore.ApproveCustomBrain(grant.Id);
         if (grant.Command != null)
-            tools.BindCommand(grant.Id, grant.Command);
+            commandGrants.BindCommand(grant.Id, grant.Command);
         return Result<object>.Success(new { token, grant });
     }
 }

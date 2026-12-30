@@ -15,7 +15,7 @@ internal sealed class CommitDispositionHandler(
     LedgerConversation Conversation,
     ProcedureAuthority Procedures,
     DecisionJournal Journal,
-    DiscoveryCycle Discovery,
+    DiscoveryQueue discoveryQueue,
     BrainDispositionStore ledger)
     : ISyncCommandHandler<CommitDispositionCommand, bool>
 {
@@ -42,7 +42,7 @@ internal sealed class CommitDispositionHandler(
             Journal.ApplyCommitments(pending, disposition);
         if (disposition.State == "deferred")
             Attention.CheckOperatingLease(run.RunId);
-        Discovery.OfferExperience(pending, disposition);
+        discoveryQueue.OfferExperience(pending, disposition);
         brainStore.ClearDecision(run.RunId);
         if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
             brainStore.Save(config with { Failures = 0 });

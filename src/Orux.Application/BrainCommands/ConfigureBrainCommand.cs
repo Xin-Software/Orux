@@ -15,7 +15,7 @@ internal sealed class ConfigureBrainHandler(
     IBrainStore brainStore,
     ICommitActions commit,
     DiscoveryCycle Discovery,
-    LedgerRunLifecycle Runs,
+    RunSignals runSignals,
     BrainConfiguration ledger)
     : ISyncCommandHandler<ConfigureBrainCommand, int>
 {
@@ -38,7 +38,7 @@ internal sealed class ConfigureBrainHandler(
                 -1,
                 null,
                 paused: false);
-            commit.AfterCommit(() => Runs.discoveryReady.TrySetResult());
+            commit.AfterCommit(runSignals.SignalDiscovery);
         }
         return Result<int>.Success(saved);
     }

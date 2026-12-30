@@ -8,19 +8,19 @@ public sealed class BrainProfiles
 {
     private readonly IBrainReader brainData;
     private readonly ISessionStateStore sessionData;
-    private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
+    private readonly TaskSessionReader taskSessionReader;
 
     internal BrainProfiles(
         IBrainReader brainData,
         ISessionStateStore sessionData,
-        WorkflowCalls Calls,
-        Catalog Catalog)
+        Catalog Catalog,
+        TaskSessionReader taskSessionReader)
     {
         this.brainData = brainData;
         this.sessionData = sessionData;
-        this.Calls = Calls;
         this.Catalog = Catalog;
+        this.taskSessionReader = taskSessionReader;
     }
 
     /// <summary>Lists the configured profiles.</summary>
@@ -109,7 +109,7 @@ public sealed class BrainProfiles
         BrainProfile profile = RequireProfile(name);
         if (profile.Revision != row.Revision)
             throw new InvalidOperationException("environment_revision_changed");
-        if (CommandProfile(run) != name && !Calls.ApprovedTaskSession(run, row.Session))
+        if (CommandProfile(run) != name && !taskSessionReader.ApprovedTaskSession(run, row.Session))
             throw Denied();
         return new(row.Session, row.Id, row.Revision, null, true, status.PotentiallyModified)
         {

@@ -17,11 +17,11 @@ public sealed class BrainStimulus : IBrainStimulusProjection
     private readonly IQueryBus queries;
     private readonly ILedgerSynchronization synchronization;
     private readonly ConversationAttention Attention;
-    private readonly WorkflowCalls Calls;
     private readonly DocumentLibrary Documents;
     private readonly MemoryRecallIndex Memory;
     private readonly BeliefRevision Beliefs;
-    private readonly PersonalLearning Personal;
+    private readonly WorkflowSubscriptions workflowSubscriptions;
+    private readonly LearningReads learningReads;
 
     internal BrainStimulus(
         ICommandBus commands,
@@ -30,11 +30,11 @@ public sealed class BrainStimulus : IBrainStimulusProjection
         IQueryBus queries,
         ILedgerSynchronization synchronization,
         ConversationAttention Attention,
-        WorkflowCalls Calls,
         DocumentLibrary Documents,
         MemoryRecallIndex Memory,
         BeliefRevision Beliefs,
-        PersonalLearning Personal)
+        WorkflowSubscriptions workflowSubscriptions,
+        LearningReads learningReads)
     {
         this.commands = commands;
         this.executionData = executionData;
@@ -42,13 +42,12 @@ public sealed class BrainStimulus : IBrainStimulusProjection
         this.queries = queries;
         this.synchronization = synchronization;
         this.Attention = Attention;
-        this.Calls = Calls;
         this.Documents = Documents;
         this.Memory = Memory;
         this.Beliefs = Beliefs;
-        this.Personal = Personal;
+        this.workflowSubscriptions = workflowSubscriptions;
+        this.learningReads = learningReads;
     }
-
 
     private object? CurrentWork(BrainReceipt item)
     {
@@ -93,7 +92,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
                     : null,
                 currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
-                    ? Calls.OutstandingWork(next.ConversationId) : null,
+                    ? workflowSubscriptions.OutstandingWork(next.ConversationId) : null,
                 beliefs = evidence.OfType<Belief>().Select(
                     b => new
                     {
@@ -182,7 +181,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
             if (item.RunId != null && !retrieve)
                 _ = commands.Send<RecallStimulusCommand, int>(
             new RecallStimulusCommand(item, retain)).Require();
-            Personal.RecordLearningReads(
+            learningReads.RecordLearningReads(
                 item,
                 selected.Select(c => c.Content).OfType<StoredDocument>());
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);

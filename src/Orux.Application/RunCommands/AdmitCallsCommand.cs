@@ -13,13 +13,15 @@ internal sealed record AdmitCallsCommand(
 
 internal sealed class AdmitCallsHandler(
     Catalog Catalog,
-    LedgerToolOperations Tools,
+    EnvironmentSelection environmentSelection,
+    LocalCallAdmission localCallAdmission,
+    ResourceGrants resourceGrants,
     ReadInvocationsReader readInvocationsReader,
     IExecutionStore executionStore,
-    IGrantStore grantStore,
     IExecutionChanges changes,
     RunCreation creation,
-    WorkflowCalls ledger)
+    ChildAdmission childAdmission,
+    WorkflowValidation workflowValidation)
     : ISyncCommandHandler<AdmitCallsCommand, List<Invocation>>
 {
     /// <inheritdoc />
@@ -38,7 +40,7 @@ internal sealed class AdmitCallsHandler(
             || calls.Select(c => c.Key).Distinct().Count() != calls.Count
         )
             throw new InvalidDataException("invalid_call_batch");
-        if (!Tools.OperationAdmitted(
+        if (!localCallAdmission.OperationAdmitted(
             parent))
             throw new InvalidOperationException(
                 "caller_unavailable");
@@ -53,12 +55,13 @@ internal sealed class AdmitCallsHandler(
                 executionStore.GetDepthByChild(parent)) + 1;
         foreach (WorkflowCall call in calls)
         {
-            CallableWorkflow target = ledger.ValidateCall(parent, call);
-            if (ledger.ExistingCall(parent, visit, bookmark, call, target))
+            CallableWorkflow target = workflowValidation.ValidateCall(parent, call);
+            if (workflowValidation.ExistingCall(parent, visit, bookmark, call, target))
                 continue;
             if (creation.Capacity.Rejection != null)
                 throw new InvalidOperationException("invocation_limit");
-            ledger.CheckCallLimits(parent, executionStore.BudgetRoot(parent), depth, tools);
+            workflowValidation.CheckCallLimits(
+                parent, executionStore.BudgetRoot(parent), depth, tools);
             var input = new Submission(
                 target.Workflow,
                 target.Version,
@@ -67,7 +70,7 @@ internal sealed class AdmitCallsHandler(
                 null,
                 target.Revision);
             Run child = creation.Insert(owner, input);
-            Tools.InheritProviderSnapshot(parent, child.RunId);
+            resourceGrants.InheritProviderSnapshot(parent, child.RunId);
             executionStore.AdmitChild(
                 child.RunId,
                 parent,
@@ -81,18 +84,13 @@ internal sealed class AdmitCallsHandler(
                 tools,
                 System.Diagnostics.Activity.Current?.SpanId.ToString());
             (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
-            grantStore.InheritRunGrant(child.RunId, parent);
-            IEnumerable<string[]> inherited = new[]
-            {
-                    Tools.Scope(parent, ""),
-                    block?.Run == parent ? Tools.Scope(parent, block.Value.Block) : null,
-                    Catalog.Access.For(owner)?.ToArray(),
-                }.OfType<string[]>();
-            Tools.SaveScope(
+            resourceGrants.InheritScope(
+                owner,
+                parent,
                 child.RunId,
-                "",
-                inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
-            ledger.AssignChildContext(
+                block?.Run == parent ? block.Value.Block : null,
+                target);
+            childAdmission.AssignChildContext(
                 owner,
                 parent,
                 child,
@@ -101,7 +99,7 @@ internal sealed class AdmitCallsHandler(
                 tools,
                 block,
                 message.Permit);
-            Tools.WriteResolution(
+            environmentSelection.WriteResolution(
                 parent,
                 new("workflow", target.Name, 1, target.Revision, target.Description));
             changes.Changed(parent);

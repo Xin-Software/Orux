@@ -441,7 +441,9 @@ i++)
             UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='job';
             """;
         command.ExecuteNonQuery();
-        store.Discovery.OfferExperience(job, new("handled"));
+        using ServiceProvider runtime = Runtime(store);
+        DiscoveryQueue queue = runtime.GetRequiredService<DiscoveryQueue>();
+        queue.OfferExperience(job, new("handled"));
         command.CommandText = "SELECT count(*) FROM discovery_items";
         Assert.Equal(0L, command.ExecuteScalar());
         command.CommandText = """
@@ -452,8 +454,8 @@ i++)
         command.Parameters.AddWithValue("$job", job.RunId);
         command.Parameters.AddWithValue("$exit", exitCode);
         command.ExecuteNonQuery();
-        store.Discovery.OfferExperience(job, new("handled"));
-        store.Discovery.OfferExperience(job, new("handled"));
+        queue.OfferExperience(job, new("handled"));
+        queue.OfferExperience(job, new("handled"));
         command.CommandText = "SELECT count(*) FROM discovery_items";
         Assert.Equal(1L, command.ExecuteScalar());
         command.CommandText = """

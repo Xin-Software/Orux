@@ -17,6 +17,8 @@ internal sealed class PersonalChangeHandler(
     ActivationReader activationReader,
     LearningChanges Changes,
     ReferenceCollection ResearchQueries,
+    LearningTypes learningTypes,
+    LearningReads learningReads,
     PersonalLearning ledger)
     : ISyncCommandHandler<PersonalChangeCommand, object>
 {
@@ -35,7 +37,7 @@ internal sealed class PersonalChangeHandler(
         StoredDocument? prior = change.Id is { } id
             ? ledger.CheckLearningRevision(item, id, change.ExpectedRevision) : null;
         if (change.Name is FindingType or KnowledgeType)
-            ledger.EnsureFindingType(item, change);
+            learningTypes.EnsureFindingType(item, change);
         (Discovery resolved, string[] events, List<SourceReference> citations) =
             ledger.ResolveEvidence(item, change, prior);
         StoredDocument result = Changes.LearnDocument(
@@ -44,7 +46,7 @@ internal sealed class PersonalChangeHandler(
             events,
             message.Operation,
             message.Model);
-        ledger.RecordLearningReads(item, [result]);
+        learningReads.RecordLearningReads(item, [result]);
         return Result<object>.Success(ResearchQueries.Cite(result, citations));
     }
 }

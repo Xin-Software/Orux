@@ -10,7 +10,7 @@ public sealed record LearningConflictCommand(BrainReceipt Item, string Id)
 internal sealed class LearningConflictHandler(
     ActivationReader activationReader,
     DocumentLibrary Documents,
-    PersonalLearning ledger)
+    LearningReads learningReads)
     : ISyncCommandHandler<LearningConflictCommand, object>
 {
     /// <inheritdoc />
@@ -25,7 +25,7 @@ internal sealed class LearningConflictHandler(
         if (FitEvidence([current], settings.RecallLimit).Length == 0)
             return Result<object>.Success(
                 new { error = "document_conflict", id, current.Revision });
-        ledger.RecordLearningReads(message.Item, [current]);
+        learningReads.RecordLearningReads(message.Item, [current]);
         return Result<object>.Success(new { error = "document_conflict", current });
     }
 }

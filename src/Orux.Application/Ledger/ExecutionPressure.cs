@@ -30,8 +30,8 @@ public sealed partial class EffortHistory
         {
             root,
             attempts = Gauge(pinned?.Calls, accounting.UsageForRun(root, true).Calls),
-            tools = Gauge(pinned?.Tools, Calls.TreeToolAdmissions(root)),
-            activities = Gauge(pinned?.Activities, Calls.TreeActivityCharges(root)),
+            tools = Gauge(pinned?.Tools, workflowPolicy.TreeToolAdmissions(root)),
+            activities = Gauge(pinned?.Activities, workflowPolicy.TreeActivityCharges(root)),
             reason = executionData.GetReasonByRun(run),
             failedActivity = executionData.ReadExecutionPressure(run),
             refusal =

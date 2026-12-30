@@ -14,13 +14,13 @@ internal sealed record RouteInputCommand(
 internal sealed class RouteInputHandler(
     IExecutionStore executionStore,
     Catalog Catalog,
-    LedgerToolOperations ledger)
+    ResourceGrants resourceGrants)
     : ISyncCommandHandler<RouteInputCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RouteInputCommand message, CancellationToken cancellation)
     {
-        ledger.RouteGrants(message.Run, message.Source, message.Target, message.Grants);
+        resourceGrants.RouteGrants(message.Run, message.Source, message.Target, message.Grants);
         if (!message.PersistValue)
             return Result<int>.Success(0);
         return Result<int>.Success(executionStore.PutBlockValue(

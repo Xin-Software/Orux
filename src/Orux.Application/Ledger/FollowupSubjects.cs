@@ -14,10 +14,6 @@ public sealed partial class ConversationAttention
         string? Objective,
         bool Archived);
 
-    // Capture the accepted action. A deferred activation can select another subject later.
-    internal void CaptureSubject(string work, string run) =>
-        conversationData.CaptureSubject(work, run);
-
     internal static string? WorkKey(string eventId, string message)
     {
         if (IsReview(eventId))

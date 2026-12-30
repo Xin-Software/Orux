@@ -63,7 +63,7 @@ public sealed partial class MemoryRecallIndex
             if (matches.Count == 0)
                 return [];
             string? origin = IsDiscovery(item.EventId)
-                ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
+                ? discoveryQueue.DiscoveryOrigin(item.EventId) : item.EventId;
             return commands.Send<RemindersCommand, List<Reminder>>(
             new RemindersCommand(
                 item,

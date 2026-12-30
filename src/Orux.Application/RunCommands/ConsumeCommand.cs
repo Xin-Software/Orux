@@ -9,6 +9,8 @@ internal sealed class ConsumeHandler(
     ReadInvocationsReader readInvocationsReader,
     IExecutionStore executionStore,
     IExecutionChanges changes,
+    WorkflowPolicy workflowPolicy,
+    InvocationSettlement invocationSettlement,
     WorkflowCalls ledger)
     : ISyncCommandHandler<ConsumeCommand, List<Invocation>>
 {
@@ -27,13 +29,14 @@ internal sealed class ConsumeHandler(
                 Limit: null));
         foreach (Invocation receipt in receipts)
         {
-            if (receipt.State is ("completed" or "failed") && !ledger.InvocationPolicyCurrent(
+            if (receipt.State is ("completed" or "failed")
+                && !workflowPolicy.InvocationPolicyCurrent(
                 receipt.Child))
                 throw new InvalidOperationException("call_authority_changed");
             changes.Changed(parent);
         }
         executionStore.ConsumeCalls(parent, visit);
-        List<Invocation> settled = ledger.ReconcileCalls(
+        List<Invocation> settled = invocationSettlement.ReconcileCalls(
             parent,
             visit,
             receipts.Where(r => r.Child != r.Root).ToList());

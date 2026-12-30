@@ -1,15 +1,9 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
 public sealed partial class LedgerToolOperations
 {
-    internal bool OperationAdmitted(string run) => Calls.InvocationPolicyCurrent(run) &&
-        OperationScope.CanAdmit(
-            run,
-            executionData.GetStateById(run));
-
     /// <summary>Gets the active execution preview store.</summary>
     public ExecutionPreviews Previews => Catalog.Previews;
 
@@ -20,46 +14,17 @@ public sealed partial class LedgerToolOperations
 
     /// <summary>Returns the selected workspace after checking access and revision.</summary>
     public string SelectedWorkspace(string run, bool write) =>
-        queries.Get<SelectedWorkspaceQuery, string>(
-            new SelectedWorkspaceQuery(run, write)).Require();
+        resourceAccess.SelectedWorkspace(run, write);
 
     /// <summary>Admits a local tool call for a run.</summary>
     public string BeginLocalCall(string run, string? toolName = null) =>
         commands.Send<BeginLocalCallCommand, string>(
             new BeginLocalCallCommand(run, toolName)).Require();
 
-    internal string AdmitLocalCall(string run, string? toolName)
-    {
-        if (!OperationAdmitted(run) ||
-            Calls.TreeToolAdmissions(run) >= Limits.Tools)
-            throw new InvalidOperationException("tool_limit");
-        string call = Guid.NewGuid().ToString("N");
-        (string Run, string Block, string Visit)? occurrence = Catalog.CurrentBlock.Value;
-        dispatchData.AdmitLocalCall(
-            call,
-            run,
-            occurrence?.Run == run ? occurrence?.Visit : null,
-            toolName,
-            Now());
-        if (toolName == BuiltInTools.Shell)
-            PromiseLedger.SelectForecastCall(run, call);
-        executionChanges.Changed(run);
-        return call;
-    }
-
     /// <summary>Records that a local tool call is being dispatched.</summary>
     public void LocalIntent(string run, string call) =>
         _ = commands.Send<LocalIntentCommand, int>(
             new LocalIntentCommand(run, call)).Require();
-
-    internal int DispatchLocalCall(string run, string call)
-    {
-        if (!OperationAdmitted(run)
-            || !dispatchData.DispatchLocalCall(run, call))
-            throw new InvalidOperationException("local_operation_uncertain");
-        executionChanges.Changed(run);
-        return 0;
-    }
 
     /// <summary>Settles a local tool call and records permitted evidence.</summary>
     public void EndLocalCall(

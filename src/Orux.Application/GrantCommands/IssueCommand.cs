@@ -8,7 +8,7 @@ internal sealed record IssueCommand(string Run, EnvironmentAccess Access)
 internal sealed class IssueHandler(
     IExecutionStore executionStore,
     GrantAuthority Access,
-    LedgerToolOperations ledger)
+    CommandGrants commandGrants)
     : ISyncCommandHandler<IssueCommand, IssuedGrant?>
 {
     /// <inheritdoc />
@@ -17,7 +17,7 @@ internal sealed class IssueHandler(
         // A delegated or scoped run must never acquire the operator's authority.
         string? version = executionStore.ReadIssue(message.Run);
         if (version == null ||
-            ledger.CommandParent(
+            commandGrants.CommandParent(
                 version,
                 message.Access.Environment,
                 message.Access.Revision) is not { } parent)

@@ -6,7 +6,7 @@ public sealed record DiscoverySignalsCommand(BrainReceipt Item)
 
 internal sealed class DiscoverySignalsHandler(
     IDiscoveryStore discoveryStore,
-    DiscoveryCycle ledger)
+    DiscoveryEvidence discoveryEvidence)
     : ISyncCommandHandler<DiscoverySignalsCommand, object>
 {
     /// <inheritdoc />
@@ -26,7 +26,7 @@ internal sealed class DiscoverySignalsHandler(
             s => new
             {
                 s.Relevance,
-                evidence = ledger.FindingCue(
+                evidence = discoveryEvidence.FindingCue(
                 item,
                 s.Id,
                 s.Revision)

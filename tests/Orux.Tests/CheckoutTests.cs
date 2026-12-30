@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Orux.Hosting;
 using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
@@ -380,9 +382,12 @@ update++)
         Queue(session);
         string run = store.Runs.Next()!.Value.Run.RunId;
         int before = store.Tools.Resolved("o", run).Count;
+        using ServiceProvider runtime = new ServiceCollection().AddSingleton(store)
+            .AddOruxApplication().BuildServiceProvider();
+        EnvironmentSelection environments = runtime.GetRequiredService<EnvironmentSelection>();
         Result<bool> RejectChild()
         {
-            EnvironmentAccess selection = store.Tools.ResolveEnvironment(run, record: true);
+            EnvironmentAccess selection = environments.ResolveEnvironment(run, record: true);
             Assert.Equal("a", selection.Environment);
             Assert.True(store.Tools.Resolved("o", run).Count > before);
             return Result<bool>.Failure(new RequestError(409, "rejected"));

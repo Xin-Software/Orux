@@ -14,16 +14,6 @@ public sealed partial class LedgerToolOperations
         _ = commands.Send<RecordResourceCommand, int>(
             new RecordResourceCommand(run, resource)).Require();
 
-    internal void WriteResolution(string run, Resource resource)
-    {
-        executionData.WriteResolution(
-            run,
-            resource.Type,
-            resource.Id,
-            resource.Revision);
-        executionChanges.Changed(run);
-    }
-
     /// <summary>Lists resource resolutions for a run belonging to the supplied owner.</summary>
     public List<object> Resolved(string owner, string run) =>
         queries.Get<ResolvedQuery, List<object>>(

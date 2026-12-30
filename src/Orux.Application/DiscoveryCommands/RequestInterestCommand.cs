@@ -11,7 +11,8 @@ internal sealed record RequestInterestCommand(
 internal sealed class RequestInterestHandler(
     IBrainStore brainStore,
     IDiscoveryStore discoveryStore,
-    DiscoveryCycle ledger)
+    DiscoveryQueue discoveryQueue,
+    DiscoveryEvidence discoveryEvidence)
     : ISyncCommandHandler<RequestInterestCommand, object>
 {
     /// <inheritdoc />
@@ -28,19 +29,19 @@ internal sealed class RequestInterestHandler(
                         parent,
                         item.RunId)
                             ?? throw new ApiError(409, "discovery_inactive");
-            ledger.CheckTangent(origin, parent, text);
+            discoveryEvidence.CheckTangent(origin, parent, text);
         }
         else if (!brainStore.IsRunningEvent(origin, item.RunId))
             throw new ApiError(409, "brain_changed");
-        string id = ledger.OfferDiscovery(
+        string id = discoveryQueue.OfferDiscovery(
             new(origin, "interest", parent ?? "", Parent: parent, Interest: text))
                 ?? throw new ApiError(409, "discovery_unavailable");
         if ((string?)discoveryStore.GetInterestById(id) != text)
             throw new ApiError(409, "interest_conflict");
         if (parent != null)
             discoveryStore.RequestInterest(id, parent);
-        else if (ledger.AgentIntake())
-            ledger.AttachOpportunities(id, item.RunId!);
+        else if (discoveryQueue.AgentIntake())
+            discoveryEvidence.AttachOpportunities(id, item.RunId!);
         return Result<object>.Success(new { itemId = id });
     }
 }

@@ -11,8 +11,8 @@ internal sealed record ControlDiscoveryCommand(
 internal sealed class ControlDiscoveryHandler(
     IDiscoveryStore discoveryStore,
     ICommitActions commit,
-    LedgerRunLifecycle Runs,
-    DiscoveryCycle ledger)
+    RunSignals runSignals,
+    DiscoveryAssignments assignments)
     : ISyncCommandHandler<ControlDiscoveryCommand, int>
 {
     /// <inheritdoc />
@@ -23,7 +23,7 @@ internal sealed class ControlDiscoveryHandler(
         if (discoveryStore.LoadPolicy() is not { } policy)
             throw new ApiError(409, "discovery_not_installed");
         if (action == "discard" && id != null)
-            ledger.ReleaseDiscovery(id);
+            assignments.ReleaseDiscovery(id);
         bool changed;
         if (action is "discard" or "retry")
         {
@@ -40,7 +40,7 @@ internal sealed class ControlDiscoveryHandler(
         }
         if (!changed)
             throw new ApiError(409, "discovery_conflict");
-        commit.AfterCommit(Runs.Wake);
+        commit.AfterCommit(runSignals.Wake);
         return Result<int>.Success(1);
     }
 }

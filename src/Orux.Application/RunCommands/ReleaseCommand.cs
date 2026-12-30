@@ -5,8 +5,8 @@ internal sealed record ReleaseCommand(string Run)
 
 internal sealed class ReleaseHandler(
     IExecutionStore executionStore,
-    LedgerToolOperations Tools,
-    WorkflowCalls Calls)
+    SessionCheckouts sessionCheckouts,
+    InvocationHistory invocationHistory)
     : ISyncCommandHandler<ReleaseCommand, int>
 {
     /// <inheritdoc />
@@ -14,7 +14,7 @@ internal sealed class ReleaseHandler(
     {
         string run = message.Run;
         executionStore.ReleaseDispatch(run);
-        Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
+        sessionCheckouts.ReleaseIfIdle(invocationHistory.TraceParent(run).Root);
         return Result<int>.Success(0);
     }
 }

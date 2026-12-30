@@ -63,28 +63,6 @@ public sealed partial class MemoryRecallIndex
         return phrases;
     }
 
-    internal void PrepareLearningType(BrainReceipt item, Discovery change)
-    {
-        if (change.Name is not (ProcedureMemory or MemoryCue))
-        {
-            if (change.Definition is { } custom)
-                Changes.LearnType(item.EventId, change, custom);
-            return;
-        }
-        if (change.Version != 1 || change.Definition != null)
-            throw new ApiError(422, "invalid_cue_definition");
-        DocumentDefinition definition = CueDefinition(change.Name);
-        try
-        {
-            definition.Compile().Validate(change.Payload);
-        }
-        catch (InvalidDataException)
-        {
-            throw new ApiError(422, "invalid_memory_payload");
-        }
-        Personal.EnsurePersonalType(item, change, definition);
-    }
-
     // This index belongs to the learned revision. No second copy of the guidance is stored.
     internal void IndexAssociations(StoredDocument document)
     {

@@ -162,7 +162,9 @@ Hosting connects these registrations in `SqliteDatabase`. Production assemblies 
 Only the test assembly can access internals.
 Each database owns a service provider. It creates one instance of each runtime service on demand.
 `RuntimeRegistration` lists shared services. Hosts resolve those instances from the database and keep their own message pipeline.
-Separate databases never share runtime instances. Only the database provider registers deferred dependencies for cycles.
+Separate databases never share runtime instances. Keep the runtime dependency graph acyclic.
+Inject each service directly. Extract a shared operation when two services need each other.
+For example, checkout and workflow services signal the dispatcher through `RunSignals`.
 Runtime services request specific readers, stores, buses and transaction capabilities through their constructors.
 Keep the connection, storage container and service provider in startup code.
 Use `ILedgerSynchronization` for operations that must serialize several calls, including commands.

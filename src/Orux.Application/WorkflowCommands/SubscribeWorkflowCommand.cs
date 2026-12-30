@@ -12,7 +12,7 @@ internal sealed class SubscribeWorkflowHandler(
     IRunReader runs,
     IBrainStore brainStore,
     IExecutionStore executionStore,
-    WorkflowCalls ledger)
+    WorkflowSubscriptions workflowSubscriptions)
     : ISyncCommandHandler<SubscribeWorkflowCommand, object>
 {
     /// <inheritdoc />
@@ -26,7 +26,7 @@ internal sealed class SubscribeWorkflowHandler(
             throw new ApiError(422, "not_delegated");
         if (thread != null)
             executionStore.SubscribeWorkflow(run, thread);
-        ledger.NotifySubscribers(run);
+        workflowSubscriptions.NotifySubscribers(run);
         return Result<object>.Success(new { runId = run, conversationId = thread });
     }
 }

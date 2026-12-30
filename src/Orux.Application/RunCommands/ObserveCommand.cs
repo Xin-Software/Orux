@@ -12,8 +12,8 @@ internal sealed record ObserveCommand(
 internal sealed class ObserveHandler(
     IExecutionStore executionStore,
     Catalog catalog,
-    LedgerToolOperations tools,
-    WorkflowCalls calls,
+    SessionCheckouts sessionCheckouts,
+    InvocationHistory invocationHistory,
     ExecutionLifecycle ledger)
     : ISyncCommandHandler<ObserveCommand, int>
 {
@@ -34,7 +34,7 @@ internal sealed class ObserveHandler(
             ledger.CloseInteraction(run.RunId, "invalidated");
         // Manual reconciliation has no dispatcher to release the checkout.
         if (run.State is "uncertain" or "interrupted")
-            tools.ReleaseIfIdle(calls.TraceParent(run.RunId).Root);
+            sessionCheckouts.ReleaseIfIdle(invocationHistory.TraceParent(run.RunId).Root);
         return Result<int>.Success(0);
     }
 }

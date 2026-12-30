@@ -8,29 +8,32 @@ public sealed partial class LedgerExecutionRecords :
     private readonly ICommandBus commands;
     private readonly IExecutionStore executionData;
     private readonly IQueryBus queries;
-    private readonly LedgerBlockState Blocks;
-    private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
     private readonly ExecutionLimits Limits;
     private readonly IResourceAccounting accounting;
+    private readonly ExecutionEvidence executionEvidence;
+    private readonly InvocationHistory invocationHistory;
+    private readonly WorkflowPolicy workflowPolicy;
 
     internal LedgerExecutionRecords(
         ICommandBus commands,
         IExecutionStore executionData,
         IQueryBus queries,
-        LedgerBlockState Blocks,
-        WorkflowCalls Calls,
         Catalog Catalog,
         ExecutionLimits Limits,
-        IResourceAccounting accounting)
+        IResourceAccounting accounting,
+        ExecutionEvidence executionEvidence,
+        InvocationHistory invocationHistory,
+        WorkflowPolicy workflowPolicy)
     {
         this.commands = commands;
         this.executionData = executionData;
         this.queries = queries;
-        this.Blocks = Blocks;
-        this.Calls = Calls;
         this.Catalog = Catalog;
         this.Limits = Limits;
         this.accounting = accounting;
+        this.executionEvidence = executionEvidence;
+        this.invocationHistory = invocationHistory;
+        this.workflowPolicy = workflowPolicy;
     }
 }

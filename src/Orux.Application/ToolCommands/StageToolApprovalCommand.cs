@@ -17,7 +17,7 @@ internal sealed class StageToolApprovalHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
     IExecutionChanges changes,
-    LedgerToolOperations ledger)
+    ToolProposals toolProposals)
     : ISyncCommandHandler<StageToolApprovalCommand, int>
 {
     /// <inheritdoc />
@@ -25,7 +25,7 @@ internal sealed class StageToolApprovalHandler(
     {
         string run = message.Run;
         string id = message.OperationId ?? message.Visit;
-        (string? proposal, string? digest) = ledger.ToolProposal(
+        (string? proposal, string? digest) = toolProposals.ToolProposal(
             run,
             id,
             message.Tool,

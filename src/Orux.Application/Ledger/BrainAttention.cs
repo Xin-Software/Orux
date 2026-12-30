@@ -207,7 +207,7 @@ public sealed partial class ConversationAttention
     private void StoreRepresentation(string id, string level, string summary)
     {
         conversationData.SaveSummary(id, level, summary);
-        Discovery.OfferReduction(id);
+        discoveryQueue.OfferReduction(id);
         Journal.CapacityChanged();
         if (level == "retired")
             conversationData.ArchiveFocus(id);

@@ -11,14 +11,12 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
     private readonly IQueryBus queries;
     private readonly IRelationshipStore relationshipData;
     private readonly ILedgerSynchronization synchronization;
-    private readonly Func<BrainProfiles> getProfiles;
+    private readonly BrainProfiles Profiles;
     private readonly MemoryRecall RecallQueries;
     private readonly Catalog Catalog;
-    private readonly Func<DiscoveryCycle> getDiscovery;
     private readonly DocumentLibrary Documents;
     private readonly BeliefRevision Beliefs;
-    private readonly Func<LearningChanges> getChanges;
-    private readonly Func<PersonalLearning> getPersonal;
+    private readonly DiscoveryQueue discoveryQueue;
 
     internal MemoryRecallIndex(
         ICommandBus commands,
@@ -28,14 +26,12 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
         IQueryBus queries,
         IRelationshipStore relationshipData,
         ILedgerSynchronization synchronization,
-        Func<BrainProfiles> getProfiles,
+        BrainProfiles Profiles,
         MemoryRecall RecallQueries,
         Catalog Catalog,
-        Func<DiscoveryCycle> getDiscovery,
         DocumentLibrary Documents,
         BeliefRevision Beliefs,
-        Func<LearningChanges> getChanges,
-        Func<PersonalLearning> getPersonal)
+        DiscoveryQueue discoveryQueue)
     {
         this.commands = commands;
         this.conversationData = conversationData;
@@ -44,18 +40,11 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
         this.queries = queries;
         this.relationshipData = relationshipData;
         this.synchronization = synchronization;
-        this.getProfiles = getProfiles;
+        this.Profiles = Profiles;
         this.RecallQueries = RecallQueries;
         this.Catalog = Catalog;
-        this.getDiscovery = getDiscovery;
         this.Documents = Documents;
         this.Beliefs = Beliefs;
-        this.getChanges = getChanges;
-        this.getPersonal = getPersonal;
+        this.discoveryQueue = discoveryQueue;
     }
-
-    private BrainProfiles Profiles => getProfiles();
-    private DiscoveryCycle Discovery => getDiscovery();
-    private LearningChanges Changes => getChanges();
-    private PersonalLearning Personal => getPersonal();
 }

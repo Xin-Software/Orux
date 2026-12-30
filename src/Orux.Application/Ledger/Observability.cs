@@ -38,7 +38,7 @@ public sealed partial class LedgerExecutionRecords
 
     internal void ChargeActivation(string run)
     {
-        if (Calls.TreeActivityCharges(run) >= Limits.Activities)
+        if (workflowPolicy.TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
         executionData.ChargeActivation(run);
     }

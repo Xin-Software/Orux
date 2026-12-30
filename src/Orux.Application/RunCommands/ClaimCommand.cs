@@ -11,21 +11,22 @@ internal sealed class ClaimHandler(
     IUsageStore usageStore,
     LedgerAccounting accounting,
     BudgetPolicy Budget,
-    LedgerToolOperations Tools,
+    SessionCheckouts sessionCheckouts,
     Catalog Catalog,
-    LedgerRunLifecycle ledger)
+    RunExpiry runExpiry,
+    ExecutionLifecycle executionLifecycle)
     : ISyncCommandHandler<ClaimCommand, (Run, string)?>
 {
     /// <inheritdoc />
     public Result<(Run, string)?> Handle(ClaimCommand message, CancellationToken cancellation)
     {
-        ledger.ExpireExecutions();
+        runExpiry.ExpireExecutions();
         bool allowStart = !usageStore.HasOperatingHolds()
             || accounting.OpenForNewWork();
         if (reader.Next(message.Foreground, message.Discovery, allowStart) is not { } next
             || !Budget.ReleaseExecution(next.Run))
             return Result<(Run, string)?>.Success(null);
-        Tools.Acquire(next.Run.RunId);
+        sessionCheckouts.Acquire(next.Run.RunId);
         if (
             next.Run.State == "queued"
             || next.Run.State == "resuming"
@@ -33,7 +34,7 @@ internal sealed class ClaimHandler(
                 Catalog.DesignFor(next.Run.WorkflowVersion) != null
                 || executionStore.HasUnconsumedCalls(next.Run.RunId)))
         {
-            ledger.Change(next.Run.RunId, "running");
+            executionLifecycle.Change(next.Run.RunId, "running");
             next.Run = next.Run with { State = "running" };
         }
         executionStore.ClaimDispatch(next.Run.RunId);

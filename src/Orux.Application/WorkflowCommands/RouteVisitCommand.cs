@@ -12,7 +12,7 @@ internal sealed record RouteVisitCommand(
 
 internal sealed class RouteVisitHandler(
     LedgerExecutionRecords records,
-    LedgerToolOperations Tools,
+    ResourceGrants resourceGrants,
     IExecutionChanges changes,
     LedgerBlockState ledger)
     : ISyncCommandHandler<RouteVisitCommand, int>
@@ -28,7 +28,7 @@ internal sealed class RouteVisitHandler(
             if (route.To == "$finish")
                 ledger.SetReplyCore(run, visit, message.Row.Outcome);
             else
-                Tools.RouteGrants(run, message.Row.Id, route.To!, route.Grants);
+                resourceGrants.RouteGrants(run, message.Row.Id, route.To!, route.Grants);
             records.RecordOccurrenceSemantics(
                 run,
                 visit,

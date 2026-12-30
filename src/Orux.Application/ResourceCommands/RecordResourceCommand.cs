@@ -10,7 +10,8 @@ internal sealed record RecordResourceCommand(
 internal sealed class RecordResourceHandler(
     IExecutionStore executionStore,
     ISessionStateStore sessionStore,
-    LedgerToolOperations ledger)
+    EnvironmentSelection environmentSelection,
+    ResourceAccess resourceAccess)
     : ISyncCommandHandler<RecordResourceCommand, int>
 {
     /// <inheritdoc />
@@ -18,7 +19,7 @@ internal sealed class RecordResourceHandler(
     {
         string run = message.Run;
         Resource resource = message.Resource;
-        ledger.DemandResource(run, resource.Type, resource.Id);
+        resourceAccess.DemandResource(run, resource.Type, resource.Id);
         if (resource.Type == "provider" && resource.Capabilities != null &&
             executionStore.GetSessionById(run) is string session)
         {
@@ -31,7 +32,7 @@ internal sealed class RecordResourceHandler(
                 resource.Revision))
                 throw new InvalidDataException("provider_binding_changed");
         }
-        ledger.WriteResolution(run, resource);
+        environmentSelection.WriteResolution(run, resource);
         return Result<int>.Success(0);
     }
 }

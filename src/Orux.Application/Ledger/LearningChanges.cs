@@ -27,10 +27,11 @@ public sealed record Replacement(
 internal sealed class LearningChanges(
     IDocumentStore documentData,
     IExecutionReader executionData,
-    DiscoveryCycle Discovery,
     DocumentLibrary Documents,
     EffortHistory Effort,
-    MemoryRecallIndex Memory)
+    MemoryRecallIndex Memory,
+    DiscoveryQueue discoveryQueue,
+    LearningTypes learningTypes)
 {
     // The receipt survives forgetting a document. Only surviving revisions carry payloads.
     internal StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
@@ -56,7 +57,7 @@ internal sealed class LearningChanges(
         string batch,
         string? model)
     {
-        Memory.PrepareLearningType(item, change);
+        learningTypes.PrepareLearningType(item, change);
         StoredDocument? prior =
             change.Id == null ? null : Documents.ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
@@ -91,22 +92,7 @@ internal sealed class LearningChanges(
             JsonSerializer.Serialize(sources),
             batch);
         Memory.IndexAssociations(document);
-        Discovery.OfferFinding(item, document);
+        discoveryQueue.OfferFinding(item, document);
         return document with { EvidenceEvents = sources };
-    }
-
-    internal void LearnType(string source, Discovery change, DocumentDefinition definition)
-    {
-        if (definition.Name != change.Name || definition.Version != change.Version)
-            throw new ApiError(422, "definition_mismatch");
-        if (definition.Version == 1)
-        {
-            documentData.AddType("local", definition);
-            documentData.LearnType(definition.Name, source);
-            return;
-        }
-        if (!documentData.HasName(definition.Name))
-            throw new ApiError(403, "protected_definition");
-        documentData.AddType("local", definition);
     }
 }

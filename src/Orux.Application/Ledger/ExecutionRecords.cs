@@ -45,11 +45,11 @@ public sealed partial class LedgerExecutionRecords
         string run,
         string occurrence,
         string direction,
-        string port) => Blocks.EvidenceValue(owner, run, occurrence, direction, port);
+        string port) => executionEvidence.EvidenceValue(owner, run, occurrence, direction, port);
 
     RecordPage<Invocation> IExecutionRecords.ChildInvocations(
         string owner,
         string parent,
         string? after,
-        int limit) => Calls.ChildInvocations(owner, parent, after, limit);
+        int limit) => invocationHistory.ChildInvocations(owner, parent, after, limit);
 }

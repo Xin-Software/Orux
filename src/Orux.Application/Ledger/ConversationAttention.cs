@@ -11,13 +11,13 @@ public sealed partial class ConversationAttention : IConversationAttentionProjec
     private readonly ITransactionPreview preview;
     private readonly ILedgerSynchronization synchronization;
     private readonly IUsageStore usageData;
-    private readonly Func<DecisionJournal> getJournal;
+    private readonly DecisionJournal Journal;
     private readonly Catalog Catalog;
     private readonly LedgerConversation Conversation;
-    private readonly Func<DiscoveryCycle> getDiscovery;
     private readonly ProcedureAuthority Procedures;
     private readonly ExecutionLimits Limits;
     private readonly MemoryRecallIndex Memory;
+    private readonly DiscoveryQueue discoveryQueue;
 
     internal ConversationAttention(
         ICommandBus commands,
@@ -27,13 +27,13 @@ public sealed partial class ConversationAttention : IConversationAttentionProjec
         ITransactionPreview preview,
         ILedgerSynchronization synchronization,
         IUsageStore usageData,
-        Func<DecisionJournal> getJournal,
+        DecisionJournal Journal,
         Catalog Catalog,
         LedgerConversation Conversation,
-        Func<DiscoveryCycle> getDiscovery,
         ProcedureAuthority Procedures,
         ExecutionLimits Limits,
-        MemoryRecallIndex Memory)
+        MemoryRecallIndex Memory,
+        DiscoveryQueue discoveryQueue)
     {
         this.commands = commands;
         this.conversationData = conversationData;
@@ -42,15 +42,12 @@ public sealed partial class ConversationAttention : IConversationAttentionProjec
         this.preview = preview;
         this.synchronization = synchronization;
         this.usageData = usageData;
-        this.getJournal = getJournal;
+        this.Journal = Journal;
         this.Catalog = Catalog;
         this.Conversation = Conversation;
-        this.getDiscovery = getDiscovery;
         this.Procedures = Procedures;
         this.Limits = Limits;
         this.Memory = Memory;
+        this.discoveryQueue = discoveryQueue;
     }
-
-    internal DecisionJournal Journal => getJournal();
-    private DiscoveryCycle Discovery => getDiscovery();
 }

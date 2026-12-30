@@ -14,7 +14,7 @@ public abstract partial class ApplicationLedger
         IServiceCollection services = new ServiceCollection();
         services.AddSingleton(this);
         Services<ApplicationLedger>.Register(services);
-        DeferredRegistration.Register(services);
+        services.AddSingleton<IBrainGuidance>(sp => sp.GetRequiredService<BrainGuidance>());
         foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
             services.Add(descriptor);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });

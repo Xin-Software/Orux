@@ -81,6 +81,9 @@ public sealed class DatabaseCompositionTests
                 .Select(p => p.ParameterType))
             {
                 Assert.DoesNotContain(dependency, forbidden);
+                Assert.False(typeof(Delegate).IsAssignableFrom(dependency), dependency.Name);
+                if (dependency.IsGenericType)
+                    Assert.NotEqual(typeof(Lazy<>), dependency.GetGenericTypeDefinition());
             }
         }
     }

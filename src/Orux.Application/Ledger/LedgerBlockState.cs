@@ -11,10 +11,11 @@ public sealed partial class LedgerBlockState :
     private readonly IExecutionStore executionData;
     private readonly IQueryBus queries;
     private readonly Catalog Catalog;
-    private readonly Func<LedgerExecutionRecords> getRecords;
+    private readonly LedgerExecutionRecords Records;
     private readonly LedgerSessions Sessions;
     private readonly LedgerToolOperations Tools;
     private readonly EvidencePolicy evidencePolicy;
+    private readonly ExecutionEvidence executionEvidence;
 
     internal LedgerBlockState(
         IExecutionChanges executionChanges,
@@ -22,21 +23,21 @@ public sealed partial class LedgerBlockState :
         IExecutionStore executionData,
         IQueryBus queries,
         Catalog Catalog,
-        Func<LedgerExecutionRecords> getRecords,
+        LedgerExecutionRecords Records,
         LedgerSessions Sessions,
         LedgerToolOperations Tools,
-        EvidencePolicy evidencePolicy)
+        EvidencePolicy evidencePolicy,
+        ExecutionEvidence executionEvidence)
     {
         this.executionChanges = executionChanges;
         this.commands = commands;
         this.executionData = executionData;
         this.queries = queries;
         this.Catalog = Catalog;
-        this.getRecords = getRecords;
+        this.Records = Records;
         this.Sessions = Sessions;
         this.Tools = Tools;
         this.evidencePolicy = evidencePolicy;
+        this.executionEvidence = executionEvidence;
     }
-
-    internal LedgerExecutionRecords Records => getRecords();
 }

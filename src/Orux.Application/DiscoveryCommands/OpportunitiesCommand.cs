@@ -10,14 +10,15 @@ public sealed record OpportunitiesCommand(BrainReceipt Item)
 internal sealed class OpportunitiesHandler(
     EffortHistory Effort,
     IDiscoveryStore discoveryStore,
-    DiscoveryCycle ledger)
+    DiscoveryQueue discoveryQueue,
+    DiscoveryEvidence discoveryEvidence)
     : ISyncCommandHandler<OpportunitiesCommand, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(OpportunitiesCommand message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        if (!ledger.AgentIntake() || !IsOperatorEvent(
+        if (!discoveryQueue.AgentIntake() || !IsOperatorEvent(
             item.EventId) || !Effort.CanCompareEffort(item))
             return Result<object?>.Success(null);
         List<OpportunityCue> cues =
@@ -28,8 +29,8 @@ internal sealed class OpportunitiesHandler(
         return Result<object?>.Success(new
         {
             intake = "agent",
-            pending = cues.Select(ledger.CueEvidence).ToArray(),
-            recentInvestigations = ledger.InvestigationCosts(),
+            pending = cues.Select(discoveryEvidence.CueEvidence).ToArray(),
+            recentInvestigations = discoveryEvidence.InvestigationCosts(),
             deferred =
                 discoveryStore.OpportunitiesDiscoveryItems()
                     .Select(r => new { opportunity = r.Key, motivation = r.Reply }).ToList(),

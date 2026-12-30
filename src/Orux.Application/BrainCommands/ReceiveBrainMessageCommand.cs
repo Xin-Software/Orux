@@ -14,7 +14,7 @@ internal sealed class ReceiveBrainMessageHandler(
     GrantAuthority Access,
     BudgetPolicy Budget,
     ConversationAttention Attention,
-    LedgerRunLifecycle Runs,
+    RunSignals runSignals,
     BrainInbox ledger)
     : ISyncCommandHandler<ReceiveBrainMessageCommand, BrainReceipt>
 {
@@ -49,7 +49,7 @@ internal sealed class ReceiveBrainMessageHandler(
             Now());
         if (grant == null)
             Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
-        commit.AfterCommit(Runs.Wake);
+        commit.AfterCommit(runSignals.Wake);
         return Result<BrainReceipt>.Success(
             brainStore.ReceiveBrainMessage(message.EventId)
             .Single());

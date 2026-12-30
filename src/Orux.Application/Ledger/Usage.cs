@@ -9,10 +9,10 @@ internal sealed partial class LedgerAccounting(
     IExecutionStore executionData,
     IUsageStore usageData,
     ExecutionLimits limits,
-    Func<WorkflowCalls> getCalls,
     Catalog catalog,
     EvidencePolicy evidencePolicy,
-    TimeProvider clock)
+    TimeProvider clock,
+    WorkflowPolicy workflowPolicy)
 {
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; } = limits;
@@ -64,7 +64,7 @@ internal sealed partial class LedgerAccounting(
         bool allowReduction)
     {
         string root = executionData.BudgetRoot(run);
-        if (!getCalls().InvocationPolicyCurrent(run))
+        if (!workflowPolicy.InvocationPolicyCurrent(run))
             throw new InvalidOperationException("invocation_authority_changed");
         Usage used = UsageForRun(root, true);
         if (!OperationScope.CanAdmit(

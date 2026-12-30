@@ -14,12 +14,12 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
     private readonly ILedgerSynchronization synchronization;
     private readonly ITaskStore taskData;
     private readonly IUsageReader usageData;
-    private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
     private readonly DocumentLibrary Documents;
-    private readonly Func<PersonalLearning> getPersonal;
     private readonly ExecutionLimits Limits;
     private readonly LedgerAccounting accounting;
+    private readonly WorkflowPolicy workflowPolicy;
+    private readonly LearningReads learningReads;
 
     internal EffortHistory(
         IBrainReader brainData,
@@ -32,12 +32,12 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
         ILedgerSynchronization synchronization,
         ITaskStore taskData,
         IUsageReader usageData,
-        WorkflowCalls Calls,
         Catalog Catalog,
         DocumentLibrary Documents,
-        Func<PersonalLearning> getPersonal,
         ExecutionLimits Limits,
-        LedgerAccounting accounting)
+        LedgerAccounting accounting,
+        WorkflowPolicy workflowPolicy,
+        LearningReads learningReads)
     {
         this.brainData = brainData;
         this.commands = commands;
@@ -49,13 +49,11 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
         this.synchronization = synchronization;
         this.taskData = taskData;
         this.usageData = usageData;
-        this.Calls = Calls;
         this.Catalog = Catalog;
         this.Documents = Documents;
-        this.getPersonal = getPersonal;
         this.Limits = Limits;
         this.accounting = accounting;
+        this.workflowPolicy = workflowPolicy;
+        this.learningReads = learningReads;
     }
-
-    private PersonalLearning Personal => getPersonal();
 }

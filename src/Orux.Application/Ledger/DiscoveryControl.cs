@@ -6,9 +6,6 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class DiscoveryCycle
 {
-    internal BrainRevision? DiscoveryRevision() =>
-        discoveryData.ReadDiscoveryRevision();
-
     /// <summary>Installs the discovery configuration.</summary>
     public object InstallDiscovery(
         string workflow,
@@ -18,7 +15,7 @@ public sealed partial class DiscoveryCycle
     {
         _ = commands.Send<InstallDiscoveryCommand, int>(
             new InstallDiscoveryCommand(workflow, version, hourly, intake)).Require();
-        Runs.discoveryReady.TrySetResult();
+        runSignals.SignalDiscovery();
         return queries.Get<DiscoveryStatusQuery, object>(
             new DiscoveryStatusQuery(Offset: 0)).Require();
     }
@@ -36,7 +33,7 @@ public sealed partial class DiscoveryCycle
         if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
             || !DiscoveryAllowed(graph, []))
             throw new ApiError(422, "unsafe_discovery_workflow");
-        BrainRevision revision = DiscoveryRevision() is { } prior
+        BrainRevision revision = discoveryQueue.DiscoveryRevision() is { } prior
             && prior.Version == version
             ? prior : Configuration.PinBrain(workflow, version, "none");
         var policy = new DiscoveryPolicy(hourly, intake, paused);
@@ -84,15 +81,6 @@ public sealed partial class DiscoveryCycle
             return row.Configuration?.TryGetValue("method", out JsonElement method) == true
                 && method.GetString() is string name && DiscoveryMethod(name);
         return DiscoveryActivities.Contains(row.Kind);
-    }
-
-    internal void ReleaseDiscovery(string id)
-    {
-        if (discoveryData.ReadReleaseDiscovery(id) is not string run)
-            return;
-        if (Runs.Get("local", run).SessionId is string session
-            && Sessions.BlockingRun("local", session) == run)
-            Sessions.ReleaseBlocker("local", session, run);
     }
 
     /// <summary>Changes discovery scheduling.</summary>

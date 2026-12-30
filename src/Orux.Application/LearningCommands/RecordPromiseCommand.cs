@@ -13,7 +13,7 @@ internal sealed class RecordPromiseHandler(
     PromisesReader promisesReader,
     IBrainStore brainStore,
     ICommitActions commit,
-    LedgerRunLifecycle runs,
+    RunSignals runSignals,
     PromiseLedger ledger)
     : ISyncCommandHandler<RecordPromiseCommand, object>
 {
@@ -26,7 +26,7 @@ internal sealed class RecordPromiseHandler(
                 .SingleOrDefault()
                 ?? throw new ApiError(404, "unknown_source");
         ledger.InsertPromise(source, id, message.Promise);
-        commit.AfterCommit(runs.Wake);
+        commit.AfterCommit(runSignals.Wake);
         return Result<object>.Success(
             promisesReader.Read(new PromisesQuery(id, Offset: 0, Limit: 100)).Single());
     }

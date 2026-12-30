@@ -66,8 +66,7 @@ public sealed partial class LedgerBlockState
         string occurrence,
         string direction,
         string port) =>
-        queries.Get<EvidenceValueQuery, ValueEvidence>(
-            new EvidenceValueQuery(owner, run, occurrence, direction, port)).Require();
+        executionEvidence.EvidenceValue(owner, run, occurrence, direction, port);
 
     /// <summary>Expires captured evidence for a run owned by the caller.</summary>
     public void ExpireEvidence(string owner, string run) =>

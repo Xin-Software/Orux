@@ -7,27 +7,11 @@ internal sealed partial class WorkflowCalls
 {
     /// <summary>Returns the invocation origin and root for a run.</summary>
     public InvocationOrigin TraceParent(string run) =>
-        queries.Get<TraceParentQuery, InvocationOrigin>(
-            new TraceParentQuery(run)).Require();
+        invocationHistory.TraceParent(run);
 
     /// <inheritdoc />
-    public bool InvocationPolicyCurrent(string run)
-    {
-        if (!Access.RunGrantCurrent(run))
-            return false;
-        List<(string Binding, string Revision, string Owner, string Parent)> bindings =
-            executionData.InvocationPolicyCurrent(run).Select(r => (
-                Binding: r.Binding,
-                Revision: r.Contract,
-                Owner: r.Owner,
-                Parent: r.Parent)).ToList();
-        return bindings.All(
-            b =>
-            Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && Procedures.CallableAvailable(b.Parent, target)
-            && b.Revision == target.Revision
-            && Catalog.Permits(b.Owner, "workflow/" + target.Name));
-    }
+    public bool InvocationPolicyCurrent(string run) =>
+        workflowPolicy.InvocationPolicyCurrent(run);
 
     /// <summary>Checks whether the parent run has any child invocations.</summary>
     public bool HasCalls(string parent) =>
@@ -60,14 +44,11 @@ internal sealed partial class WorkflowCalls
         }
     }
 
-    internal long TreeActivityCharges(string run) => Convert.ToInt64(
-        executionData.ReadTreeActivityCharges(executionData.BudgetRoot(run)));
-
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     /// <inheritdoc />
-    public long TreeToolAdmissions(string run) => Convert.ToInt64(
-        executionData.CountTreeToolAdmissions(executionData.BudgetRoot(run)));
+    public long TreeToolAdmissions(string run) =>
+        workflowPolicy.TreeToolAdmissions(run);
 
     /// <summary>Pages through the child invocations of a run.</summary>
     public RecordPage<Invocation> ChildInvocations(
@@ -75,8 +56,7 @@ internal sealed partial class WorkflowCalls
         string parent,
         string? after = null,
         int limit = 50) =>
-        queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
-            new ChildInvocationsQuery(owner, parent, after, limit)).Require();
+        invocationHistory.ChildInvocations(owner, parent, after, limit);
 
     internal static object AcceptedTask(
         string runId,
@@ -130,207 +110,4 @@ internal sealed partial class WorkflowCalls
     public bool HasUnsettledChildren(string parent, string visit) =>
         queries.Get<HasUnsettledVisitChildrenQuery, bool>(
             new HasUnsettledVisitChildrenQuery(parent, visit)).Require();
-
-    internal bool ValidOutput(string run, string? result)
-    {
-        if (executionData.GetBindingByChild(run) is not string key)
-            return true;
-        try
-        {
-            if (result == null || !Catalog.TryCallable(key, out CallableWorkflow? target))
-                return false;
-            target.ValidateResult(
-                executionData.ReplyOutcome(run),
-                result);
-            return true;
-        }
-        catch (Exception e) when (e is InvalidDataException or JsonException)
-        {
-            return false;
-        }
-    }
-
-    internal void CheckCallLimits(string parent, string root, int depth, bool tools)
-    {
-        if (
-            depth > Catalog.CallLimits.Depth
-            || Convert.ToInt32(
-                executionData.CountDescendants(root)) >= Catalog.CallLimits.Total
-            || Convert.ToInt32(
-                executionData.CountActiveDescendants(root))
-                    >= Catalog.CallLimits.Outstanding
-        )
-            throw new InvalidOperationException("invocation_limit");
-        if (
-            executionData.HasStoppedAncestor(parent)
-        )
-            throw new InvalidOperationException("ancestor_unavailable");
-        if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
-            throw new InvalidOperationException("tool_limit");
-    }
-
-    internal CallableWorkflow ValidateCall(string parent, WorkflowCall call)
-    {
-        if (
-            string.IsNullOrEmpty(call.Key)
-            || call.Key.Length > 256
-            || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !Procedures.CallableAvailable(parent, target)
-        )
-            throw new InvalidOperationException("callable_unavailable");
-        Tools.DemandResource(parent, "workflow", target.Name);
-        target.Input.Validate(call.Input, Capacity.Current);
-        Catalog.Secrets.Reject(call.Input);
-        return target;
-    }
-
-    internal bool ExistingCall(
-        string parent,
-        string visit,
-        string bookmark,
-        WorkflowCall call,
-        CallableWorkflow target)
-    {
-        if (
-            executionData.ReadExistingCallChild(parent, visit, call.Key)
-            is string prior
-        )
-        {
-            if (
-                !executionData.HasInvocation(
-                    prior,
-                    target.Binding,
-                    call.Input,
-                    target.Revision,
-                    bookmark)
-                || executionData.ReadExistingCallBlockValues(prior)
-                    != call.Delegation?.GetRawText()
-            )
-                throw new InvalidDataException("invocation_conflict");
-            return true;
-        }
-        return false;
-    }
-
-    internal void AssignChildContext(
-        string owner,
-        string parent,
-        Run child,
-        string root,
-        WorkflowCall call,
-        bool tools,
-        (string Run, string Block, string Visit)? block,
-        TaskPermit? permit)
-    {
-        if (permit != null)
-        {
-            StartTask(parent, child.RunId, permit);
-            Budget.QueueObjective(child.RunId, child.WorkflowVersion);
-            promiseData.BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
-            return;
-        }
-        WorkflowRow? row =
-            block?.Run == parent
-                ? Catalog
-                    .DesignFor(Blocks.BlockVersion(parent))
-                    ?.Rows.Single(r => r.Id == block.Value.Block)
-                : null;
-        ChildSession? selection = row?.ChildSessions?.GetValueOrDefault(call.Binding);
-        bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
-        if (independent)
-        {
-            promiseData.BindForecast(parent, null, child.RunId);
-            SubscribeInitiator(parent, child.RunId);
-            root = child.RunId;
-            executionData.SetChildContext(root);
-            Budget.QueueObjective(child.RunId, child.WorkflowVersion);
-            commits.AfterCommit(Runs.Wake);
-        }
-        SaveSelection(child.RunId, call, tools && selection != null);
-        if (selection != null)
-            Sessions.DelegateSession(
-                owner,
-                parent,
-                child.RunId,
-                root,
-                selection.Resolve(call.Delegation));
-        else if (independent)
-        {
-            string session = Sessions.NewSession(owner, "", null, null, null).SessionId;
-            executionData.AssignSession(root, session);
-            checkouts.RequestCheckout(root, session);
-        }
-        else if (contextData.HasId(parent))
-        {
-            Sessions.Derive(child.RunId, Sessions.ContextId(parent));
-            Sessions.Declare(child.RunId);
-        }
-    }
-
-    private void SaveSelection(string child, WorkflowCall call, bool expected)
-    {
-        if (call.Delegation is { } metadata)
-        {
-            if (!expected)
-                throw new InvalidDataException("unexpected_delegation");
-            Catalog.Secrets.Reject(metadata.GetRawText());
-            executionData.SaveSelection(child, metadata.GetRawText());
-        }
-    }
-
-    private string[] SettleChildSessions(List<Invocation> receipts)
-    {
-        var nested = new List<string>();
-        foreach (Invocation receipt in receipts)
-        {
-            if (
-                executionData.GetSessionById(receipt.Child)
-                is string session
-            )
-            {
-                if (receipt.State == "completed")
-                    Sessions.PublishContext(receipt.Child);
-                if (
-                    receipt.State is not ("uncertain" or "interrupted")
-                    && !Runs.Ambiguous(receipt.Child)
-                )
-                {
-                    checkouts.ReleaseChild(receipt.Root, session);
-                }
-            }
-            else if (receipt.State == "completed")
-                nested.Add(receipt.Child);
-        }
-        return nested.ToArray();
-    }
-
-    internal List<Invocation> ReconcileCalls(
-        string parent,
-        string visit,
-        List<Invocation> receipts)
-    {
-        string[] successful = SettleChildSessions(receipts);
-        if (
-            successful.Length != 0
-            && contextData.HasId(parent)
-            && Sessions.MergeContexts(successful, Sessions.ContextId(parent)) is { } conflict
-        )
-            return receipts
-                .Select(
-                    r =>
-                    successful.Contains(r.Child)
-                        ? r with
-                        {
-                            State = "failed",
-                            Output = null,
-                            Outcome = null,
-                            Operational = new OperationalFailure(
-                                "session_conflict",
-                                conflict,
-                                new(parent, visit)),
-                        }
-                        : r)
-                .ToList();
-        return receipts;
-    }
 }

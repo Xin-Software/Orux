@@ -10,9 +10,10 @@ internal sealed class ExecutionLifecycle(
     IExecutionStore executionData,
     IQueryBus queries,
     ActiveRunRegistry active,
-    LedgerRunLifecycle runs,
-    WorkflowCalls calls,
-    LedgerSessions sessions)
+    LedgerSessions sessions,
+    RunSignals runSignals,
+    WorkflowSubscriptions workflowSubscriptions,
+    WorkflowValidation workflowValidation)
 {
     internal void CloseInteraction(string run, string state)
     {
@@ -35,11 +36,11 @@ internal sealed class ExecutionLifecycle(
         if (IsTerminal(state))
             NotifyCaller(id, state);
         if (state is "resuming" or "cancelling" or "suspended")
-            commits.AfterCommit(runs.Wake);
+            commits.AfterCommit(runSignals.Wake);
         Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
         executionChanges.ChildProjectionChanged(id);
         if (state == "suspended" || IsTerminal(state))
-            calls.NotifySubscribers(id);
+            workflowSubscriptions.NotifySubscribers(id);
         if (state == "uncertain")
             executionChanges.SessionQueueChanged(id);
     }
@@ -59,7 +60,7 @@ internal sealed class ExecutionLifecycle(
 
     internal (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
     {
-        if (!calls.ValidOutput(run.RunId, result?.GetRawText()))
+        if (!workflowValidation.ValidOutput(run.RunId, result?.GetRawText()))
         {
             executionData.RecordInvalidOutput(run.RunId);
             return ("failed", null);

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 using static Orux.Application.Ledger.ConversationAttention;
 using static Orux.Application.Ledger.MemoryRecallIndex;
@@ -7,14 +6,6 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class DiscoveryCycle
 {
-    private bool ReviewRelationship(string origin) =>
-        conversationData.HasReviewedLink(origin) && DiscoveryRevision()
-            is { } revision
-            && Catalog.DesignFor(revision.Version)?.Rows.Any(
-                row => row.Kind == "Agent records"
-                    && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                    && method.GetString() == "discoveryGraph") == true;
-
     internal sealed record LinkTurn(long Seq, string Event, string Message, string? Reply);
 
     // A background run can inspect only this slice of the originating operator route.

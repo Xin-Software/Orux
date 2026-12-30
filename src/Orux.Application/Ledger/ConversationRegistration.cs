@@ -7,6 +7,8 @@ internal static class ConversationRegistration
 {
     internal static void Register(IServiceCollection services)
     {
+        services.AddSingleton<DecisionRecovery>();
+        services.AddSingleton<SubjectCapture>();
         services.AddSingleton(sp => new LedgerConversation(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IConversationStore>(),
@@ -20,13 +22,13 @@ internal static class ConversationRegistration
             sp.GetRequiredService<ITransactionPreview>(),
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<IUsageStore>(),
-            sp.GetRequiredService<Func<DecisionJournal>>(),
+            sp.GetRequiredService<DecisionJournal>(),
             sp.GetRequiredService<Catalog>(),
             sp.GetRequiredService<LedgerConversation>(),
-            sp.GetRequiredService<Func<DiscoveryCycle>>(),
             sp.GetRequiredService<ProcedureAuthority>(),
             sp.GetRequiredService<ExecutionLimits>(),
-            sp.GetRequiredService<MemoryRecallIndex>()));
+            sp.GetRequiredService<MemoryRecallIndex>(),
+            sp.GetRequiredService<DiscoveryQueue>()));
         services.AddSingleton(sp => new BeliefRevision(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IConversationReader>(),

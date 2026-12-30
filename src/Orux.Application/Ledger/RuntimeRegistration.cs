@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
@@ -27,33 +26,7 @@ internal static class RuntimeRegistration
         MemoryRegistration.Register(services);
         DiscoveryRegistration.Register(services);
         EffortRegistration.Register(services);
+        WorkflowRegistration.Register(services);
         return services.ToArray();
     }
-}
-
-// Only back references in the runtime require deferred resolution.
-internal static class DeferredRegistration
-{
-    internal static void Register(IServiceCollection services)
-    {
-        services.AddSingleton<IBrainGuidance>(sp => sp.GetRequiredService<BrainGuidance>());
-        Add<BrainProfiles>(services);
-        Add<DecisionJournal>(services);
-        Add<DelegatedTasks>(services);
-        Add<DiscoveryCycle>(services);
-        Add<ExecutionLifecycle>(services);
-        Add<ExperimentReviews>(services);
-        Add<IBrainGuidance>(services);
-        Add<LearningChanges>(services);
-        Add<LedgerBlockState>(services);
-        Add<LedgerExecutionRecords>(services);
-        Add<LedgerRunLifecycle>(services);
-        Add<LedgerToolOperations>(services);
-        Add<PersonalLearning>(services);
-        Add<PromiseLedger>(services);
-        Add<WorkflowCalls>(services);
-    }
-
-    private static void Add<T>(IServiceCollection services) where T : class =>
-        services.AddSingleton<Func<T>>(sp => sp.GetRequiredService<T>);
 }

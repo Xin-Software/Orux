@@ -4,12 +4,13 @@ namespace Orux.Application.SessionCommands;
 
 internal sealed record SelectEnvironmentCommand(string Run) : ICommand<EnvironmentAccess>;
 
-internal sealed class SelectEnvironmentHandler(LedgerToolOperations tools)
+internal sealed class SelectEnvironmentHandler(EnvironmentSelection environmentSelection)
     : ISyncCommandHandler<SelectEnvironmentCommand, EnvironmentAccess>
 {
     /// <inheritdoc />
     public Result<EnvironmentAccess> Handle(
         SelectEnvironmentCommand message,
         CancellationToken cancellation) =>
-        Result<EnvironmentAccess>.Success(tools.ResolveEnvironment(message.Run, record: true));
+        Result<EnvironmentAccess>.Success(
+            environmentSelection.ResolveEnvironment(message.Run, record: true));
 }

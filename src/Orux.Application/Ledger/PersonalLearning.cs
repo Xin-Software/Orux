@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 using static Orux.Application.Ledger.DiscoveryCycle;
 
@@ -7,44 +6,30 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides personal learning operations.</summary>
 public sealed class PersonalLearning
 {
-    private readonly IDocumentStore documentData;
-    private readonly DiscoveryCycle Discovery;
     private readonly DocumentLibrary Documents;
     private readonly EffortHistory Effort;
     private readonly ReferenceCollection ResearchQueries;
-    private readonly LearningChanges Changes;
+    private readonly LearningReads learningReads;
+    private readonly DiscoveryQueue discoveryQueue;
 
     internal PersonalLearning(
-        IDocumentStore documentData,
-        DiscoveryCycle Discovery,
         DocumentLibrary Documents,
         EffortHistory Effort,
         ReferenceCollection ResearchQueries,
-        LearningChanges Changes)
+        LearningReads learningReads,
+        DiscoveryQueue discoveryQueue)
     {
-        this.documentData = documentData;
-        this.Discovery = Discovery;
         this.Documents = Documents;
         this.Effort = Effort;
         this.ResearchQueries = ResearchQueries;
-        this.Changes = Changes;
+        this.learningReads = learningReads;
+        this.discoveryQueue = discoveryQueue;
     }
 
     /// <summary>Identifies finding type.</summary>
     public const string FindingType = "orux.discovery";
     /// <summary>Identifies knowledge type.</summary>
     public const string KnowledgeType = "orux.knowledge";
-
-    internal void RecordLearningReads(BrainReceipt item, IEnumerable<StoredDocument> documents)
-    {
-        if (item.RunId == null)
-            return;
-        foreach (StoredDocument document in documents.Where(d => d.EvidenceEvents != null))
-            documentData.RecordLearningReads(
-                item.RunId,
-                document.Id,
-                document.Revision);
-    }
 
     internal (Discovery Change, string[] Events, List<SourceReference> Citations) ResolveEvidence(
         BrainReceipt item,
@@ -70,16 +55,10 @@ public sealed class PersonalLearning
         StoredDocument current = Documents.ReadDocument("local", id);
         if (current.EvidenceEvents == null)
             throw new ApiError(403, "protected_document");
-        if (expected != current.Revision || !ReadRevision(item, current))
+        if (expected != current.Revision || !learningReads.ReadRevision(item, current))
             throw new ApiError(409, "document_conflict");
         return current;
     }
-
-    internal bool ReadRevision(BrainReceipt item, StoredDocument document) =>
-        documentData.HasReadRevision(
-                                item.RunId,
-                                document.Id,
-                                document.Revision);
 
     private string[] PersonalSources(
         BrainReceipt item,
@@ -92,13 +71,13 @@ public sealed class PersonalLearning
             if (link == null)
                 throw new ApiError(422, "invalid_links");
             StoredDocument source = Documents.ReadDocument("local", link.Id);
-            if (!ReadRevision(item, source))
+            if (!learningReads.ReadRevision(item, source))
                 throw new ApiError(409, "evidence_conflict");
             events.AddRange(source.EvidenceEvents!);
             citations.AddRange(source.References ?? []);
         }
         string? origin = IsDiscovery(item.EventId)
-            ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
+            ? discoveryQueue.DiscoveryOrigin(item.EventId) : item.EventId;
         // A research trigger identifies the work. Only selected sources support the claim.
         if (origin != null
             && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
@@ -106,40 +85,10 @@ public sealed class PersonalLearning
         if (change.Sources != null)
         {
             if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
-                id => !Discovery.DiscoveryMember(item.Text, id)))
+                id => !discoveryQueue.DiscoveryMember(item.Text, id)))
                 throw new ApiError(403, "evidence_unavailable");
             return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
         }
         return events.Distinct().TakeLast(64).ToArray();
-    }
-
-    internal void EnsureFindingType(BrainReceipt item, Discovery change)
-    {
-        var text = new { type = "string" };
-        JsonElement schema = JsonSerializer.SerializeToElement(
-            new
-            {
-                type = "object",
-                properties = new { finding = text, scope = text, uncertainty = text },
-                required = new[] { "finding", "scope", "uncertainty" },
-            });
-        var definition = new DocumentDefinition(
-            change.Name,
-            1,
-            schema,
-            new(["scope"], ["finding", "scope"]));
-        EnsurePersonalType(item, change, definition);
-    }
-
-    internal void EnsurePersonalType(
-        BrainReceipt item,
-        Discovery change,
-        DocumentDefinition definition)
-    {
-        // An earlier installation may already own this name. Never adopt a different schema.
-        if (documentData.ReadEnsurePersonalType(change.Name) is not string prior)
-            Changes.LearnType(item.EventId, change, definition);
-        else if (prior != JsonSerializer.Serialize(definition))
-            throw new ApiError(403, "protected_definition");
     }
 }

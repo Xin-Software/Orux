@@ -12,7 +12,7 @@ internal sealed class BeginCommandHandler(
     IPromiseStore promiseStore,
     IExecutionReader executionReader,
     ExecutionLimits Limits,
-    LedgerToolOperations ledger)
+    LocalCallAdmission localCallAdmission)
     : ISyncCommandHandler<BeginCommandCommand, string>
 {
     /// <inheritdoc />
@@ -23,7 +23,7 @@ internal sealed class BeginCommandHandler(
             executionReader.BudgetRoot(message.Run),
             digest))
             throw new InvalidOperationException("command_already_completed");
-        string call = ledger.AdmitLocalCall(message.Run, BuiltInTools.Shell);
+        string call = localCallAdmission.AdmitLocalCall(message.Run, BuiltInTools.Shell);
         promiseStore.MatchCommand(call, digest);
         if (Limits.Weekly != null)
             dispatchStore.BindCommandDigest(call, digest);

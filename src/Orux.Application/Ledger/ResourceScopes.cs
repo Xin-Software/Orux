@@ -1,59 +1,21 @@
 using Orux.Core;
-using System.Text.Json;
 
 namespace Orux.Application.Ledger;
 
 public sealed partial class LedgerToolOperations
 {
-    internal string[]? Scope(string run, string block) =>
-        dispatchData.ReadScope(run, block)
-            is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
-
-    internal void SaveScope(string run, string block, IEnumerable<string> keys) =>
-        dispatchData.SaveScope(
-            run,
-            block,
-            JsonSerializer.Serialize(keys.Distinct().Order(StringComparer.Ordinal)));
-
     /// <summary>Checks that the run's active scopes permit access to the resource.</summary>
     public void DemandResource(string run, string type, string id) =>
-        _ = queries.Get<DemandResourceQuery, Unit>(
-            new DemandResourceQuery(run, type, id)).Require();
+        resourceAccess.DemandResource(run, type, id);
 
     bool IToolOperationsProjection.ScopeDenies(string run, string block, string key) =>
-        Scope(run, block) is { } scope && !scope.Contains(key);
-
-    internal bool HasProviderSnapshot(string run) =>
-        dispatchData.HasRun(run);
-
-    internal void SaveProviderSnapshot(string run, string owner)
-    {
-        dispatchData.StartProviderSnapshot(run);
-        foreach (Resource resource in Catalog.Discover(owner).Where(r => r.Type == "provider"))
-            dispatchData.PinSnapshotProvider(
-                run,
-                resource.Id,
-                resource.Revision);
-    }
+        resourceGrants.Scope(run, block) is { } scope && !scope.Contains(key);
 
     bool IToolOperationsProjection.SnapshotPermits(string run, string provider)
     {
         string? revision =
             dispatchData.ReadSnapshotPermits(run, provider);
         return revision != null && Catalog.Access.Find("provider", provider)?.Revision == revision;
-    }
-
-    internal bool ProviderSnapshotCurrent(string run) =>
-        dispatchData.ProviderSnapshotCurrent(run)
-            .Select(reader => (Provider: reader.Provider, Revision: reader.Revision)).ToList().All(
-                snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
-                == snapshot.Revision);
-
-    internal void InheritProviderSnapshot(string parent, string child)
-    {
-        if (!HasProviderSnapshot(parent))
-            throw Denied();
-        dispatchData.InheritProviderSnapshot(parent, child);
     }
 
     internal static InvalidOperationException Denied() =>
@@ -69,22 +31,9 @@ public sealed partial class LedgerToolOperations
         bool persistValue = true) => _ = commands.Send<RouteInputCommand, int>(
             new RouteInputCommand(run, source, target, value, grants, persistValue)).Require();
 
-    internal void RouteGrants(string run, string source, string target, string[]? grants)
-    {
-        // A join can only keep grants available on every contributing leg.
-        string[]? inherited = Scope(run, source);
-        string[]? previous = Scope(run, target);
-        string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
-        if (scopes.Length != 0)
-            SaveScope(
-                run,
-                target,
-                scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b)));
-    }
-
     bool IToolOperationsProjection.HasProviderSnapshot(string run) =>
-        HasProviderSnapshot(run);
+        resourceGrants.HasProviderSnapshot(run);
 
     bool IToolOperationsProjection.ProviderSnapshotCurrent(string run) =>
-        ProviderSnapshotCurrent(run);
+        resourceGrants.ProviderSnapshotCurrent(run);
 }
