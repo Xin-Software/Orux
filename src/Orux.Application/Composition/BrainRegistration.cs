@@ -9,6 +9,7 @@ internal static class BrainRegistration
         services.AddSingleton<BrainConfiguration>();
         services.AddSingleton<BrainCycle>();
         services.AddSingleton<BrainGuidance>();
+        services.Share<IBrainGuidance, BrainGuidance>();
         services.AddSingleton<BrainPolicy>();
         services.AddSingleton<DelegatedTasks>();
         services.AddSingleton(sp => new BrainDispatch(

@@ -32,42 +32,13 @@ public sealed class SqliteStorage(string path, int databaseMiB)
         services.AddSingleton<SqliteRunReader>();
         services.AddSingleton<IRunReader>(sp => sp.GetRequiredService<SqliteRunReader>());
         services.AddSingleton<IRunDispatchReader>(sp => sp.GetRequiredService<SqliteRunReader>());
-        Add<IBrainStore, IBrainReader, SqliteBrainStore>();
-        Add<ICheckpointStore, ICheckpointReader, SqliteCheckpointStore>();
-        Add<IContextStore, IContextReader, SqliteContextStore>();
-        Add<IConversationStore, IConversationReader, SqliteConversationStore>();
-        Add<IDiscoveryStore, IDiscoveryReader, SqliteDiscoveryStore>();
-        Add<IDispatchStore, IDispatchReader, SqliteDispatchStore>();
-        Add<IDocumentStore, IDocumentReader, SqliteDocumentStore>();
-        Add<IRunMetadataStore, IRunMetadataReader, SqliteRunMetadataStore>();
-        Add<IInvocationStore, IInvocationReader, SqliteInvocationStore>();
-        Add<IInteractionStore, IInteractionReader, SqliteInteractionStore>();
-        Add<IActivityStore, IActivityReader, SqliteActivityStore>();
-        Add<IWorkflowStateStore, IWorkflowStateReader, SqliteWorkflowStateStore>();
-        Add<IEvidenceStore, IEvidenceReader, SqliteEvidenceStore>();
-        Add<IExternalOperationStore, IExternalOperationReader, SqliteExternalOperationStore>();
-        Add<IRunRecordStore, IRunRecordReader, SqliteRunRecordStore>();
-        Add<IGrantStore, IGrantReader, SqliteGrantStore>();
-        Add<IMemoryStore, IMemoryReader, SqliteMemoryStore>();
-        Add<IPromiseStore, IPromiseReader, SqlitePromiseStore>();
-        Add<IRelationshipStore, IRelationshipReader, SqliteRelationshipStore>();
-        Add<ISessionStateStore, ISessionStateReader, SqliteSessionStore>();
-        Add<ITaskStore, ITaskReader, SqliteTaskStore>();
-        Add<IUsageStore, IUsageReader, SqliteUsageStore>();
-        Add<IWorkflowStore, IWorkflowReader, SqliteWorkflowStore>();
+        ExecutionStores.Register(services);
+        WorkflowStores.Register(services);
+        CognitionStores.Register(services);
         return services;
 
         static SqliteWriteContext Writer(IServiceProvider sp) =>
             sp.GetRequiredService<SqliteWriteContext>();
-
-        void Add<TStore, TReader, TImplementation>()
-            where TReader : class
-            where TStore : class, TReader
-            where TImplementation : class, TStore
-        {
-            services.AddSingleton<TStore, TImplementation>();
-            services.AddSingleton<TReader>(sp => sp.GetRequiredService<TStore>());
-        }
     }
 }
 

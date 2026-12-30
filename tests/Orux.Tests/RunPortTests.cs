@@ -26,7 +26,8 @@ public sealed class RunPortTests
         Run run = db.Admit("owner", Input);
         IRunStore store = db.Services.GetRequiredService<IRunStore>();
         Assert.Null(store.Load(owner!, run.RunId));
-        var result = db.Commands.Send<CancelRunCommand, Run>(new(owner!, run.RunId));
+        Xin.Libs.Results.Result<Run> result =
+            db.Commands.Send<CancelRunCommand, Run>(new(owner!, run.RunId));
         Assert.True(result.IsFailure);
         Assert.Equal("unknown_run", result.Error?.Message);
         Assert.Equal("queued", db.GetRun("owner", run.RunId).State);

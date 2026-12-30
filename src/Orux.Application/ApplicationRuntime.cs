@@ -41,8 +41,6 @@ public sealed partial class ApplicationRuntime : IDisposable
             services.AddSingleton(new EvidencePolicy(captureEvidence));
             foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
                 services.Add(descriptor);
-            foreach (ServiceDescriptor descriptor in Capabilities)
-                services.Add(descriptor);
             services.AddSingleton<RuntimeRecovery>();
             services.AddApplication(configure);
             messages = services.BuildServiceProvider(

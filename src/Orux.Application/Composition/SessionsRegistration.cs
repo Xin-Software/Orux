@@ -13,7 +13,11 @@ internal static class SessionsRegistration
         services.AddSingleton<SessionDelegation>();
         services.AddSingleton<SessionRelease>();
         services.AddSingleton<SessionOperations>();
+        services.Share<ISessionCommands, SessionOperations>();
+        services.Share<ISessionQueries, SessionOperations>();
         services.AddSingleton<BlockState>();
+        services.Share<ICheckpoints, BlockState>();
+        services.Share<IBlockState, BlockState>();
         services.AddSingleton(sp => new GrantAuthority(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IExternalOperationStore>(),

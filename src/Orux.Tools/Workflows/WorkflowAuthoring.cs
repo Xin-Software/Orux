@@ -4,7 +4,6 @@ using Orux.Application.Workflows.Queries;
 using Orux.Application.Workflows.Commands;
 using Orux.Application;
 using Orux.Application.Brain;
-using Orux.Application.Ports;
 using Orux.Application.Resources;
 using Orux.Application.Workflows;
 using System.Text;
@@ -32,7 +31,7 @@ public sealed partial class WorkflowLibrary
         await changes.WaitAsync();
         try
         {
-            await Refresh();
+            revisions.Refresh();
             WorkflowDraft? current = queries.Get<DraftQuery, WorkflowDraft?>(new(id)).Require();
             if (catalog.Active.ContainsKey(id) || current?.Revision != existing?.Revision)
                 throw new ApiError(409, "workflow_changed");
@@ -42,7 +41,7 @@ public sealed partial class WorkflowLibrary
             try
             {
                 using IDisposable? publication = BeginPublication(catalog);
-                return (await Publish(null, draft, PrepareDraft(model))).Basis!;
+                return (await Publish(null, draft, revisions.PrepareDraft(model))).Basis!;
             }
             catch (ApiError)
             {
@@ -68,25 +67,11 @@ public sealed partial class WorkflowLibrary
             new(owner, file.Id, version, workspace, environment)).Require();
     }
 
-    private DefinitionFile PrepareDraft(WorkflowDesign model)
-    {
-        string[] errors = model.Check(catalog);
-        if (errors.Length != 0)
-            throw new ApiError(422, string.Join("\n", errors));
-        string body = WorkflowRevision.Create(model, catalog);
-        if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
-            throw new ApiError(422, "definition_too_large");
-        string path = queries.Get<FilesQuery, List<WorkflowFileReference>>(
-                new()).Require().SingleOrDefault(f => f.Id == model.Id)?.Path
-            ?? Path.Combine(location.Directory, model.Id + ".json");
-        return new(model.Id, Hash(body), body, path);
-    }
-
     private Task<string> StageDraft(DefinitionFile file)
     {
-        Catalog.LoadedWorkflow prepared = Parse(file.Body, file.Version);
+        Catalog.LoadedWorkflow prepared = revisions.Parse(file.Body, file.Version);
         commands.Send<RecordDefinitionCommand, int>(new(file, false)).Require();
-        Remember(file.Version, prepared);
+        revisions.Remember(file.Version, prepared);
         return Task.FromResult(file.Version);
     }
 
@@ -112,16 +97,16 @@ public sealed partial class WorkflowLibrary
         await changes.WaitAsync();
         try
         {
-            await Refresh();
+            revisions.Refresh();
             if (grant != null)
                 return await ManagedAction(action, p, grant, brainRun);
             var editor = new WorkflowEditor(catalog);
             return action switch
             {
                 "bindings" or "contracts" => editor.Inspect(action, p, owner),
-                "list" => editor.List(owner, queries, diagnostics),
+                "list" => editor.List(owner, queries, revisions.Diagnostics),
                 "tool-test-session" => await TestSession(
-                    PrepareDraft(editor.ToolTest(p, owner)),
+                    revisions.PrepareDraft(editor.ToolTest(p, owner)),
                     owner,
                     Fields.Text(p, "workspaceId", 64),
                     Fields.Text(p, "environmentId", 64)),
@@ -165,7 +150,7 @@ public sealed partial class WorkflowLibrary
             return commands.Send<SaveDraftCommand, WorkflowDraft>(
                     new(id, expected, active, draft.Design)).Require();
         if (action == "unpublish")
-            return await Unpublish(id, draft, active, expected);
+            return Unpublish(id, draft, active, expected);
         return await RunOrPublish(
             action,
             p,
@@ -201,7 +186,7 @@ public sealed partial class WorkflowLibrary
         return new { design = loaded.Design, native };
     }
 
-    private async Task<object> Unpublish(
+    private object Unpublish(
         string id,
         WorkflowDraft? draft,
         string? active,
@@ -217,11 +202,11 @@ public sealed partial class WorkflowLibrary
                 Projection(active)
                     ?? throw new ApiError(422, "workflow_projection_unavailable"),
                 WorkflowDesign.Json);
-        if (invalidIds.Contains(id) || diagnostics.ContainsKey(file.Path))
+        if (revisions.InvalidIds.Contains(id) || revisions.Diagnostics.ContainsKey(file.Path))
             throw new ApiError(409, "file_changed");
         commands.Send<SaveDraftCommand, WorkflowDraft>(new(id, expected, null, design)).Require();
         File.Delete(file.Path);
-        await Refresh();
+        revisions.Refresh();
         return new { unpublished = true };
     }
 
@@ -239,7 +224,7 @@ public sealed partial class WorkflowLibrary
             return new { errors = model.Check(catalog) };
         if (action is not ("publish" or "try"))
             throw new ApiError(404, "unknown_action");
-        DefinitionFile file = PrepareDraft(model);
+        DefinitionFile file = revisions.PrepareDraft(model);
         if (action == "try")
             return await TestSession(
                 file,
@@ -258,8 +243,9 @@ public sealed partial class WorkflowLibrary
         (string id, string version, string body, string path) = file;
         if (publication != null && version == active)
             throw new ApiError(409, "unchanged_workflow");
-        Catalog.LoadedWorkflow prepared = Parse(body, version);
-        if (draft.Basis != active || invalidIds.Contains(id) || diagnostics.ContainsKey(path))
+        Catalog.LoadedWorkflow prepared = revisions.Parse(body, version);
+        if (draft.Basis != active || revisions.InvalidIds.Contains(id)
+            || revisions.Diagnostics.ContainsKey(path))
             throw new ApiError(409, "publication_conflict");
         WorkflowDraft published = await WriteDefinition(
             file,
@@ -276,7 +262,7 @@ public sealed partial class WorkflowLibrary
                 return commands.Send<PublishDraftCommand, WorkflowDraft>(
                         new(file, draft)).Require();
             });
-        Remember(version, prepared);
+        revisions.Remember(version, prepared);
         catalog.Active[id] = version;
         scanned[path] = version;
         return published;

@@ -73,7 +73,7 @@ public sealed class AdministrationPipelineTests : IDisposable
         services.AddScoped<ICommandMiddleware<RemoveProvider, bool>, RejectEdit>();
         using ServiceProvider provider = services.BuildServiceProvider();
         ICommandBus commands = provider.GetRequiredService<ICommandBus>();
-        var result = commands.Send<RemoveProvider, bool>(new("example", false));
+        Result<bool> result = commands.Send<RemoveProvider, bool>(new("example", false));
         Assert.Equal("rejected", result.Error?.Message);
         Assert.Equal(0, saves);
     }

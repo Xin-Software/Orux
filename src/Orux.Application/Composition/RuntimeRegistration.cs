@@ -6,10 +6,16 @@ internal static class RuntimeRegistration
 {
     internal static IReadOnlyList<ServiceDescriptor> Shared { get; } = Build();
 
+    internal static void Share<T, TService>(this IServiceCollection services)
+        where T : class
+        where TService : class, T =>
+        services.AddSingleton<T>(sp => sp.GetRequiredService<TService>());
+
     private static IReadOnlyList<ServiceDescriptor> Build()
     {
         var services = new ServiceCollection();
         services.AddSingleton<ManagedPublications>();
+        services.Share<IManagedPublications, ManagedPublications>();
         services.AddSingleton<ProcedureAuthority>();
         services.AddSingleton<PublicationPolicy>();
         services.AddSingleton<BrainAdmission>();
@@ -41,7 +47,6 @@ internal static class ReaderServices
         services.AddSingleton<ResourceAccessReader>();
         services.AddSingleton<VisitResolutionReader>();
         services.AddSingleton<WorkspaceAccessReader>();
-        services.AddSingleton<ResourceAccessReader>();
         services.AddSingleton<SessionCheckpointReader>();
         services.AddSingleton<InvocationOriginReader>();
         services.AddSingleton<AccountingReader>();

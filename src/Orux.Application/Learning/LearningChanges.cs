@@ -45,7 +45,8 @@ internal sealed class LearningChanges(
             return null;
         }
         return documentData.ReplayLearning(activation, operation)
-            .Select(r => documentData.RequireDocument("local", r.Id, r.Revision)).ToList().ToArray();
+            .Select(r => documentData.RequireDocument("local", r.Id, r.Revision))
+            .ToList().ToArray();
     }
 
     internal StoredDocument LearnDocument(

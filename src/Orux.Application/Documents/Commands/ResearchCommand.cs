@@ -27,9 +27,9 @@ internal sealed class ResearchHandler(
             return Result<object>.Success(new { status = "revoked" });
         if (sources.Length == 0)
         {
-            object? any = documentStore.HasApprovedReferences();
+            bool available = documentStore.HasApprovedReferences();
             return Result<object>.Success(
-                new { status = any == null ? "unavailable" : "no_current_matches" });
+                new { status = available ? "no_current_matches" : "unavailable" });
         }
         Catalog.Secrets.Reject(interpretation);
         documentStore.ReleaseReads(run);

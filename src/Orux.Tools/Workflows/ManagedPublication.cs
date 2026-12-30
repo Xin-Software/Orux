@@ -42,7 +42,7 @@ public sealed partial class WorkflowLibrary
         if (!ManagedPublication.Pure(graph))
             throw new ApiError(403, "forbidden");
         using IDisposable? publicationLock = BeginPublication(catalog);
-        DefinitionFile file = PrepareDraft(graph);
+        DefinitionFile file = revisions.PrepareDraft(graph);
         if (action == "trial")
             return catalog.ContractForVersion(await StageDraft(file))!;
         if (action == "tested"

@@ -64,16 +64,15 @@ public sealed class HandlerDispatch : DiagnosticAnalyzer
         CompilationAnalysisContext context,
         ConcurrentBag<(IMethodSymbol Caller, IMethodSymbol Target)> calls)
     {
-        var callers = calls.ToLookup(c => c.Target, c => c.Caller, SymbolEqualityComparer.Default);
+        ILookup<ISymbol, IMethodSymbol> callers =
+            calls.ToLookup(
+                c => (ISymbol)c.Target,
+                c => c.Caller,
+                SymbolEqualityComparer.Default);
         var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var pending = new Queue<IMethodSymbol>();
-        foreach (var call in calls)
-        {
-            INamedTypeSymbol type = call.Target.ContainingType;
-            if (type.ContainingNamespace.ToDisplayString() == "Xin.Libs.Framework"
-                && type.Name is "ICommandBus" or "IQueryBus" or "CommandBus" or "QueryBus")
-                pending.Enqueue(call.Target);
-        }
+        foreach (IMethodSymbol target in calls.Select(c => c.Target).Where(IsDispatch))
+            pending.Enqueue(target);
 
         while (pending.TryDequeue(out IMethodSymbol? method))
         {
@@ -90,5 +89,12 @@ public sealed class HandlerDispatch : DiagnosticAnalyzer
                 pending.Enqueue(caller);
             }
         }
+    }
+
+    private static bool IsDispatch(IMethodSymbol target)
+    {
+        INamedTypeSymbol type = target.ContainingType;
+        return type.ContainingNamespace.ToDisplayString() == "Xin.Libs.Framework"
+            && type.Name is "ICommandBus" or "IQueryBus" or "CommandBus" or "QueryBus";
     }
 }

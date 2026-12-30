@@ -61,7 +61,12 @@ public sealed class RunDomainTests
         Assert.Null(run.Cancel());
         Assert.Equal(expected ?? initial, run.State);
         string expired = initial == "queued" ? "failed" : expected ?? initial;
-        var timer = Aggregate.Restore("id", "owner", Input, DateTimeOffset.UnixEpoch, initial);
+        Aggregate timer = Aggregate.Restore(
+            "id",
+            "owner",
+            Input,
+            DateTimeOffset.UnixEpoch,
+            initial);
         Assert.Equal(expected != null, timer.Expire());
         Assert.Equal(expired, timer.State);
         Assert.False(timer.Expire());

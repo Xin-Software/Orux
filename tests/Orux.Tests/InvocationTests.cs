@@ -64,7 +64,7 @@ public sealed class InvocationTests : IDisposable
         string root = parent.RunId;
         string child = store.ListRuns("owner").Single(r => r.RunId != root).RunId;
         ExecutionLifecycle lifecycle = store.Services.GetRequiredService<ExecutionLifecycle>();
-        var writer = store.Services.GetRequiredService<ICommandTransaction>();
+        ICommandTransaction writer = store.Services.GetRequiredService<ICommandTransaction>();
         writer.ExecuteCommand(
             () =>
             {

@@ -11,6 +11,7 @@ internal static class WorkflowRegistration
         services.AddSingleton<InvocationSettlement>();
         services.AddSingleton<TaskSessionReader>();
         services.AddSingleton<WorkflowCalls>();
+        services.Share<IWorkflowInvocations, WorkflowCalls>();
         services.AddSingleton<WorkflowSubscriptions>();
         services.AddSingleton<WorkflowValidation>();
     }

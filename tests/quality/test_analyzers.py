@@ -81,7 +81,7 @@ class AnalyzerTests(unittest.TestCase):
 </Project>''')
         subprocess.run(["dotnet", "restore", "-v:q"], cwd=cls.folder, check=True)
 
-    def build(self, files, *, lint=True, modified=False, success=True, tool=False, contracts=""):
+    def build(self, files, *, lint=True, modified=False, success=True, tool=False, contracts="", assembly=None):
         for path in self.folder.glob("*.cs"):
             path.unlink()
         if contracts:
@@ -91,6 +91,8 @@ class AnalyzerTests(unittest.TestCase):
         command = ["dotnet", "build", "--no-restore", "--tl:off", "-v:q", "--no-dependencies",
                    f"-p:OruxLint={str(lint).lower()}", f"-p:ProbeLimits={str(modified).lower()}",
                    f"-p:CheckTool={str(tool).lower()}"]
+        if assembly:
+            command.append(f"-p:AssemblyName={assembly}")
         result = subprocess.run(command, cwd=self.folder, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         log = "\n".join(dict.fromkeys(result.stdout.splitlines()))
@@ -160,6 +162,29 @@ class AnalyzerTests(unittest.TestCase):
         }, success=False)
         for rule in ("IDE0010", "CS8509", "CS8524"):
             self.assertIn(f"error {rule}:", log)
+
+    def test_transitive_dispatch(self):
+        contracts = """
+            namespace Xin.Libs.Framework {
+                interface ICommandBus { void SendAsync(); }
+                interface ICommandHandler { void Handle(); }
+            }
+        """
+        code = """
+            using Xin.Libs.Framework;
+            class Coordinator(ICommandBus bus) {
+                public void Dispatch() => bus.SendAsync();
+                public void Read() { }
+            }
+            class Handler(Coordinator service) : ICommandHandler {
+                public void Handle() => service.Dispatch();
+            }
+        """
+        log = self.build({"Nested": code}, contracts=contracts, success=False,
+                         assembly="Orux.Application")
+        self.assertIn("error ORUX008:", log)
+        self.build({"Read": code.replace("service.Dispatch()", "service.Read()")},
+                   contracts=contracts, assembly="Orux.Application")
 
     def test_execution_boundaries(self):
         cases = {

@@ -319,16 +319,39 @@ public sealed class CommandPipelineTests
         ];
         foreach (Type layer in layers)
         {
-            var friends = layer.Assembly.GetCustomAttributes(
+            object[] friends = layer.Assembly.GetCustomAttributes(
                 typeof(System.Runtime.CompilerServices.InternalsVisibleToAttribute),
                 false);
             foreach (System.Runtime.CompilerServices.InternalsVisibleToAttribute friend in friends)
                 Assert.Equal("Orux.Tests", friend.AssemblyName);
         }
+        string[] adapters =
+        [
+            "Orux.Hosting", "Orux.Persistence.Sqlite", "Orux.Tools",
+            "Dapper", "Microsoft.Data.Sqlite",
+        ];
         Assert.DoesNotContain(
             typeof(AdmitRun).Assembly.GetReferencedAssemblies(),
-            reference => reference.Name is "Orux.Hosting" or "Orux.Persistence.Sqlite"
-                or "Orux.Tools" or "Dapper" or "Microsoft.Data.Sqlite");
+            reference => adapters.Contains(reference.Name));
+    }
+
+    /// <summary>Queries may request readers but must not acquire a mutable store.</summary>
+    [Fact]
+    public void QueryHandlersUseReaders()
+    {
+        foreach (Type type in typeof(AdmitRun).Assembly.GetTypes().Where(IsHandler))
+        {
+            if (!type.GetInterfaces().Any(i => i.IsGenericType
+                && i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>)))
+                continue;
+            IEnumerable<Type> parameters = type.GetConstructors()
+                .SelectMany(c => c.GetParameters()).Select(p => p.ParameterType);
+            Assert.DoesNotContain(
+                parameters,
+                t => t == typeof(IRunStore) || t == typeof(IEventSink) ||
+                    t.Namespace == typeof(IConversationStore).Namespace &&
+                    t.Name.EndsWith("Store", StringComparison.Ordinal));
+        }
     }
 
     /// <summary>Handlers cannot request other handlers, buses or transactions.</summary>

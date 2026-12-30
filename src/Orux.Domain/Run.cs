@@ -158,8 +158,8 @@ public sealed class Run
     /// <summary>Settles cancellation after the worker or operator confirms the outcome.</summary>
     public void FinishCancellation() => Move("cancelled", CanSettle || State == "queued");
 
-    private bool CanSettle => State is "running" or "resuming" or "suspended"
-        or "cancelling" or "interrupted" or "uncertain";
+    private bool CanSettle => (IsActive(State) && State != "queued")
+        || State is "interrupted" or "uncertain";
 
     private void Move(string next, bool allowed, string? result = null)
     {

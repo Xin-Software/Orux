@@ -16,6 +16,7 @@ internal static class EffortRegistration
         services.AddSingleton<TaskTracking>();
         services.AddSingleton<UsageAdmission>();
         services.AddSingleton<WeeklyAuthorization>();
+        services.Share<IObjectiveQueue, BudgetPolicy>();
         services.AddSingleton(sp => new BudgetPolicy(
             sp.GetRequiredService<IBrainReader>(),
             sp.GetRequiredService<IExecutionChanges>(),
