@@ -20,13 +20,14 @@ jobs:
       max-parallel: 16
       fail-fast: false
       matrix:
-        model: [gpt-6-luna, gpt-6-sol]
-        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic]
+        include: [{"model":"gpt-6-luna","family":"course_schedule","arm":"direct","start":21,"stop":25},{"model":"gpt-6-luna","family":"course_schedule","arm":"fresh","start":0,"stop":13},{"model":"gpt-6-luna","family":"course_schedule","arm":"fresh","start":13,"stop":25}]
     env:
       PYTHONHASHSEED: "0"
       MODEL: ${{ matrix.model }}
       FAMILY: ${{ matrix.family }}
-      PROFILE: ${{ inputs.profile || 'quick' }}
+      ARM: ${{ matrix.arm }}
+      START: ${{ matrix.start }}
+      STOP: ${{ matrix.stop }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,14 +57,11 @@ jobs:
           run_suite() {
             python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
           }
-          run_suite --profile "$PROFILE" | tee "$PROFILE.log"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            run_suite --profile full --arm direct fresh | tee full.log
-          fi
+          run_suite --profile full --arm "$ARM" --start "$START" --stop "$STOP" | tee full.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.model }}-${{ matrix.family }}
+          name: ${{ matrix.model }}-${{ matrix.family }}-${{ matrix.arm }}-${{ matrix.start }}
           path: |
             quick.log
             full.log
