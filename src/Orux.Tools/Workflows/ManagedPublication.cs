@@ -70,7 +70,7 @@ public sealed partial class WorkflowLibrary
         if (draft == null || draft.Basis != active || Fields.Text(p, "published", 100) != active
             || Fields.Number(p, "revision", 0) != draft.Revision)
             throw new ApiError(409, "workflow_changed");
-        if (!MatchesDraft(active, draft))
+        if (!revisions.MatchesDraft(active, draft))
             throw new ApiError(409, "unpublished_edits");
         return draft;
     }

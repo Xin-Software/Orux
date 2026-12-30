@@ -155,7 +155,14 @@ internal sealed class WorkflowRevisions(
         return new(model.Id, Hash(body), body, path);
     }
 
-    private bool MatchesDraft(string version, WorkflowDraft draft)
+    internal void ActivateRevision(DefinitionFile file, Catalog.LoadedWorkflow loaded)
+    {
+        Remember(file.Version, loaded);
+        catalog.Active[file.Id] = file.Version;
+        scanned[file.Path] = file.Version;
+    }
+
+    internal bool MatchesDraft(string version, WorkflowDraft draft)
     {
         try
         {
@@ -265,9 +272,7 @@ internal sealed class WorkflowRevisions(
                 else
                     commands.Send<RecordDefinitionCommand, int>(new(file, true)).Require();
             }
-            Remember(file.Version, loaded);
-            catalog.Active[id] = file.Version;
-            scanned[file.Path] = file.Version;
+            ActivateRevision(file, loaded);
         }
         catch (Exception e) when (DefinitionError(e))
         {

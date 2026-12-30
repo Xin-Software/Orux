@@ -262,9 +262,7 @@ public sealed partial class WorkflowLibrary
                 return commands.Send<PublishDraftCommand, WorkflowDraft>(
                         new(file, draft)).Require();
             });
-        revisions.Remember(version, prepared);
-        catalog.Active[id] = version;
-        scanned[path] = version;
+        revisions.ActivateRevision(file, prepared);
         return published;
     }
 }
