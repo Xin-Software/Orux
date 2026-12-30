@@ -31,13 +31,13 @@ public sealed partial class ConversationAttention
     {
         if (item == null || !SelectedSubject(item, id))
             throw new ApiError(404, "unknown_context");
-        long revision = writer.Conversation.GetRevisionById(id) ?? 0;
-        string objective = writer.Conversation.Focus(item).Objective;
+        long revision = conversationData.GetRevisionById(id) ?? 0;
+        string objective = conversationData.Focus(item).Objective;
         return new(id, objective, revision, "new", "", [], false);
     }
 
     internal bool SelectedSubject(BrainReceipt item, string id) =>
-        writer.Conversation.IsSelectedSubject(item.EventId, id, item.RunId);
+        conversationData.IsSelectedSubject(item.EventId, id, item.RunId);
 
     /// <summary>Updates the current focus.</summary>
     public object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
@@ -51,7 +51,7 @@ public sealed partial class ConversationAttention
         string[] events = request["events"]?.Deserialize<string[]>() ?? [];
         string summary = (string?)request["summary"] ?? "";
         var replacement = new Replacement(id, expected, level, summary, events);
-        _ = writer.Commands.Send<CommitLearningCommand, StoredDocument[]>(
+        _ = commands.Send<CommitLearningCommand, StoredDocument[]>(
             new CommitLearningCommand(item, [], replacement, null, null)).Require();
         return new { contextId = id, revision = expected + 1, level };
     }
@@ -67,14 +67,14 @@ public sealed partial class ConversationAttention
             EnsureSubject(active, id);
         VerifyReplacement(id, expected, active?.EventId);
         ValidateRepresentation(level, summary);
-        List<string> pending = writer.Conversation.ReplaceFocus(id);
+        List<string> pending = conversationData.ReplaceFocus(id);
         if (includesCurrent)
             pending.Add(active!.EventId);
         if (events.Length > 32 || !pending.Take(events.Length).SequenceEqual(events))
             throw new ApiError(409, "invalid_checkpoint");
         if (pending.Count > events.Length && (level != "reduced" || events.Length == 0))
             throw new ApiError(409, "invalid_checkpoint");
-        writer.Conversation.ReplaceFocus(
+        conversationData.ReplaceFocus(
             id,
             JsonSerializer.Serialize(events),
             level);
@@ -99,35 +99,35 @@ public sealed partial class ConversationAttention
             throw new ApiError(409, "invalid_checkpoint");
         if (!Procedures.ProcedureCommitted(item.RunId!))
         {
-            writer.Storage.Preview(() =>
+            preview.Preview(() =>
             Journal.ApplyCommitments(item, BrainDisposition.Read(Journal.Decision(item)!)));
         }
-        writer.Conversation.MarkEvaluated(item.EventId);
+        conversationData.MarkEvaluated(item.EventId);
         EnsureSubject(item, id);
     }
 
     private void EnsureSubject(BrainReceipt item, string id) =>
-        writer.Conversation.EnsureSubject(
+        conversationData.EnsureSubject(
             id,
-            writer.Conversation.Focus(item).Objective,
+            conversationData.Focus(item).Objective,
             Now());
 
     internal void VerifyDetailLimit()
     {
-        AttentionLimit limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
+        AttentionLimit limits = queries.Get<LimitsForAttentionQuery, AttentionLimit>(
             new LimitsForAttentionQuery()).Require();
         if (OverCapacity(limits))
             throw new ApiError(409, "attention_capacity");
     }
 
     private bool OverCapacity(AttentionLimit limits) =>
-        writer.Conversation.ExceedsCapacity(limits.Contexts, limits.DetailBytes);
+        conversationData.ExceedsCapacity(limits.Contexts, limits.DetailBytes);
 
     internal void VerifyReplacement(string id, long expected, string? activeEvent = null)
     {
-        if (!writer.Conversation.MatchesSummary(id, expected))
+        if (!conversationData.MatchesSummary(id, expected))
             throw new ApiError(409, "context_changed");
-        if (writer.Conversation.HasFocusPin(id, activeEvent))
+        if (conversationData.HasFocusPin(id, activeEvent))
             throw new ApiError(409, "context_active");
     }
 

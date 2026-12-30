@@ -10,9 +10,9 @@ internal sealed record ReceiveEventCommand(
     : ICommand<int>;
 
 internal sealed class ReceiveEventHandler(
+    ExecutionLifecycle lifecycle,
     IExecutionStore executionStore,
-    IExecutionChanges changes,
-    EventIngressStore ledger)
+    IExecutionChanges changes)
     : ISyncCommandHandler<ReceiveEventCommand, int>
 {
     /// <inheritdoc />
@@ -34,7 +34,7 @@ internal sealed class ReceiveEventHandler(
         executionStore.ReceiveEvent(message.Id, run, message.Value, message.Digest);
         changes.Changed(run);
         if (state == "suspended")
-            ledger.Runs.Change(run, "resuming");
+            lifecycle.Change(run, "resuming");
         return Result<int>.Success(0);
     }
 }

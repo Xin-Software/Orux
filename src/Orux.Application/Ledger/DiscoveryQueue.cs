@@ -27,13 +27,13 @@ public sealed partial class DiscoveryCycle
     internal string? OfferDiscovery(Opportunity work)
     {
         if (work.Reason != "prediction"
-            && !writer.Discovery.IsConfigured())
+            && !discoveryData.IsConfigured())
             return null;
         // Store the original deduplication key even when all dispatch slots are occupied.
-        bool full = writer.Discovery.HasActiveWork();
+        bool full = discoveryData.HasActiveWork();
         string state = full ? "backlog" : "pending";
         string id = Guid.NewGuid().ToString("N");
-        int added = writer.Discovery.Offer(
+        int added = discoveryData.Offer(
                         id,
                         work.Origin,
                         work.Reason,
@@ -44,8 +44,8 @@ public sealed partial class DiscoveryCycle
                         DiscoveryTime,
                         work.Reason == "interest" ? "staged" : state);
         if (added != 0 && full)
-            writer.Discovery.CountOverflow();
-        return writer.Discovery.ReadOfferDiscovery(
+            discoveryData.CountOverflow();
+        return discoveryData.ReadOfferDiscovery(
                    work.Origin,
                    work.Reason,
                    work.Reference,
@@ -53,7 +53,7 @@ public sealed partial class DiscoveryCycle
     }
 
     internal bool AgentIntake() =>
-        writer.Discovery.LoadPolicy()?.Intake is "agent";
+        discoveryData.LoadPolicy()?.Intake is "agent";
 
     internal void OfferFinding(BrainReceipt item, StoredDocument document)
     {
@@ -63,12 +63,12 @@ public sealed partial class DiscoveryCycle
 
     // The inbox settlement trigger activates root interests before we offer the block.
     private bool PendingInvestigation(string origin) =>
-        writer.Discovery.HasPendingInvestigation(origin);
+        discoveryData.HasPendingInvestigation(origin);
 
     internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.State != "handled"
-            || !writer.Discovery.IsConfigured())
+            || !discoveryData.IsConfigured())
             return;
         if (IsReview(item.EventId))
         {
@@ -86,38 +86,38 @@ public sealed partial class DiscoveryCycle
         }
         else if (ReviewRelationship(item.EventId))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        else if (writer.Conversation.HasEventFocusEpisodes(item.EventId))
+        else if (conversationData.HasEventFocusEpisodes(item.EventId))
             QueueEpisode(item.EventId);
         else if (HasCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        writer.Discovery.MarkSignalsSeen(item.EventId, item.RunId);
+        discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
     }
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
     private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
-        writer.Dispatch.HasCommand(item.RunId, failedOnly);
+        dispatchData.HasCommand(item.RunId, failedOnly);
 
     // Combine up to four ordinary turns before admission. Never append to a claimed page.
     private void QueueEpisode(string origin)
     {
-        if (writer.Discovery.HasEvent(origin))
+        if (discoveryData.HasEvent(origin))
             return;
         string? id =
-            writer.Discovery.ReadQueueEpisode(origin)
+            discoveryData.ReadQueueEpisode(origin)
                 ?? OfferDiscovery(new(origin, "experience"));
         if (id != null)
-            writer.Discovery.QueueEpisode(origin, id);
+            discoveryData.QueueEpisode(origin, id);
     }
 
     internal bool DiscoveryMember(string item, string eventId) =>
-        writer.Discovery.IsMember(item, eventId);
+        discoveryData.IsMember(item, eventId);
 
     internal void OfferReview(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.Evaluation != "contradicted" && disposition.Reason != "improvement"
             && !Reconsidering(item.EventId))
             return;
-        if (writer.Promise.ReadOfferReview(ReviewId(item.EventId)) is string origin)
+        if (promiseData.ReadOfferReview(ReviewId(item.EventId)) is string origin)
         {
             if (AgentIntake())
                 RecordReviewCue(origin, item);
@@ -130,13 +130,13 @@ public sealed partial class DiscoveryCycle
     {
         if (AgentIntake())
             return;
-        if (!writer.Discovery.IsConfigured())
+        if (!discoveryData.IsConfigured())
             return;
-        if (writer.Conversation.ReadOfferReduction(id) is string origin)
+        if (conversationData.ReadOfferReduction(id) is string origin)
             QueueEpisode(origin);
     }
 
     internal string? DiscoveryOrigin(string eventId) =>
-        writer.Discovery.ReadDiscoveryOrigin(
+        discoveryData.ReadDiscoveryOrigin(
                                 DiscoveryItem(eventId));
 }

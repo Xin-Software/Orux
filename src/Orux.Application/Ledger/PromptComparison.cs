@@ -43,7 +43,7 @@ internal sealed partial class LedgerAccounting
             return;
         Part[] parts = prompt.OrderBy(p => p.Role != "tool definition").Select(Measure).ToArray();
         var sample = new Snapshot(id, run, provider, model, parts);
-        writer.AfterCommit(() => previousPrompt = sample);
+        commits.AfterCommit(() => previousPrompt = sample);
         if (previousPrompt is not { } last || last.Run != run
             || last.Provider != provider || last.Model != model)
             return;
@@ -61,6 +61,6 @@ internal sealed partial class LedgerAccounting
         // Revoking the last tool exposes the next instruction at the old tool boundary.
         if (index < last.Parts.Length && last.Parts[index].Section == "tools")
             change = "tools";
-        writer.Usage.RecordPromptChange(id, last.Id, change, bytes);
+        usageData.RecordPromptChange(id, last.Id, change, bytes);
     }
 }

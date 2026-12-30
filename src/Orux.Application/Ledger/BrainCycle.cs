@@ -5,30 +5,33 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class BrainCycle(
-    LedgerSession writer,
+    IBrainReader brainData,
+    ICommandBus commands,
+    IConversationReader conversationData,
+    ILedgerSynchronization synchronization,
     Settlement settlement,
     BrainAdmission brain)
 {
     internal Submission? Next()
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
             BrainReceipt? pending =
-                writer.Brain.NextBrainActivationEvent()
+                brainData.NextBrainActivationEvent()
                     .SingleOrDefault();
             if (pending != null && !settlement.SettleBrain(pending))
                 return null;
-            if (writer.Brain.Config() is not { Enabled: true } config)
+            if (brainData.Config() is not { Enabled: true } config)
                 return null;
             WakeDeferred();
             brain.RefreshBrainQueue(config);
             BrainReceipt? next =
-                writer.Brain.NextBrainActivation().SingleOrDefault();
+                brainData.NextBrainActivation().SingleOrDefault();
             if (next == null)
                 return null;
             if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
-                || !writer.Conversation.HasEventFocusPins(next.EventId)))
-                _ = writer.Commands.Send<PinBrainFocusCommand, bool>(
+                || !conversationData.HasEventFocusPins(next.EventId)))
+                _ = commands.Send<PinBrainFocusCommand, bool>(
             new PinBrainFocusCommand(next)).Require();
             return brain.PrepareActivation(config, next);
         }
@@ -37,9 +40,9 @@ internal sealed class BrainCycle(
     private void WakeDeferred()
     {
         string now = Now();
-        if (!writer.Brain.HasDueStimuli(now))
+        if (!brainData.HasDueStimuli(now))
             return;
-        _ = writer.Commands.Send<WakeDeferredCommand, int>(
+        _ = commands.Send<WakeDeferredCommand, int>(
             new WakeDeferredCommand(now)).Require();
     }
 }

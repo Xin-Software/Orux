@@ -7,9 +7,9 @@ internal sealed record CompleteCommand(
     : ICommand<bool>;
 
 internal sealed class CompleteHandler(
+    ExecutionLifecycle lifecycle,
     ICheckpointStore checkpointStore,
-    IExecutionStore executionStore,
-    LedgerBlockState ledger)
+    IExecutionStore executionStore)
     : ISyncCommandHandler<CompleteCommand, bool>
 {
     /// <inheritdoc />
@@ -18,7 +18,7 @@ internal sealed class CompleteHandler(
         string run = message.Run;
         bool inserted = checkpointStore.TryRecordReceipt(run, message.Visit, message.Body);
         if (inserted && executionStore.GetStateById(run) is "suspended")
-            ledger.Runs.Change(run, "resuming");
+            lifecycle.Change(run, "resuming");
         return Result<bool>.Success(inserted);
     }
 }

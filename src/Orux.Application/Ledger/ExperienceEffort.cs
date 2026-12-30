@@ -26,7 +26,7 @@ public sealed partial class EffortHistory
     }
 
     internal Effort ExperienceEffort(string? origin, string? task = null) =>
-        writer.Task.ExperienceEffort(origin, ReviewPrefix, ReconsiderPrefix, task)
+        taskData.ExperienceEffort(origin, ReviewPrefix, ReconsiderPrefix, task)
             .Select(row => new Effort
             {
                 Commands = row.Commands,
@@ -46,7 +46,7 @@ public sealed partial class EffortHistory
 
     internal bool CanCompareEffort(BrainReceipt item) =>
         (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
-            && writer.Brain.CanCompareEffort(item.RunId, item.EventId);
+            && brainData.CanCompareEffort(item.RunId, item.EventId);
 
     Effort IEffortHistoryProjection.ExperienceEffort(string? origin, string? task) =>
         ExperienceEffort(origin, task);

@@ -81,12 +81,12 @@ internal sealed partial class LedgerAccounting
     // Count reservations including interrupted calls. A replayed settlement never adds a charge.
     /// <inheritdoc />
     public long RecentDiscoveryRequests() =>
-        (long)writer.Usage.ReadRecentDiscoveryRequests(
+        (long)usageData.ReadRecentDiscoveryRequests(
                                 DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))!;
 
     private void CheckDiscoveryBudget(string root)
     {
-        if (writer.Discovery.DiscoveryLimit(root)
+        if (discoveryData.DiscoveryLimit(root)
             is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }

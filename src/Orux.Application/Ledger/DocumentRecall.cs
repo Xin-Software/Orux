@@ -10,8 +10,8 @@ public sealed partial class DocumentLibrary
     internal static partial Regex DocumentWords();
 
     internal long? CurrentDocument(DocumentFilter filter, string id) =>
-        writer.Document.CurrentDocument(filter, id);
+        documentData.CurrentDocument(filter, id);
 
     internal List<string> MatchDocuments(DocumentFilter filter, string query, out int exact) =>
-        writer.Document.MatchDocuments(filter, query, out exact);
+        documentData.MatchDocuments(filter, query, out exact);
 }

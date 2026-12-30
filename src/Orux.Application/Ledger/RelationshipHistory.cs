@@ -43,10 +43,10 @@ public sealed partial class MemoryRecallIndex
     }
 
     internal long LatestReview(long newer, long older) =>
-        (long)writer.Relationship.ReadLatestReview(newer, older)!;
+        (long)relationshipData.ReadLatestReview(newer, older)!;
 
     internal void SaveAssessment(string item, long a, long b, LinkAssessment assessment) =>
-        writer.Relationship.SaveAssessment(
+        relationshipData.SaveAssessment(
             item,
             a,
             b,
@@ -77,7 +77,7 @@ public sealed partial class MemoryRecallIndex
         long before,
         int limit)
     {
-        List<LinkReview> reviews = writer.Relationship.ReadReviews(
+        List<LinkReview> reviews = relationshipData.ReadReviews(
                                 newer.Seq,
                                 older.Seq,
                                 before,
@@ -110,7 +110,7 @@ r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).
         LinkAssessment? review)
     {
         var prior =
-            writer.Relationship.ReplayLink(item, newer, older).Select(r => new
+            relationshipData.ReplayLink(item, newer, older).Select(r => new
             {
                 Previous = r.Previous,
                 Kind = r.Kind,

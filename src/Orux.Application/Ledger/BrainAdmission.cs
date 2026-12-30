@@ -6,7 +6,7 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class BrainAdmission(
-    LedgerSession writer,
+    IBrainStore brainData,
     GrantAuthority Access,
     BudgetPolicy Budget,
     DiscoveryCycle Discovery,
@@ -47,17 +47,17 @@ internal sealed class BrainAdmission(
                 throw new ApiError(409, "brain_changed");
             return;
         }
-        BrainConfig config = writer.Brain.RequireBrain();
+        BrainConfig config = brainData.RequireBrain();
         if (!config.Enabled || config.Active.SessionId != input.SessionId
-            || !writer.Brain.TryActivate(run, input.BrainEvent))
+            || !brainData.TryActivate(run, input.BrainEvent))
             throw new ApiError(409, "brain_changed");
         if (input.GrantId is { } grant)
         {
-            string thread = (string)writer.Brain.GetThreadByEvent(input.BrainEvent)!;
+            string thread = (string)brainData.GetThreadByEvent(input.BrainEvent)!;
             Access.CheckBrainGrant(grant, thread, config, reserve: false);
         }
         // Deferral replaces the inbox run. Accepted work retains its original event.
-        writer.Brain.LinkActivation(run, input.BrainEvent);
+        brainData.LinkActivation(run, input.BrainEvent);
         if (Limits.Weekly is { Operating: true } && Budget.NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");

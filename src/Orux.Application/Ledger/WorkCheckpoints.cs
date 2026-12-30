@@ -12,23 +12,23 @@ public sealed partial class LedgerConversation
         if (body.Length > 2048)
             throw new ApiError(422, "checkpoint_too_long");
         catalog.Secrets.Reject(body);
-        return writer.Commands.Send<DraftCheckpointCommand, object>(
+        return commands.Send<DraftCheckpointCommand, object>(
             new DraftCheckpointCommand(item, body, expected)).Require();
     }
 
     internal void CommitCheckpoint(BrainReceipt item)
     {
-        if (writer.Conversation.GetExpectedByRun(item.RunId)
+        if (conversationData.GetExpectedByRun(item.RunId)
             is long expected && expected ==
             (CurrentCheckpoint(item)?.Revision
                 ?? 0))
             SaveCheckpoint(item);
-        writer.Conversation.DiscardCheckpointDraft(item.RunId);
+        conversationData.DiscardCheckpointDraft(item.RunId);
     }
 
     private void SaveCheckpoint(BrainReceipt item)
     {
-        writer.Conversation.SaveCheckpoint(item.EventId);
+        conversationData.SaveCheckpoint(item.EventId);
     }
 
     internal sealed record CheckpointNote(string EventId, string Body, long Revision);
@@ -36,7 +36,7 @@ public sealed partial class LedgerConversation
     internal CheckpointNote? CurrentCheckpoint(BrainReceipt item)
     {
         string? route = Route(item.EventId);
-        return writer.Conversation.CurrentCheckpoint(item.ConversationId, route)
+        return conversationData.CurrentCheckpoint(item.ConversationId, route)
             .Select(r => new CheckpointNote(r.Event, r.Body, r.Position)).SingleOrDefault();
     }
 

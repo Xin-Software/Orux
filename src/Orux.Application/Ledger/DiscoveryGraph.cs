@@ -8,7 +8,7 @@ namespace Orux.Application.Ledger;
 public sealed partial class DiscoveryCycle
 {
     private bool ReviewRelationship(string origin) =>
-        writer.Conversation.HasReviewedLink(origin) && DiscoveryRevision()
+        conversationData.HasReviewedLink(origin) && DiscoveryRevision()
             is { } revision
             && Catalog.DesignFor(revision.Version)?.Rows.Any(
                 row => row.Kind == "Agent records"
@@ -22,8 +22,8 @@ public sealed partial class DiscoveryCycle
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
-        int limit = Math.Min(8, writer.Brain.RequireBrain().Settings.HistoryLimit);
-        var scope = writer.Discovery.LinkTurns(item.RunId).Select(r => new
+        int limit = Math.Min(8, brainData.RequireBrain().Settings.HistoryLimit);
+        var scope = discoveryData.LinkTurns(item.RunId).Select(r => new
         {
             Thread = r.Thread,
             Route = r.Route,
@@ -38,7 +38,7 @@ public sealed partial class DiscoveryCycle
             scope.Message,
             scope.Seq,
             limit - 1);
-        List<LinkTurn> turns = writer.Conversation.LinkTurns(
+        List<LinkTurn> turns = conversationData.LinkTurns(
                                 scope.Thread,
                                 scope.Route,
                                 scope.Seq,
@@ -50,7 +50,7 @@ public sealed partial class DiscoveryCycle
     }
 
     internal List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) =>
-        writer.Relationship.PairLinks(newer.Seq, older.Seq)
+        relationshipData.PairLinks(newer.Seq, older.Seq)
             .Select(r => new Relationship(newer.Event, r.Kind, older.Event, r.Origin)).ToList();
 
     internal object ChangeLink(
@@ -63,17 +63,17 @@ public sealed partial class DiscoveryCycle
     {
         long a = newer.Seq;
         long b = older.Seq;
-        if (writer.Relationship.IsOperatorLink(a, b))
+        if (relationshipData.IsOperatorLink(a, b))
             throw new ApiError(409, "operator_relationship");
         long? receipt = Memory.ReplayLink(item.Text, a, b, previous, kind, review);
         if (receipt != null)
             return new { recorded = kind, revision = receipt, replay = true };
-        ExchangeLink current = writer.Relationship.Load(a, b);
+        ExchangeLink current = relationshipData.Load(a, b);
         if (!current.Matches(previous, review?.ExpectedRevision))
             throw new ApiError(409, "relationship_conflict");
         if (!current.CanChangeTo(kind))
             throw new ApiError(422, "invalid_relationship");
-        writer.Relationship.Save(current, kind, item.Text, item.RunId);
+        relationshipData.Save(current, kind, item.Text, item.RunId);
         if (review != null)
             Memory.SaveAssessment(item.Text, a, b, review);
         return new { recorded = kind, revision = Memory.LatestReview(a, b), replay = false };

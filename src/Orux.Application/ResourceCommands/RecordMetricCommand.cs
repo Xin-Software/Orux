@@ -10,9 +10,9 @@ internal sealed record RecordMetricCommand(
     : ICommand<Metric>;
 
 internal sealed class RecordMetricHandler(
+    IRunReader runs,
     IExecutionStore executionStore,
-    IExecutionChanges changes,
-    LedgerExecutionRecords ledger)
+    IExecutionChanges changes)
     : ISyncCommandHandler<RecordMetricCommand, Metric>
 {
     /// <inheritdoc />
@@ -21,7 +21,7 @@ internal sealed class RecordMetricHandler(
         string run = message.Run;
         string name = message.Name;
         double value = message.Value;
-        ledger.Runs.Get(message.Owner, run);
+        runs.RequireRun(message.Owner, run);
         if (name.Length is 0 or > 48
             || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
             || !double.IsFinite(value))

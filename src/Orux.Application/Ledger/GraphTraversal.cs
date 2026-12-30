@@ -58,7 +58,7 @@ public sealed partial class MemoryRecallIndex
     }
 
     internal List<Neighbour> Neighbours(string thread, string? route, long seq) =>
-        writer.Conversation.Neighbours(thread, route, seq)
+        conversationData.Neighbours(thread, route, seq)
             .Select(r => new Neighbour(ReadExchange(r), r.Kind, r.Origin)).ToList();
 
     internal List<Relationship> ExchangeEdges(Exchange[] turns)
@@ -67,7 +67,7 @@ public sealed partial class MemoryRecallIndex
         if (turns.Length == 0)
             return edges;
         // Both endpoints must be in the final evidence selection.
-        ILookup<string, Relationship> selected = writer.Relationship.ExchangeEdges(
+        ILookup<string, Relationship> selected = relationshipData.ExchangeEdges(
                                 JsonSerializer.Serialize(turns
                                     .Select(t =>
                                         t.Sequence)))
@@ -89,6 +89,6 @@ public sealed partial class MemoryRecallIndex
 
     // Resolve existing records on read. A source link conveys identity, never authority.
     private List<Relationship> SourceEdges(string id, string eventId) =>
-        writer.Conversation.SourceEdges(eventId)
+        conversationData.SourceEdges(eventId)
             .Select(r => new Relationship(id, r.Kind, r.Target, "record")).ToList();
 }

@@ -11,18 +11,29 @@ public abstract partial class ApplicationLedger
 
     private ServiceProvider CreateServices()
     {
-        var services = new ServiceCollection();
+        IServiceCollection services = new ServiceCollection();
         services.AddSingleton(this);
-        RegisterServices<ApplicationLedger>(services);
-        ServiceProvider provider = services.BuildServiceProvider();
-        writer.Connect(provider);
-        return provider;
+        Services<ApplicationLedger>.Register(services);
+        DeferredRegistration.Register(services);
+        foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
+            services.Add(descriptor);
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    /// <summary>Registers application contracts against a single shared runtime.</summary>
+    private T Resolve<T>() where T : class => messages.GetRequiredService<T>();
+
+    /// <summary>Shares the database runtime with the host's own message pipeline.</summary>
     public static void RegisterServices<TLedger>(IServiceCollection services)
-        where TLedger : ApplicationLedger =>
+        where TLedger : ApplicationLedger
+    {
         Services<TLedger>.Register(services);
+        foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
+        {
+            Type type = descriptor.ServiceType;
+            services.TryAddSingleton(type, sp =>
+                sp.GetRequiredService<TLedger>().messages.GetRequiredService(type));
+        }
+    }
 
     private static class Services<TLedger> where TLedger : ApplicationLedger
     {
@@ -32,7 +43,7 @@ public abstract partial class ApplicationLedger
             Add(services, db => db.storage.RunStore);
             Add(services, db => db.storage.RunReader);
             Add(services, db => db.storage.DispatchReader);
-            Add(services, db => db.runtime.RunSetup);
+            Add<IRunSetup>(services, db => db.Resolve<RunSetup>());
             services.TryAddSingleton<IRunSessionPolicy, RunSessionPolicy>();
             services.AddSingleton<IObjectiveQueue>(
                 sp => sp.GetRequiredService<TLedger>().Budget);
@@ -81,70 +92,30 @@ public abstract partial class ApplicationLedger
         {
             services.AddSingleton(
                 sp => new EvidencePolicy(sp.GetRequiredService<TLedger>().captureEvidence));
-            Add(services, db => db.runtime.Learning.Activation);
             Add(services, db => db.Active);
-            Add(services, db => db.runtime.Attention);
-            Add(services, db => db.runtime.Learning.Beliefs);
-            Add(services, db => db.runtime.Blocks);
-            Add(services, db => db.runtime.Brain.Configuration);
-            Add(services, db => db.runtime.Brain.Inbox);
-            Add(services, db => db.runtime.Brain.Profiles);
-            Add(services, db => db.runtime.Brain.Stimuli);
-            Add(services, db => db.runtime.Budget);
-            Add(services, db => db.runtime.Catalog);
-            Add(services, db => db.runtime.Brain.PromiseLedger);
-            Add(services, db => db.runtime.Brain.Journal);
-            Add(services, db => db.runtime.Brain.DelegatedTasks);
-            Add(services, db => db.runtime.Discovery);
-            Add(services, db => db.runtime.Brain.Disposition);
-            Add(services, db => db.runtime.Documents);
-            Add(services, db => db.runtime.Effort);
-            Add(services, db => db.runtime.Events);
-            Add(services, db => db.runtime.ExecutionLifecycle);
-            Add(services, db => db.runtime.Limits);
-            Add(services, db => db.runtime.Records);
-            Add(services, db => db.runtime.ExecutionRecovery);
-            Add(services, db => db.runtime.Learning.Experiments);
-            Add(services, db => db.runtime.Access);
-            Add(services, db => db.runtime.Definitions);
-            Add(services, db => db.runtime.Learning.Changes);
-            Add(services, db => db.runtime.Memory);
-            Add(services, db => db.runtime.Learning.Personal);
-            Add(services, db => db.runtime.Learning.Procedures);
-            Add(services, db => db.runtime.Learning.ResearchQueries);
-            Add(services, db => db.runtime.Learning.Reviews);
-            Add(services, db => db.runtime.Runs);
-            Add(services, db => db.runtime.checkouts);
-            Add(services, db => db.runtime.Sessions);
-            Add(services, db => db.runtime.Brain.Settlement);
-            Add(services, db => db.runtime.Accounting);
-            Add(services, db => db.runtime.Conversation);
-            Add(services, db => (LedgerWorkflowDefinitions)db.runtime.Definitions);
+            Add(services, db => db.Catalog);
+            Add(services, db => db.Limits);
             Add(services, db => db.clock);
-            Add(services, db => db.runtime.Tools);
-            Add(services, db => db.runtime.Calls);
-            Add(services, db => db.runtime.Brain.DispatchQueue);
-            Add(services, db => db.runtime.Learning.Publications);
         }
 
         private static void AddStorage(IServiceCollection services)
         {
-            Add(services, db => db.writer.Storage.Brain);
-            Add(services, db => db.writer.Storage.Checkpoint);
-            Add(services, db => db.writer.Storage.Context);
-            Add(services, db => db.writer.Storage.Conversation);
-            Add(services, db => db.writer.Storage.Discovery);
-            Add(services, db => db.writer.Storage.Dispatch);
-            Add(services, db => db.writer.Storage.Document);
-            Add(services, db => db.writer.Storage.Execution);
-            Add(services, db => db.writer.Storage.Grant);
-            Add(services, db => db.writer.Storage.Memory);
-            Add(services, db => db.writer.Storage.Promise);
-            Add(services, db => db.writer.Storage.Relationship);
-            Add(services, db => db.writer.Storage.Session);
-            Add(services, db => db.writer.Storage.Task);
-            Add(services, db => db.writer.Storage.Usage);
-            Add(services, db => db.writer.Storage.Workflow);
+            Add(services, db => db.storage.Writer.Brain);
+            Add(services, db => db.storage.Writer.Checkpoint);
+            Add(services, db => db.storage.Writer.Context);
+            Add(services, db => db.storage.Writer.Conversation);
+            Add(services, db => db.storage.Writer.Discovery);
+            Add(services, db => db.storage.Writer.Dispatch);
+            Add(services, db => db.storage.Writer.Document);
+            Add(services, db => db.storage.Writer.Execution);
+            Add(services, db => db.storage.Writer.Grant);
+            Add(services, db => db.storage.Writer.Memory);
+            Add(services, db => db.storage.Writer.Promise);
+            Add(services, db => db.storage.Writer.Relationship);
+            Add(services, db => db.storage.Writer.Session);
+            Add(services, db => db.storage.Writer.Task);
+            Add(services, db => db.storage.Writer.Usage);
+            Add(services, db => db.storage.Writer.Workflow);
         }
 
         private static void Add<T>(IServiceCollection services, Func<ApplicationLedger, T> resolve)

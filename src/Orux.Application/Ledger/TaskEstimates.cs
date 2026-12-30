@@ -14,7 +14,7 @@ public sealed partial class EffortHistory
     {
         if (!IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");
-        return writer.Commands.Send<BrainTaskCommand, object>(
+        return commands.Send<BrainTaskCommand, object>(
             new BrainTaskCommand(item, request)).Require();
     }
 
@@ -28,22 +28,22 @@ public sealed partial class EffortHistory
             (long?)request["elapsedMinutes"],
             text.Length))
             throw new ApiError(422, "invalid_task");
-        TrackedTask current = writer.Task.Load(task);
+        TrackedTask current = taskData.Load(task);
         if (current.CheckObjective((string?)request["objective"]) is { } error)
             throw new ApiError(error == "objective_conflict" ? 409 : 422, error);
-        if (!writer.Task.Save(current, item.EventId, item.RunId, text))
+        if (!taskData.Save(current, item.EventId, item.RunId, text))
             throw new ApiError(409, "task_conflict");
     }
 
     internal object[] TaskSamples(string query, string? task) =>
-        writer.Task.TaskSamplesTask(task, query)
+        taskData.TaskSamplesTask(task, query)
             .Select(r => (Id: r.Task, Objective: r.Objective, State: r.State)).ToList().Select(
                 t => new
                 {
                     t.Id,
                     t.Objective,
                     t.State,
-                    estimates = writer.Task.TaskSamples(t.Id).Select(r => new
+                    estimates = taskData.TaskSamples(t.Id).Select(r => new
                     {
                         revision = r.Seq,
                         at = r.Created,

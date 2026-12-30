@@ -4,8 +4,8 @@ internal sealed record ExternalFailedCommand(string Run)
     : ICommand<int>;
 
 internal sealed class ExternalFailedHandler(
-    IExecutionStore executionStore,
-    EventIngressStore ledger)
+    ExecutionLifecycle lifecycle,
+    IExecutionStore executionStore)
     : ISyncCommandHandler<ExternalFailedCommand, int>
 {
     /// <inheritdoc />
@@ -16,7 +16,7 @@ internal sealed class ExternalFailedHandler(
             return Result<int>.Success(0);
 
         executionStore.MarkExternalFailure(run);
-        ledger.Runs.Change(run, "cancelling");
+        lifecycle.Change(run, "cancelling");
         return Result<int>.Success(0);
     }
 }

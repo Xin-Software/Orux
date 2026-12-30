@@ -17,7 +17,8 @@ internal sealed record TaskPermit(
 }
 
 internal sealed class DelegatedTasks(
-    LedgerSession writer,
+    IBrainReader brainData,
+    ICommandBus commands,
     Catalog catalog,
     BrainProfiles profiles,
     ProcedureAuthority learning,
@@ -31,7 +32,7 @@ internal sealed class DelegatedTasks(
         if (environment == null)
             return null;
         if (environment == ":inherit")
-            environment = ":" + profiles.CurrentProfile(writer.Brain.RequireBrain().Active);
+            environment = ":" + profiles.CurrentProfile(brainData.RequireBrain().Active);
         if (environment is ":host" or ":sandbox")
             return profiles.RequireProfile(environment[1..]).Revision;
         return catalog.Discover("local").SingleOrDefault(
@@ -52,7 +53,7 @@ internal sealed class DelegatedTasks(
     }
 
     internal List<TaskPermit> Permits(string brain, long offset, string? version = null) =>
-        Permits(writer.Brain, brain, offset, version);
+        Permits(brainData, brain, offset, version);
 
     internal static List<TaskPermit> Permits(
         IBrainReader reader, string brain, long offset, string? version = null) =>
@@ -138,7 +139,7 @@ internal sealed class DelegatedTasks(
         }
         catch (Exception error) when (error is ApiError or InvalidOperationException)
         {
-            _ = writer.Commands.Send<AttemptTaskCommand, int>(
+            _ = commands.Send<AttemptTaskCommand, int>(
             new AttemptTaskCommand(call, run, key)).Require();
             throw;
         }

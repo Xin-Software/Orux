@@ -6,7 +6,12 @@ using static Orux.Application.Ledger.BrainInbox;
 namespace Orux.Application.Ledger;
 
 internal sealed partial class ProcedureAuthority(
-    LedgerSession writer,
+    IBrainReader brainData,
+    IGrantReader grantData,
+    IQueryBus queries,
+    ISessionStateReader sessionData,
+    ITransactionPreview preview,
+    IWorkflowStore workflowData,
     GrantAuthority Access,
     Catalog Catalog,
     Func<DecisionJournal> getJournal)
@@ -18,23 +23,23 @@ internal sealed partial class ProcedureAuthority(
 
     // File replacement may precede the audit transaction. Let the library reconcile first.
     internal bool PublishingProcedure(string run) =>
-        writer.Workflow.IsPublishingProcedure(run);
+        workflowData.IsPublishingProcedure(run);
 
     /// <inheritdoc />
     public bool ProcedureCommitted(string run) =>
-        writer.Workflow.IsProcedureCommitted(run);
+        workflowData.IsProcedureCommitted(run);
 
     // Exercise the actual settlement rules without making contingent commitments visible.
     internal void ValidateProcedure(string run, string decision)
     {
-        writer.Storage.Preview(() =>
+        preview.Preview(() =>
             ApplyProcedure(run, decision));
     }
 
     private void ApplyProcedure(string run, string decision)
     {
         BrainReceipt pending =
-            writer.Queries.Get<
+            queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
                     new ActivationQuery(run)).Require().Item;
@@ -47,7 +52,7 @@ internal sealed partial class ProcedureAuthority(
     // The publication journal and decision share the same writer lock and commit boundary.
     internal void StageProcedure(string run, string grant, DefinitionFile file)
     {
-        if (writer.Workflow.StageProcedure(
+        if (workflowData.StageProcedure(
                 run,
                 file.Id,
                 grant,
@@ -58,7 +63,7 @@ internal sealed partial class ProcedureAuthority(
 
     internal void CommitProcedure(DefinitionFile file)
     {
-        (string? Run, string? Decision) record = writer.Workflow.CommitProcedure(
+        (string? Run, string? Decision) record = workflowData.CommitProcedure(
                                 file.Id,
                                 file.Version)
                                     .Select(row => (Run: row.Run, Decision: row.Decision))
@@ -66,6 +71,6 @@ internal sealed partial class ProcedureAuthority(
         if (record.Run == null || record.Decision == null)
             return;
         ApplyProcedure(record.Run, record.Decision);
-        writer.Workflow.CommitDecision(record.Run);
+        workflowData.CommitDecision(record.Run);
     }
 }

@@ -8,7 +8,11 @@ public sealed partial class LedgerRunLifecycle :
     IDiscoveryDispatch,
     IHumanInteractions
 {
-    private readonly LedgerSession writer;
+    private readonly ICommitActions commits;
+    private readonly ICommandBus commands;
+    private readonly IExecutionStore executionData;
+    private readonly IQueryBus queries;
+    private readonly ILedgerSynchronization synchronization;
     private readonly ActiveRunRegistry Active;
     private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
@@ -21,7 +25,11 @@ public sealed partial class LedgerRunLifecycle :
     private readonly Func<ExecutionLifecycle> getExecutionLifecycle;
 
     internal LedgerRunLifecycle(
-        LedgerSession writer,
+        ICommitActions commits,
+        ICommandBus commands,
+        IExecutionStore executionData,
+        IQueryBus queries,
+        ILedgerSynchronization synchronization,
         ActiveRunRegistry Active,
         WorkflowCalls Calls,
         Catalog Catalog,
@@ -33,7 +41,11 @@ public sealed partial class LedgerRunLifecycle :
         LedgerToolOperations Tools,
         Func<ExecutionLifecycle> getExecutionLifecycle)
     {
-        this.writer = writer;
+        this.commits = commits;
+        this.commands = commands;
+        this.executionData = executionData;
+        this.queries = queries;
+        this.synchronization = synchronization;
         this.Active = Active;
         this.Calls = Calls;
         this.Catalog = Catalog;

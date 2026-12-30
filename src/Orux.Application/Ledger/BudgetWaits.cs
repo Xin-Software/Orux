@@ -10,16 +10,16 @@ public sealed partial class LedgerToolOperations
     internal bool AwaitAllowance(BrainReceipt pending, Run run)
     {
         if (Runs.Ambiguous(run.RunId)
-            || !writer.Execution.HasExhaustedBudget(run.RunId))
+            || !executionData.HasExhaustedBudget(run.RunId))
             return false;
         long reset = Budget.WeeklyReset();
-        return writer.Commands.Send<AwaitAllowanceCommand, bool>(
+        return commands.Send<AwaitAllowanceCommand, bool>(
             new AwaitAllowanceCommand(pending, run, reset)).Require();
     }
 
     /// <summary>Prevents replay of the same completed command after a weekly wait.</summary>
     public string BeginCommand(string run, string command) =>
-        writer.Commands.Send<BeginCommandCommand, string>(
+        commands.Send<BeginCommandCommand, string>(
             new BeginCommandCommand(run, command)).Require();
 
     internal static string CommandDigest(string command) =>

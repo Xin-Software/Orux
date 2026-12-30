@@ -3,105 +3,50 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 internal sealed partial class LedgerAccounting(
-    LedgerSession writer,
+    ICommitActions commits,
+    IBrainReader brainData,
+    IDiscoveryReader discoveryData,
+    IExecutionStore executionData,
+    IUsageStore usageData,
     ExecutionLimits limits,
-    Func<string, bool> policyCurrent,
+    Func<WorkflowCalls> getCalls,
     Catalog catalog,
-    bool captureEvidence,
-    TimeProvider clock) : IResourceAccounting
+    EvidencePolicy evidencePolicy,
+    TimeProvider clock)
 {
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; } = limits;
-    public void SetReason(string run, string reason) =>
-        _ = writer.Commands.Send<SetReasonCommand, int>(
-            new SetReasonCommand(run, reason)).Require();
-
-    public void RecordRefusal(
-        string run,
-        string reason,
-        int limit,
-        int requested,
-        string unit) => _ = writer.Commands.Send<RecordRefusalCommand, int>(
-            new RecordRefusalCommand(run, reason, limit, requested, unit, 0)).Require();
-
-    public void RecordCompaction(
-        string run,
-        int omittedMessages,
-        int beforeBytes,
-        int afterBytes) => _ = writer.Commands.Send<RecordCompactionCommand, int>(
-            new RecordCompactionCommand(run, omittedMessages, beforeBytes, afterBytes)).Require();
-
-    public void RecordModelResponse(
-        string run,
-        string attempt,
-        IReadOnlyList<PromptPart> response) =>
-            _ = writer.Commands.Send<RecordModelResponseCommand, int>(
-            new RecordModelResponseCommand(run, attempt, response)).Require();
 
     internal void CaptureModelEvidence(
         string attempt,
         string direction,
         IReadOnlyList<PromptPart>? parts)
     {
-        JsonElement? original = captureEvidence && parts != null
+        JsonElement? original = evidencePolicy.Capture && parts != null
             ? JsonSerializer.SerializeToElement(parts, JsonSerializerOptions.Web)
             : (JsonElement?)null;
         CapturedEvidence evidence = EvidenceCapture.Capture(
-            captureEvidence,
+            evidencePolicy.Capture,
             catalog.Secrets,
             original);
-        writer.Usage.CaptureModelEvidence(
+        usageData.CaptureModelEvidence(
             attempt,
             direction,
             evidence.Availability,
             evidence.Body);
     }
 
-    public Usage GetUsage(string owner, string run, bool inclusive = true) =>
-        writer.Queries.Get<GetUsageQuery, Usage>(
-            new GetUsageQuery(owner, run, inclusive)).Require();
-
-    public bool HasAttempts(string run) =>
-        writer.Queries.Get<HasAttemptsQuery, bool>(
-            new HasAttemptsQuery(run)).Require();
-
-    public bool HasOpenAttempt(string run) =>
-        writer.Queries.Get<HasOpenAttemptQuery, bool>(
-            new HasOpenAttemptQuery(run)).Require();
-
     /// <inheritdoc />
     public Usage UsageForRun(
         string run,
-        bool inclusive = false) => writer.Usage.UsageForRun(
+        bool inclusive = false) => usageData.UsageForRun(
             run,
             inclusive);
-
-    public string Reserve(
-        string run,
-        int inputCap,
-        int outputCap,
-        int? estimatedBytes = null,
-        IReadOnlyList<PromptPart>? prompt = null) =>
-             writer.Commands.Send<ReserveAttemptCommand, ModelReservation>(
-                 new ReserveAttemptCommand(
-                     run,
-                     inputCap,
-                     new(outputCap, "fixed"),
-                     prompt,
-                     false)).Require().Attempt;
-
-    public ModelReservation ReserveModel(
-        string run,
-        int inputCap,
-        OutputLimit output,
-        IReadOnlyList<PromptPart>? prompt = null) =>
-             writer.Commands.Send<ReserveAttemptCommand, ModelReservation>(
-                 new ReserveAttemptCommand(run, inputCap, output, prompt, true)).Require();
 
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
-            writer.Execution.ReadModelBinding(visit, run);
+            executionData.ReadModelBinding(visit, run);
         JsonElement? configuration = binding == null
             ? (JsonElement?)null
             : JsonSerializer.Deserialize<JsonElement>(binding);
@@ -112,64 +57,19 @@ internal sealed partial class LedgerAccounting(
         return (Setting("provider"), Setting("model"));
     }
 
-    public bool Settle(
-        string run,
-        string attempt,
-        long? input,
-        long? output,
-        long? cached = null,
-        long? reasoning = null,
-        double? elapsedMs = null,
-        string? finish = null,
-        bool estimatedInput = false) => SettleReported(
-            run,
-            attempt,
-            input,
-            output,
-            cached,
-            reasoning,
-            elapsedMs,
-            finish,
-            estimatedInput,
-            null);
-
-    public bool SettleReported(
-        string run,
-        string attempt,
-        long? input,
-        long? output,
-        long? cached,
-        long? reasoning,
-        double? elapsedMs,
-        string? finish,
-        bool estimatedInput,
-        CacheWrites? writes) =>
-        writer.Commands.Send<SettleReportedCommand, bool>(
-            new SettleReportedCommand(
-                run,
-                attempt,
-                input,
-                output,
-                cached,
-                reasoning,
-                elapsedMs,
-                finish,
-                estimatedInput,
-                writes)).Require();
-
     internal OutputLimit CheckReservation(
         string run,
         int inputCap,
         OutputLimit output,
         bool allowReduction)
     {
-        string root = writer.BudgetRoot(run);
-        if (!policyCurrent(run))
+        string root = executionData.BudgetRoot(run);
+        if (!getCalls().InvocationPolicyCurrent(run))
             throw new InvalidOperationException("invocation_authority_changed");
         Usage used = UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
-            writer.Execution.GetStateById(run)) || inputCap < 1
+            executionData.GetStateById(run)) || inputCap < 1
                 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
@@ -178,7 +78,7 @@ internal sealed partial class LedgerAccounting(
             throw new InvalidOperationException("provider_call_limit");
         if (Limits.CumulativeInput == null && Limits.CumulativeOutput == null)
             return output;
-        (long chargedInput, long chargedOutput) = writer.Usage.CheckReservation(
+        (long chargedInput, long chargedOutput) = usageData.CheckReservation(
                                 root,
                                 Limits.ReuseSettledReservations)
                                     .Select(r => (r.Used, r.Reserved)).Single();
@@ -195,12 +95,12 @@ internal sealed partial class LedgerAccounting(
     private void CheckUnsettledAttempts(string run, string root)
     {
         List<(string State, string? Visit)> unsettled =
-            writer.Usage.CheckUnsettledAttempts(run)
+            usageData.CheckUnsettledAttempts(run)
                 .Select(r => (State: r.State, Visit: r.Visit)).ToList();
         if (unsettled.Any(
             a => a.State != "reserved" || !OperationScope.Allows(run)
                 || !OperationScope.OtherActive(run, a.Visit))
-                    || writer.Usage.HasUnsettledAttempts(root))
+                    || usageData.HasUnsettledAttempts(root))
             throw new InvalidOperationException("usage_uncertain");
     }
 }
@@ -213,13 +113,17 @@ public sealed partial class LedgerExecutionRecords
         string run,
         string attempt,
         string direction) =>
-        writer.Queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
+        queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
             new ModelEvidenceQuery(owner, run, attempt, direction)).Require();
 
     /// <summary>Checks whether the run has any model attempts.</summary>
-    public bool HasAttempts(string run) => accounting.HasAttempts(run);
+    public bool HasAttempts(string run) =>
+        queries.Get<HasAttemptsQuery, bool>(
+            new HasAttemptsQuery(run)).Require();
     /// <summary>Checks whether the run has any unsettled model attempts.</summary>
-    public bool HasOpenAttempt(string run) => accounting.HasOpenAttempt(run);
+    public bool HasOpenAttempt(string run) =>
+        queries.Get<HasOpenAttemptQuery, bool>(
+            new HasOpenAttemptQuery(run)).Require();
     /// <summary>Returns recorded model usage for a run.</summary>
     public Usage GetUsage(string owner, string run, bool inclusive = true) =>
         accounting.GetUsage(owner, run, inclusive);

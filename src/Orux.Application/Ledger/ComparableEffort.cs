@@ -11,7 +11,7 @@ public sealed partial class EffortHistory
         object[] tasks = TaskSamples(query, null);
         if (string.IsNullOrWhiteSpace(query))
             return tasks;
-        object? comparison = writer.Queries.Get<ComparableEffortQuery, object?>(
+        object? comparison = queries.Get<ComparableEffortQuery, object?>(
             new ComparableEffortQuery(item, query, true, Compact: false)).Require();
         if (comparison == null)
             return tasks;
@@ -19,7 +19,7 @@ public sealed partial class EffortHistory
     }
 
     internal List<PriorWork> RecentWork(string current, string profile) =>
-        writer.Brain.RecentWork(current, profile)
+        brainData.RecentWork(current, profile)
             .Select(r => new PriorWork(r.Event, r.Message)).ToList();
 
     internal static readonly HashSet<string> EffortStopWords =

@@ -13,7 +13,7 @@ public sealed partial class LedgerToolOperations
         if (CommandParent(command.WorkflowVersion, command.EnvironmentId, environment.Revision)
             != null)
             throw new ApiError(409, "command_grant_exists");
-        writer.Grant.BindCommand(
+        grantData.BindCommand(
             id,
             command.WorkflowVersion,
             command.EnvironmentId,
@@ -21,7 +21,7 @@ public sealed partial class LedgerToolOperations
     }
 
     internal Grant? CommandParent(string version, string environment, string revision) =>
-        writer.Grant.CommandParent(
+        grantData.CommandParent(
             version,
             environment,
             revision,
@@ -29,10 +29,10 @@ public sealed partial class LedgerToolOperations
 
     CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access)
     {
-        IssuedGrant? grant = writer.Commands.Send<IssueCommand, IssuedGrant?>(
+        IssuedGrant? grant = commands.Send<IssueCommand, IssuedGrant?>(
             new IssueCommand(run, access)).Require();
         return grant == null ? null : new(grant.Token, () =>
-            _ = writer.Commands.Send<RevokeGrantCommand, Grant>(
+            _ = commands.Send<RevokeGrantCommand, Grant>(
                 new RevokeGrantCommand(null, grant.Id)).Require());
     }
 }

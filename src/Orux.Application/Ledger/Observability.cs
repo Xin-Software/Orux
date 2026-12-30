@@ -13,7 +13,7 @@ public sealed partial class LedgerExecutionRecords
         string? ownerActivity = null,
         string? phase = null,
         bool authored = true,
-        string? title = null) => _ = writer.Commands.Send<RecordActivityCommand, int>(
+        string? title = null) => _ = commands.Send<RecordActivityCommand, int>(
             new RecordActivityCommand(
                 run,
                 activity,
@@ -40,6 +40,6 @@ public sealed partial class LedgerExecutionRecords
     {
         if (Calls.TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
-        writer.Execution.ChargeActivation(run);
+        executionData.ChargeActivation(run);
     }
 }

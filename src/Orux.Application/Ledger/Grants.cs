@@ -10,17 +10,17 @@ public sealed partial class GrantAuthority
     {
         if (caller != null)
             ActiveGrant(caller);
-        return writer.Grant.FindVisible(caller, target)
+        return grantData.FindVisible(caller, target)
                 ?? throw new ApiError(404, "unknown_grant");
     }
 
-    internal Grant ActiveGrant(string id) => writer.Grant.RequireActive(id);
+    internal Grant ActiveGrant(string id) => grantData.RequireActive(id);
 
     internal void Audit(string? caller, string operation, string? target) =>
-        writer.Grant.Audit(Now(), caller, operation, target);
+        grantData.Audit(Now(), caller, operation, target);
 
     internal void RequireScope(string id, string operation, string? resource) =>
-        RequireScope(writer.Grant, id, operation, resource);
+        RequireScope(grantData, id, operation, resource);
 
     internal static void RequireScope(
         IGrantReader reader, string id, string operation, string? resource)
@@ -71,7 +71,7 @@ public sealed partial class GrantAuthority
     }
 
     internal bool RunGrantCurrent(string run) =>
-        writer.Grant.Current(writer.Grant.GrantForRun(run));
+        grantData.Current(grantData.GrantForRun(run));
 
     internal void BindGrant(Submission input, string run)
     {
@@ -86,13 +86,13 @@ public sealed partial class GrantAuthority
                 throw new ApiError(403, "forbidden");
             ChargeGrant(grant);
         }
-        writer.Grant.BindRun(run, grant.Id);
+        grantData.BindRun(run, grant.Id);
     }
 
     private void ChargeGrant(Grant grant)
     {
         AccessGrant authority = Authority(grant);
-        if (!authority.CanCharge || !writer.Grant.TryChargeLineage(authority))
+        if (!authority.CanCharge || !grantData.TryChargeLineage(authority))
             throw new ApiError(429, "grant_exhausted");
     }
 
@@ -112,7 +112,7 @@ public sealed partial class GrantAuthority
     {
         string? token = grant.Command == null
             ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null;
-        writer.Grant.Add(grant, token);
+        grantData.Add(grant, token);
         Audit(grant.ParentId, "token/create", grant.Id);
         return token;
     }

@@ -7,12 +7,14 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class ExperimentReviews(
-    LedgerSession writer,
+    IBrainStore brainData,
+    IDiscoveryStore discoveryData,
+    IPromiseReader promiseData,
+    ILedgerSynchronization synchronization,
     Catalog Catalog,
     DiscoveryCycle Discovery,
-    Func<PromiseLedger> getCommitments) : IExperimentReviewsProjection
+    PromiseLedger PromiseLedger) : IExperimentReviewsProjection
 {
-    private PromiseLedger PromiseLedger => getCommitments();
 
     // Pin the review policy to the coordinator that created the experiment.
     internal bool BackgroundExperiment(string version, string? kind) =>
@@ -29,15 +31,15 @@ internal sealed class ExperimentReviews(
     {
         if (!IsDiscovery(item.EventId))
             return null;
-        lock (writer.Sync)
-            return writer.Discovery.ReadExperimentReference(item.RunId);
+        lock (synchronization.Sync)
+            return discoveryData.ReadExperimentReference(item.RunId);
     }
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
     internal void QueueExperiment(string origin, string reference)
     {
-        writer.Brain.QueueExperiment(reference);
+        brainData.QueueExperiment(reference);
         Discovery.OfferDiscovery(new(origin, "prediction", reference));
     }
 
@@ -55,7 +57,7 @@ internal sealed class ExperimentReviews(
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");
         if ((decision.Evaluation != null || decision.Reason != null)
-            && writer.Promise.GetObservationById(ReviewId(reference)) is not string)
+            && promiseData.GetObservationById(ReviewId(reference)) is not string)
             throw new ApiError(422, "unobserved_prediction");
         Catalog.Secrets.Reject(decision.Reply ?? "");
         return decision;
@@ -66,9 +68,9 @@ internal sealed class ExperimentReviews(
     {
         string first = ReviewPrefix + id;
         string late = ReconsiderPrefix + id;
-        if (writer.Discovery.ReadFinishManualExperiment(first, late) is string)
+        if (discoveryData.ReadFinishManualExperiment(first, late) is string)
             throw new ApiError(409, "promise_conflict");
-        writer.Discovery.FinishExperiment(first, late, Now(), id);
+        discoveryData.FinishExperiment(first, late, Now(), id);
     }
 
     internal void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
@@ -77,15 +79,15 @@ internal sealed class ExperimentReviews(
             return;
         string id = ReviewId(reference);
         BrainReceipt review =
-            writer.Brain.ReceiveBrainMessage(reference).Single();
+            brainData.ReceiveBrainMessage(reference).Single();
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
             PromiseLedger.ConfirmDelivery(id, review, "queued");
         if (verdict.Evaluation != null
-            && writer.Promise.GetEvaluationById(id) is not string)
+            && promiseData.GetEvaluationById(id) is not string)
             PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
-        writer.Brain.CloseExperiment(reference, verdict.Reply, verdict.Reason);
+        brainData.CloseExperiment(reference, verdict.Reply, verdict.Reason);
         Discovery.OfferReview(review, verdict);
     }
 
@@ -94,8 +96,8 @@ internal sealed class ExperimentReviews(
     {
         if (!IsOperatorEvent(item.EventId))
             return [];
-        lock (writer.Sync)
-            return writer.Promise.ActivePredictions(
+        lock (synchronization.Sync)
+            return promiseData.ActivePredictions(
                        item.EventId,
                        item.ConversationId,
                        subject).Select(row => (object)new

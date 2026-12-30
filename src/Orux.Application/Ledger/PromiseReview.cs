@@ -4,7 +4,9 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class ReviewQueue(
-    LedgerSession writer,
+    IBrainStore brainData,
+    ICommandBus commands,
+    IPromiseStore promiseData,
     ExperimentReviews Experiments)
 {
     // A queued review can still receive evidence until its first dispatch.
@@ -26,7 +28,7 @@ internal sealed class ReviewQueue(
     {
         string now = Now();
         List<DueReview> due =
-            writer.Promise.QueueReviews(now, ReviewPrefix)
+            promiseData.QueueReviews(now, ReviewPrefix)
                 .Select(row => new DueReview(
                     row.Id,
                     row.Thread,
@@ -38,17 +40,17 @@ internal sealed class ReviewQueue(
                     row.Event)).ToList();
         if (due.Count == 0)
             return;
-        _ = writer.Commands.Send<QueueReviewsCommand, int>(
+        _ = commands.Send<QueueReviewsCommand, int>(
             new QueueReviewsCommand(due, now)).Require();
     }
 
     internal void QueueReview(DueReview item, string now)
     {
-        bool initial = writer.Promise.QueueReview(item.Id, item.Observation, now);
+        bool initial = promiseData.QueueReview(item.Id, item.Observation, now);
         if (!initial && !item.Reconsider)
             return;
         string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
-        writer.Brain.QueueReview(reference, item.Thread, item.Objective, now);
+        brainData.QueueReview(reference, item.Thread, item.Objective, now);
         if (Experiments.BackgroundExperiment(item.Version, item.Kind))
             Experiments.QueueExperiment(item.Origin, reference);
     }

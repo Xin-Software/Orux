@@ -9,6 +9,8 @@ public interface IExecutionChanges
     void ChildProjectionChanged(string run);
     /// <summary>Includes every ancestor.</summary>
     void DescendantProjectionChanged(string run);
+    /// <summary>Includes the other runs waiting for the same session.</summary>
+    void SessionQueueChanged(string run);
     /// <summary>Includes all runs that share the same budget.</summary>
     void SharedCallBudgetChanged(string run);
 }
@@ -42,4 +44,18 @@ internal static class BudgetLookup
 {
     internal static string BudgetRoot(this IExecutionReader reader, string run) =>
         reader.FindBudgetRoot(run) ?? run;
+}
+
+/// <summary>Serializes operations that must hold the ledger lock across several calls.</summary>
+public interface ILedgerSynchronization
+{
+    /// <summary>Gets the lock shared with the transaction owner.</summary>
+    object Sync { get; }
+}
+
+/// <summary>Checks proposed changes in a savepoint inside a command.</summary>
+public interface ITransactionPreview
+{
+    /// <summary>Runs the checks and discards their database changes.</summary>
+    void Preview(Action action);
 }

@@ -11,7 +11,11 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides brain stimulus operations.</summary>
 public sealed class BrainStimulus : IBrainStimulusProjection
 {
-    private readonly LedgerSession writer;
+    private readonly ICommandBus commands;
+    private readonly IExecutionReader executionData;
+    private readonly IPromiseReader promiseData;
+    private readonly IQueryBus queries;
+    private readonly ILedgerSynchronization synchronization;
     private readonly ConversationAttention Attention;
     private readonly WorkflowCalls Calls;
     private readonly DocumentLibrary Documents;
@@ -20,7 +24,11 @@ public sealed class BrainStimulus : IBrainStimulusProjection
     private readonly PersonalLearning Personal;
 
     internal BrainStimulus(
-        LedgerSession writer,
+        ICommandBus commands,
+        IExecutionReader executionData,
+        IPromiseReader promiseData,
+        IQueryBus queries,
+        ILedgerSynchronization synchronization,
         ConversationAttention Attention,
         WorkflowCalls Calls,
         DocumentLibrary Documents,
@@ -28,7 +36,11 @@ public sealed class BrainStimulus : IBrainStimulusProjection
         BeliefRevision Beliefs,
         PersonalLearning Personal)
     {
-        this.writer = writer;
+        this.commands = commands;
+        this.executionData = executionData;
+        this.promiseData = promiseData;
+        this.queries = queries;
+        this.synchronization = synchronization;
         this.Attention = Attention;
         this.Calls = Calls;
         this.Documents = Documents;
@@ -44,7 +56,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
             return null;
         using JsonDocument data = JsonDocument.Parse(item.Text);
         string run = data.RootElement.GetProperty("runId").GetString()!;
-        return writer.Execution.CurrentWork(
+        return executionData.CurrentWork(
                    run,
                    data.RootElement.GetProperty("interactionId").GetString())
                        .Select(row => new { runId = run, state = row.State, pending = row.Pending })
@@ -76,7 +88,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
                     Attention.Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
                     JsonSerializerOptions.Web),
                 obligation = IsReview(next.EventId)
-                    ? new PromisesReader(writer.Promise)
+                    ? new PromisesReader(promiseData)
                         .Read(new(ReviewId(next.EventId), 0, 100)).Single()
                     : null,
                 currentWork = CurrentWork(next),
@@ -136,7 +148,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
         bool dialogue = false,
         GraphMode mode = GraphMode.Direct)
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
             if (retrieve)
                 matches = Documents.GraphDocuments(matches, settings.RecallLimit, mode);
@@ -153,7 +165,7 @@ public sealed class BrainStimulus : IBrainStimulusProjection
                 evidenceOrder);
             BrainEvidence[] sources = selected.Select(c => c.Source).ToArray();
             object? other = consult
-                == null ? null : writer.Queries.Get<ContextHistoryQuery, HistoryPage>(
+                == null ? null : queries.Get<ContextHistoryQuery, HistoryPage>(
                     new ContextHistoryQuery(
                         consult,
                         After: 0,
@@ -162,13 +174,13 @@ public sealed class BrainStimulus : IBrainStimulusProjection
                         Current: null)).Require();
             string stimulus = Stimulus(
                 item,
-                retrieve ? null : writer.Queries.Get<AttentionQuery, object?>(
+                retrieve ? null : queries.Get<AttentionQuery, object?>(
                     new AttentionQuery(item, settings.HistoryLimit)).Require(),
                 selected,
                 other,
                 matches.SemanticComplete);
             if (item.RunId != null && !retrieve)
-                _ = writer.Commands.Send<RecallStimulusCommand, int>(
+                _ = commands.Send<RecallStimulusCommand, int>(
             new RecallStimulusCommand(item, retain)).Require();
             Personal.RecordLearningReads(
                 item,

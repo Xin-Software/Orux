@@ -12,12 +12,12 @@ internal sealed partial class ProcedureAuthority : IProcedureAuthorityProjection
     /// <inheritdoc />
     public Grant? AuthorityFor(string run)
     {
-        BrainConfig config = writer.Brain.RequireBrain();
+        BrainConfig config = brainData.RequireBrain();
         if (!config.Enabled || config.Procedures is not { } binding
             || binding.Version
-                != config.Active.Version || !writer.Grant.Current(binding.GrantId))
+                != config.Active.Version || !grantData.Current(binding.GrantId))
             return null;
-        if (writer.Brain.ReadProcedureAuthority(run, config.Active.SessionId)
+        if (brainData.ReadProcedureAuthority(run, config.Active.SessionId)
             is not string source || !IsOperatorEvent(source))
             return null;
         return Access.ActiveGrant(binding.GrantId);
@@ -38,21 +38,21 @@ internal sealed partial class ProcedureAuthority : IProcedureAuthorityProjection
         if (Catalog.Available(target))
             return true;
         // The unpublished binding is visible only to this activation while its grant is current.
-        return writer.Workflow.CallableAvailable(parent, target.Binding)
+        return workflowData.CallableAvailable(parent, target.Binding)
             .Select(r => (Grant: r.GrantId, Create: r.Creation)).ToList().Any(
                 trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant);
     }
 
     internal bool ProtectedWorkflow(string id) =>
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
-            || writer.Session.IsWorkflowProtected(id);
+            || sessionData.IsWorkflowProtected(id);
 
     internal bool Vacant(string id)
     {
         if (!WorkflowDesign.Identifier(id) || ProtectedWorkflow(id))
             return false;
-        return !Catalog.Active.ContainsKey(id) && writer.Workflow.Draft(id) == null
-            && writer.Workflow.HistoryVersions(id).Count == 0;
+        return !Catalog.Active.ContainsKey(id) && workflowData.Draft(id) == null
+            && workflowData.HistoryVersions(id).Count == 0;
     }
 
     /// <inheritdoc />
@@ -65,7 +65,7 @@ internal sealed partial class ProcedureAuthority : IProcedureAuthorityProjection
             || !Catalog.Active.TryGetValue(id, out string? version))
             return null;
         WorkflowDesign? graph = Catalog.DesignFor(version);
-        if (!ManagedPublication.Pure(graph) || writer.Workflow.Draft(id) is not { } draft
+        if (!ManagedPublication.Pure(graph) || workflowData.Draft(id) is not { } draft
             || draft.Basis != version)
             return null;
         // A draft can contain unpublished operator edits. Expose published content only.

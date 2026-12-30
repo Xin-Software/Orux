@@ -12,7 +12,7 @@ public sealed partial class MemoryRecallIndex
     {
         if (Catalog.CurrentBlock.Value is not { } block || item.RunId == null)
             throw new InvalidOperationException("missing_recall_activity");
-        _ = writer.Commands.Send<RecordRecallCommand, bool>(
+        _ = commands.Send<RecordRecallCommand, bool>(
             new RecordRecallCommand(item, result, sources, block)).Require();
     }
 }
@@ -27,8 +27,8 @@ internal sealed partial class LedgerAccounting
     {
         if (prompt == null)
             return;
-        string root = writer.BudgetRoot(run);
-        if (!writer.Usage.HasRecallReceipts(root))
+        string root = executionData.BudgetRoot(run);
+        if (!usageData.HasRecallReceipts(root))
             return;
         foreach (PromptPart part in prompt)
         {
@@ -42,12 +42,12 @@ internal sealed partial class LedgerAccounting
                 continue;
             string? origin = InvocationRun(part);
             if (origin == null)
-                writer.Usage.RecordAmbiguity(
+                usageData.RecordAmbiguity(
                     attempt,
                     root,
                     RecallDigest(value));
             else
-                writer.Usage.RecordDelivery(
+                usageData.RecordDelivery(
                     attempt,
                     root,
                     RecallDigest(value),

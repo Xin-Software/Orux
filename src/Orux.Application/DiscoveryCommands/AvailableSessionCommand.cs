@@ -6,8 +6,8 @@ internal sealed record AvailableSessionCommand(BrainRevision Current)
     : ICommand<BrainRevision>;
 
 internal sealed class AvailableSessionHandler(
-    IDiscoveryStore discoveryStore,
-    DiscoveryCycle ledger)
+    BrainConfiguration configuration,
+    IDiscoveryStore discoveryStore)
     : ISyncCommandHandler<AvailableSessionCommand, BrainRevision>
 {
     /// <inheritdoc />
@@ -17,7 +17,7 @@ internal sealed class AvailableSessionHandler(
     {
         BrainRevision current = message.Current;
         BrainRevision next =
-            ledger.Configuration.PinBrain(current.Workflow, current.Version, "none");
+            configuration.PinBrain(current.Workflow, current.Version, "none");
         discoveryStore.PinRevision(
             JsonSerializer.Serialize(next));
         return Result<BrainRevision>.Success(next);

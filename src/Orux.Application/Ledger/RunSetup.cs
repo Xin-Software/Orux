@@ -4,14 +4,16 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 internal sealed class RunSetup(
-    LedgerSession writer,
+    ICommitActions commits,
+    IExecutionChanges executionChanges,
+    IExecutionStore executionData,
     Catalog Catalog,
     GrantAuthority Access,
     EffortHistory Effort,
     BrainAdmission AdmissionQueue,
     ISessionStateStore checkouts,
     LedgerToolOperations Tools,
-    Action wake) : IRunSetup
+    LedgerRunLifecycle runs) : IRunSetup
 {
     public string? RefreshPolicy()
     {
@@ -34,7 +36,7 @@ internal sealed class RunSetup(
         {
             foreach (WorkflowVariable variable in data.Variables.Where(
                 v => v.InitialValue.ValueKind != JsonValueKind.Undefined && v.Scope == "session"))
-                writer.Execution.InitializeVariable(
+                executionData.InitializeVariable(
                     id,
                     variable.Key,
                     variable.InitialValue.GetRawText());
@@ -43,8 +45,8 @@ internal sealed class RunSetup(
         if (Catalog.Access.For(owner) is { } grants)
             Tools.SaveScope(id, "", grants);
         Tools.SaveProviderSnapshot(id, owner);
-        writer.Changed(id);
-        writer.AfterCommit(wake);
+        executionChanges.Changed(id);
+        commits.AfterCommit(runs.Wake);
     }
 }
 

@@ -64,7 +64,7 @@ public sealed partial class ConversationAttention
         bool exact)
     {
         if (exact)
-            return writer.Conversation.DialogueSeedsSeq(thread, route, query[6..])
+            return conversationData.DialogueSeedsSeq(thread, route, query[6..])
                 .Select(ReadExchange).ToList();
         string[] terms = Regex.Matches(query, @"[\p{L}\p{N}]+")
             .Select(m => m.Value.ToLowerInvariant())
@@ -72,7 +72,7 @@ public sealed partial class ConversationAttention
             .Distinct().Take(24).Select(t => $"\"{t}\"").ToArray();
         if (terms.Length == 0)
             return [];
-        return writer.Conversation.DialogueSeeds(
+        return conversationData.DialogueSeeds(
                    thread,
                    route,
                    string.Join(" OR ", terms),
@@ -80,7 +80,7 @@ public sealed partial class ConversationAttention
     }
 
     private List<Exchange> FollowingTurn(string thread, string? route, long after) =>
-        writer.Conversation.FollowingTurn(thread, route, after)
+        conversationData.FollowingTurn(thread, route, after)
             .Select(ReadExchange).ToList();
 
     internal string WithDialogue(string stimulus, Candidate[] selected, bool graph)

@@ -4,9 +4,9 @@ internal sealed record ExternalReadyCommand(string Run, string Value)
     : ICommand<int>;
 
 internal sealed class ExternalReadyHandler(
+    ExecutionLifecycle lifecycle,
     IDispatchStore dispatchStore,
-    IExecutionStore executionStore,
-    EventIngressStore ledger)
+    IExecutionStore executionStore)
     : ISyncCommandHandler<ExternalReadyCommand, int>
 {
     /// <inheritdoc />
@@ -17,7 +17,7 @@ internal sealed class ExternalReadyHandler(
             return Result<int>.Success(0);
 
         dispatchStore.SetExternalValue(run, message.Value);
-        ledger.Runs.Change(run, "resuming");
+        lifecycle.Change(run, "resuming");
         return Result<int>.Success(0);
     }
 }

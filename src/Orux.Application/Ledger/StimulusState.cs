@@ -10,6 +10,6 @@ public sealed partial class ConversationAttention
     {
         if (Limits.Weekly is not { Operating: true })
             return;
-        writer.Usage.CheckLease(run, Limits.RunAgeSeconds);
+        usageData.CheckLease(run, Limits.RunAgeSeconds);
     }
 }

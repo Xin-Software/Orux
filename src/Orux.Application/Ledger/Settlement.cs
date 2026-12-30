@@ -7,7 +7,9 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class Settlement(
-    LedgerSession writer,
+    IBrainStore brainData,
+    ICommandBus commands,
+    IQueryBus queries,
     LedgerRunLifecycle runs,
     ProcedureAuthority learning,
     DecisionJournal journal,
@@ -19,10 +21,10 @@ internal sealed class Settlement(
         Run run = runs.Get("local", pending.RunId!);
         if (!IsTerminal(run.State) || learning.PublishingProcedure(run.RunId))
             return false;
-        if (!writer.Queries.Get<GrantCurrentQuery, bool>(
+        if (!queries.Get<GrantCurrentQuery, bool>(
             new GrantCurrentQuery(EventGrant(pending.EventId))).Require())
         {
-            _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+            _ = commands.Send<RejectBrainEventCommand, int>(
                 new(pending.EventId, "unauthorized", Retry: true)).Require();
             return true;
         }
@@ -34,17 +36,17 @@ internal sealed class Settlement(
             return true;
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {
-            _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+            _ = commands.Send<RejectBrainEventCommand, int>(
                 new RejectBrainEventCommand(pending.EventId, run.State, Retry: true)).Require();
             return true;
         }
         if (IsLearning(pending.EventId))
-            return writer.Commands.Send<SaveCandidateCommand, bool>(
+            return commands.Send<SaveCandidateCommand, bool>(
                 new SaveCandidateCommand(pending.EventId, reply)).Require();
         BrainDisposition disposition = BrainDisposition.Read(reply);
         if (disposition.State == "failed")
         {
-            _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+            _ = commands.Send<RejectBrainEventCommand, int>(
                 new RejectBrainEventCommand(
                     pending.EventId,
                     disposition.Reason!,
@@ -53,7 +55,7 @@ internal sealed class Settlement(
         }
         if (disposition.State == "deferred")
             CheckDeferral(pending.EventId);
-        return writer.Commands.Send<CommitDispositionCommand, bool>(
+        return commands.Send<CommitDispositionCommand, bool>(
             new CommitDispositionCommand(pending, run, disposition)).Require();
     }
 
@@ -61,19 +63,19 @@ internal sealed class Settlement(
     {
         try
         {
-            return writer.Commands.Send<CommitDispositionCommand, bool>(
+            return commands.Send<CommitDispositionCommand, bool>(
                 new CommitDispositionCommand(item, run, BrainDisposition.Read(saved))).Require();
         }
         catch (ApiError error)
         {
             if (error.Message != "attention_capacity")
             {
-                _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+                _ = commands.Send<RejectBrainEventCommand, int>(
                     new(item.EventId, error.Message, Retry: true)).Require();
                 return true;
             }
             // Leave the decision intact. A change in capacity retries settlement only.
-            _ = writer.Commands.Send<SettleDecisionCommand, int>(
+            _ = commands.Send<SettleDecisionCommand, int>(
             new SettleDecisionCommand(item, run)).Require();
             return true;
         }
@@ -86,12 +88,12 @@ internal sealed class Settlement(
         if (limits.Weekly is { Operating: true } && IsOperatorEvent(id))
             return;
         if (Convert.ToInt32(
-            writer.Brain.GetAttemptsByEvent(id)) >= 3)
+            brainData.GetAttemptsByEvent(id)) >= 3)
             throw new ApiError(409, "deferral_limit");
     }
 
     internal bool RetryReview(string id, string reason) =>
-        IsReview(id) && writer.Brain.RetryReview(
+        IsReview(id) && brainData.RetryReview(
                             id,
                             reason,
                             DateTimeOffset.UtcNow.AddSeconds(2).ToString("O"));

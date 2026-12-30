@@ -6,16 +6,19 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides brain profiles operations.</summary>
 public sealed class BrainProfiles
 {
-    private readonly LedgerSession writer;
+    private readonly IBrainReader brainData;
+    private readonly ISessionStateStore sessionData;
     private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
 
     internal BrainProfiles(
-        LedgerSession writer,
+        IBrainReader brainData,
+        ISessionStateStore sessionData,
         WorkflowCalls Calls,
         Catalog Catalog)
     {
-        this.writer = writer;
+        this.brainData = brainData;
+        this.sessionData = sessionData;
         this.Calls = Calls;
         this.Catalog = Catalog;
     }
@@ -54,7 +57,7 @@ public sealed class BrainProfiles
     internal void CheckEnvironmentRevision(string owner, string environment, string session)
     {
         string? revision =
-            writer.Session.GetRevisionBySession(session);
+            sessionData.GetRevisionBySession(session);
         if (environment is ":host" or ":sandbox"
             && RequireProfile(environment[1..]).Revision == revision)
             return;
@@ -64,7 +67,7 @@ public sealed class BrainProfiles
     }
 
     internal string SessionProfile(BrainRevision brain) =>
-        writer.Session.ReadSessionProfile(brain.SessionId) ?? "none";
+        sessionData.ReadSessionProfile(brain.SessionId) ?? "none";
 
     internal string CurrentProfile(BrainRevision brain)
     {
@@ -80,7 +83,7 @@ public sealed class BrainProfiles
             return false;
         return name ==
             "none" || RequireProfile(name).Revision ==
-                writer.Session.GetRevisionBySession(
+                sessionData.GetRevisionBySession(
                                 brain.SessionId);
     }
 
@@ -89,13 +92,13 @@ public sealed class BrainProfiles
         if (name == "none")
             return;
         BrainProfile profile = RequireProfile(name);
-        writer.Session.PinEnvironment(session, ":" + name, profile.Revision);
+        sessionData.PinEnvironment(session, ":" + name, profile.Revision);
     }
 
     // Only the actual operator activation gets the command bridge. Neither a synchronous
     // descendant nor a task with its own Shell grant can inherit that authority.
     internal string? CommandProfile(string run) =>
-        writer.Brain.ReadCommandProfile(run);
+        brainData.ReadCommandProfile(run);
 
     internal EnvironmentAccess ProfileAccess(
         string run,

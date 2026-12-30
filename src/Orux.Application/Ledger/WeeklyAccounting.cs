@@ -9,13 +9,13 @@ internal sealed partial class LedgerAccounting
     internal const int Week = 604800;
 
     /// <inheritdoc />
-    public long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), writer.Usage.LatestPeriod());
+    public long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), usageData.LatestPeriod());
 
     internal static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
 
     /// <inheritdoc />
     public Balance ReadBalance(long period) =>
-        writer.Usage.ReadBalance(period);
+        usageData.ReadBalance(period);
 
     internal (long Period, BudgetModel Model, OutputLimit Limit) Authorize(
         WeeklyBudget policy,
@@ -27,7 +27,7 @@ internal sealed partial class LedgerAccounting
             m => m.Provider == provider
                 && m.Model == model)
                     ?? throw new InvalidOperationException("weekly_unsupported_model");
-        if (binding.PriceVersion != null && writer.Usage.HasPriceConflict(
+        if (binding.PriceVersion != null && usageData.HasPriceConflict(
                                 provider,
                                 model,
                                 binding.PriceVersion,
@@ -47,15 +47,15 @@ internal sealed partial class LedgerAccounting
 public sealed partial class BudgetPolicy
 {
     internal long WeeklyReset() => accounting.Period() + 604800;
-    internal bool WeeklyAvailable() => writer.Queries.Get<WeeklyAvailableQuery, bool>(
+    internal bool WeeklyAvailable() => queries.Get<WeeklyAvailableQuery, bool>(
         new WeeklyAvailableQuery()).Require();
     /// <summary>Returns usage for the week.</summary>
-    public object WeeklyUsage() => writer.Queries.Get<BudgetQuery, object>(
+    public object WeeklyUsage() => queries.Get<BudgetQuery, object>(
         new BudgetQuery()).Require();
 
     /// <summary>Checks the recorded usage.</summary>
     public object VerifyUsage(string attempt, long input, long output) =>
-        writer.Commands.Send<VerifyUsageCommand, object>(
+        commands.Send<VerifyUsageCommand, object>(
             new VerifyUsageCommand(attempt, input, output)).Require();
 }
 

@@ -1,3 +1,5 @@
+using System.Reflection;
+using Orux.Application;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
 using Orux.Hosting;
@@ -43,13 +45,44 @@ public sealed class DatabaseCompositionTests
     {
         using var database = new SqliteDatabase(":memory:");
         using ServiceProvider services = Register(database);
-        Assert.Same(database.Learning.Activation, services.GetRequiredService<ActivationContext>());
-        Assert.Same(database.Brain.Journal, services.GetRequiredService<DecisionJournal>());
-        Assert.Same(
-            database.Learning.Procedures,
-            services.GetRequiredService<ProcedureAuthority>());
-        Assert.Same(database.Learning.Personal, services.GetRequiredService<PersonalLearning>());
+        using ServiceProvider secondHost = Register(database);
+        using var other = new SqliteDatabase(":memory:");
+        using ServiceProvider separate = Register(other);
+        Assert.NotEmpty(RuntimeRegistration.Shared);
+        foreach (ServiceDescriptor registration in RuntimeRegistration.Shared)
+        {
+            Type type = registration.ServiceType;
+            Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
+            object service = services.GetRequiredService(type);
+            Assert.Same(service, secondHost.GetRequiredService(type));
+            Assert.NotSame(service, separate.GetRequiredService(type));
+        }
+        Assert.Null(services.GetService<Func<DiscoveryCycle>>());
+        Assert.Same(database.Access, services.GetRequiredService<GrantAuthority>());
+        Assert.Same(database.Sessions, services.GetRequiredService<LedgerSessions>());
         Assert.Same(database.Admission, services.GetRequiredService<LedgerRunLifecycle>());
+    }
+
+    /// <summary>Limits database and provider access to startup code.</summary>
+    [Fact]
+    public void RuntimeServicesDeclareTheirDependencies()
+    {
+        Type[] forbidden =
+        [
+            typeof(LedgerStorage), typeof(ILedgerConnection), typeof(ApplicationLedger),
+            typeof(IServiceProvider), typeof(IServiceScopeFactory),
+        ];
+        foreach (ServiceDescriptor registration in RuntimeRegistration.Shared)
+        {
+            Type type = registration.ServiceType;
+            ConstructorInfo[] constructors = type.GetConstructors(BindingFlags.Instance
+                | BindingFlags.Public | BindingFlags.NonPublic);
+            foreach (Type dependency in constructors.SelectMany(c => c.GetParameters())
+                .Select(p => p.ParameterType))
+            {
+                Assert.DoesNotContain(dependency, forbidden);
+            }
+        }
     }
 
     /// <summary>Prevents a second host from inheriting the first host's records.</summary>

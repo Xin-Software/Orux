@@ -12,7 +12,7 @@ public sealed partial class LedgerSessions
         string workflow,
         string? draftVersion = null,
         string? workspaceId = null,
-        string? environmentId = null) => writer.Commands.Send<CreateSessionCommand, RunSession>(
+        string? environmentId = null) => commands.Send<CreateSessionCommand, RunSession>(
             new CreateSessionCommand(
                 owner,
                 workflow,
@@ -29,7 +29,7 @@ public sealed partial class LedgerSessions
     {
         if (workflow.Length > 0 && draftVersion == null)
             Catalog.Version(workflow);
-        if (!Domain.Session.HasCapacity(writer.Session.Count()))
+        if (!Domain.Session.HasCapacity(checkouts.Count()))
             throw new ApiError(429, "session_capacity");
         string id = Guid.NewGuid().ToString("N");
         string? environmentRevision = null;
@@ -56,7 +56,7 @@ public sealed partial class LedgerSessions
                 ?? throw new ApiError(403, "workspace_unavailable");
             workspaceRevision = workspace.Revision;
         }
-        writer.Session.Add(
+        checkouts.Add(
             new NewSession(
                 id,
                 owner,
@@ -74,24 +74,24 @@ public sealed partial class LedgerSessions
 
     /// <summary>Lists sessions in the selected archive view.</summary>
     public List<RunSession> Sessions(string owner, bool archived) =>
-        writer.Queries.Get<ListSessionsQuery, List<RunSession>>(
+        queries.Get<ListSessionsQuery, List<RunSession>>(
             new ListSessionsQuery(owner, archived)).Require();
 
     /// <summary>Gets a session owned by the caller.</summary>
     public RunSession Session(string owner, string id) =>
-        writer.Queries.Get<GetSessionQuery, RunSession>(new GetSessionQuery(owner, id)).Require();
+        queries.Get<GetSessionQuery, RunSession>(new GetSessionQuery(owner, id)).Require();
 
     /// <summary>Gets session details including any uncertain execution holding it.</summary>
     public RunSession SessionDetails(string owner, string id) =>
-        writer.Queries.Get<SessionDetailsQuery, RunSession>(
+        queries.Get<SessionDetailsQuery, RunSession>(
             new SessionDetailsQuery(owner, id)).Require();
 
     internal string? BlockingRun(string owner, string session) =>
-        writer.Session.ReadBlockingRun(owner, session);
+        checkouts.ReadBlockingRun(owner, session);
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) =>
-        writer.Commands.Send<ContinueSessionCommand, Run>(
+        commands.Send<ContinueSessionCommand, Run>(
             new ContinueSessionCommand(owner, session, run)).Require();
 
     internal Run ReleaseBlocker(string owner, string session, string run)
@@ -111,33 +111,33 @@ public sealed partial class LedgerSessions
         string owner,
         string id,
         string? title,
-        bool? archived) => writer.Commands.Send<LabelCommand, RunSession>(
+        bool? archived) => commands.Send<LabelCommand, RunSession>(
             new LabelCommand(owner, id, title, archived)).Require();
 
     /// <summary>Checks whether the run’s workflow allows the model profile.</summary>
     public bool AllowsModel(string run, string alias) =>
-        writer.Queries.Get<AllowsModelQuery, bool>(
+        queries.Get<AllowsModelQuery, bool>(
             new AllowsModelQuery(run, alias)).Require();
 
     internal sealed record AnsweredQuestion(string Question, string Answer);
 
     internal List<AnsweredQuestion> Answered(string run) =>
-        writer.Execution.Answered(run)
+        executionData.Answered(run)
             .Select(r => new AnsweredQuestion(r.Description, r.Answer)).ToList();
 
     /// <summary>Returns recent runs and tool summaries for the session.</summary>
     public object Transcript(string owner, string id) =>
-        writer.Queries.Get<TranscriptQuery, object>(
+        queries.Get<TranscriptQuery, object>(
             new TranscriptQuery(owner, id)).Require();
 
     /// <summary>Returns the owner’s configured default workflow, if any.</summary>
     public string? Default(string owner) =>
-        writer.Queries.Get<DefaultQuery, string?>(
+        queries.Get<DefaultQuery, string?>(
             new DefaultQuery(owner)).Require();
 
     /// <summary>Sets or clears the owner’s default workflow.</summary>
     public string? SetDefault(string owner, string? workflow) =>
-        writer.Commands.Send<SetDefaultCommand, string?>(
+        commands.Send<SetDefaultCommand, string?>(
             new SetDefaultCommand(owner, workflow)).Require();
 
     internal sealed record AgentCheckpoint(string Binding, string Value);
@@ -147,19 +147,19 @@ public sealed partial class LedgerSessions
             new[]
     {
                 "agent",
-                writer.Execution.GetWorkflowById(run),
-                writer.Execution.GetVersionById(run)!,
+                executionData.GetWorkflowById(run),
+                executionData.GetVersionById(run)!,
                 activity,
     });
 
     /// <summary>Reads the activity checkpoint for the selected model.</summary>
     public string? Checkpoint(string run, string activity, string binding) =>
-        writer.Queries.Get<CheckpointQuery, string?>(
+        queries.Get<CheckpointQuery, string?>(
             new CheckpointQuery(run, activity, binding)).Require();
 
     /// <summary>Stages a checkpoint in the current session context.</summary>
     public void StageCheckpoint(string run, string activity, string binding, string value) =>
-        _ = writer.Commands.Send<StageCheckpointCommand, int>(
+        _ = commands.Send<StageCheckpointCommand, int>(
             new StageCheckpointCommand(run, activity, binding, value)).Require();
 
     List<AnsweredQuestion> ISessionsProjection.Answered(string run) =>

@@ -3,24 +3,28 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 internal sealed partial class WorkflowCalls(
-    LedgerSession writer,
+    ICommitActions commits,
+    IBrainStore brainData,
+    ICommandBus commands,
+    IContextReader contextData,
+    IExecutionStore executionData,
+    IPromiseStore promiseData,
+    IQueryBus queries,
     GrantAuthority Access,
-    Func<ConversationAttention> getAttention,
+    ConversationAttention Attention,
     LedgerBlockState Blocks,
     Func<BrainProfiles> getProfiles,
     BudgetPolicy Budget,
     Catalog Catalog,
-    Func<ProcedureAuthority> getProcedures,
+    ProcedureAuthority Procedures,
     ExecutionLimits Limits,
     Func<LedgerRunLifecycle> getRuns,
     LedgerSessions Sessions,
     LedgerToolOperations Tools,
-    LedgerAccounting accounting,
+    IResourceAccounting accounting,
     ISessionStateStore checkouts) : IWorkflowCallsProjection,
     IWorkflowInvocations
 {
-    private ConversationAttention Attention => getAttention();
     private BrainProfiles Profiles => getProfiles();
-    private ProcedureAuthority Procedures => getProcedures();
     internal LedgerRunLifecycle Runs => getRuns();
 }

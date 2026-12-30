@@ -5,23 +5,26 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides grant authority operations.</summary>
 public sealed partial class GrantAuthority
 {
-    private readonly LedgerSession writer;
-    private readonly Func<BrainPolicy> getPolicy;
+    private readonly ICommandBus commands;
+    private readonly IExecutionStore executionData;
+    private readonly IGrantStore grantData;
+    private readonly ILedgerSynchronization synchronization;
+    private readonly BrainPolicy Policy;
     private readonly Catalog Catalog;
-    private readonly Func<LedgerToolOperations> getTools;
 
     internal GrantAuthority(
-        LedgerSession writer,
-        Func<BrainPolicy> getPolicy,
-        Catalog Catalog,
-        Func<LedgerToolOperations> getTools)
+        ICommandBus commands,
+        IExecutionStore executionData,
+        IGrantStore grantData,
+        ILedgerSynchronization synchronization,
+        BrainPolicy Policy,
+        Catalog Catalog)
     {
-        this.writer = writer;
-        this.getPolicy = getPolicy;
+        this.commands = commands;
+        this.executionData = executionData;
+        this.grantData = grantData;
+        this.synchronization = synchronization;
+        this.Policy = Policy;
         this.Catalog = Catalog;
-        this.getTools = getTools;
     }
-
-    private BrainPolicy Policy => getPolicy();
-    internal LedgerToolOperations Tools => getTools();
 }

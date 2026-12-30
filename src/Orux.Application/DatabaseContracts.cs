@@ -4,10 +4,10 @@ namespace Orux.Application;
 
 public abstract partial class ApplicationLedger
 {
-    internal ICommandBus Commands => writer.Commands;
+    internal ICommandBus Commands => Resolve<ICommandBus>();
 
     /// <summary>Gets the read bus for this application instance.</summary>
-    public IQueryBus Queries => writer.Queries;
+    public IQueryBus Queries => Resolve<IQueryBus>();
 
     internal ILedgerTransaction UnitOfWork => storage.Transactions;
 
@@ -35,27 +35,25 @@ public abstract partial class ApplicationLedger
     /// <summary>Gets the governed tool and resource contracts.</summary>
     public IToolOperations ToolOperations => Tools;
 
-    internal BudgetPolicy Budget => runtime.Budget;
+    internal BudgetPolicy Budget => Resolve<BudgetPolicy>();
     /// <summary>Gets the access.</summary>
-    public GrantAuthority Access => runtime.Access;
-    internal DocumentLibrary Documents => runtime.Documents;
+    public GrantAuthority Access => Resolve<GrantAuthority>();
+    internal DocumentLibrary Documents => Resolve<DocumentLibrary>();
     /// <summary>Gets the sessions.</summary>
-    public LedgerSessions Sessions => runtime.Sessions;
+    public LedgerSessions Sessions => Resolve<LedgerSessions>();
     /// <summary>Gets the tools.</summary>
-    public LedgerToolOperations Tools => runtime.Tools;
-    internal LedgerBlockState Blocks => runtime.Blocks;
+    public LedgerToolOperations Tools => Resolve<LedgerToolOperations>();
+    internal LedgerBlockState Blocks => Resolve<LedgerBlockState>();
     /// <summary>Gets the records.</summary>
-    public LedgerExecutionRecords Records => runtime.Records;
+    public LedgerExecutionRecords Records => Resolve<LedgerExecutionRecords>();
     /// <summary>Gets the events.</summary>
-    public EventIngressStore Events => runtime.Events;
-    internal WorkflowCalls Calls => runtime.Calls;
+    public EventIngressStore Events => Resolve<EventIngressStore>();
+    internal WorkflowCalls Calls => Resolve<WorkflowCalls>();
     /// <summary>Gets the runs.</summary>
-    public LedgerRunLifecycle Runs => runtime.Runs;
-    internal EffortHistory Effort => runtime.Effort;
-    internal MemoryRecallIndex Memory => runtime.Memory;
-    internal ConversationAttention Attention => runtime.Attention;
-    internal DiscoveryCycle Discovery => runtime.Discovery;
-    internal LedgerConversation Conversation => runtime.Conversation;
-    internal BrainComposition Brain => runtime.Brain;
-    internal LearningComposition Learning => runtime.Learning;
+    public LedgerRunLifecycle Runs { get; }
+    internal EffortHistory Effort => Resolve<EffortHistory>();
+    internal MemoryRecallIndex Memory => Resolve<MemoryRecallIndex>();
+    internal ConversationAttention Attention => Resolve<ConversationAttention>();
+    internal DiscoveryCycle Discovery => Resolve<DiscoveryCycle>();
+    internal LedgerConversation Conversation => Resolve<LedgerConversation>();
 }

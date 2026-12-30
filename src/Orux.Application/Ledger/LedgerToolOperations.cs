@@ -8,7 +8,15 @@ public sealed partial class LedgerToolOperations : IToolOperationsProjection,
     ICommandCredentials,
     IBrainGuidance
 {
-    private readonly LedgerSession writer;
+    private readonly ICommitActions commits;
+    private readonly IBrainReader brainData;
+    private readonly IExecutionChanges executionChanges;
+    private readonly ICommandBus commands;
+    private readonly IDispatchStore dispatchData;
+    private readonly IExecutionStore executionData;
+    private readonly IGrantStore grantData;
+    private readonly IQueryBus queries;
+    private readonly ILedgerSynchronization synchronization;
     private readonly Func<BrainProfiles> getProfiles;
     private readonly Func<IBrainGuidance> getGuidance;
     private readonly BudgetPolicy Budget;
@@ -23,7 +31,15 @@ public sealed partial class LedgerToolOperations : IToolOperationsProjection,
     private readonly Func<DelegatedTasks> getDelegatedTasks;
 
     internal LedgerToolOperations(
-        LedgerSession writer,
+        ICommitActions commits,
+        IBrainReader brainData,
+        IExecutionChanges executionChanges,
+        ICommandBus commands,
+        IDispatchStore dispatchData,
+        IExecutionStore executionData,
+        IGrantStore grantData,
+        IQueryBus queries,
+        ILedgerSynchronization synchronization,
         Func<BrainProfiles> getProfiles,
         Func<IBrainGuidance> getGuidance,
         BudgetPolicy Budget,
@@ -37,7 +53,15 @@ public sealed partial class LedgerToolOperations : IToolOperationsProjection,
         Func<PromiseLedger> getCommitments,
         Func<DelegatedTasks> getDelegatedTasks)
     {
-        this.writer = writer;
+        this.commits = commits;
+        this.brainData = brainData;
+        this.executionChanges = executionChanges;
+        this.commands = commands;
+        this.dispatchData = dispatchData;
+        this.executionData = executionData;
+        this.grantData = grantData;
+        this.queries = queries;
+        this.synchronization = synchronization;
         this.getProfiles = getProfiles;
         this.getGuidance = getGuidance;
         this.Budget = Budget;

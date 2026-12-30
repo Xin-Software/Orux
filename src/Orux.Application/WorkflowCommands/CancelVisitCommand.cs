@@ -6,11 +6,11 @@ internal sealed record CancelVisitCommand(string Run, string Visit)
     : ICommand<int>;
 
 internal sealed class CancelVisitHandler(
+    ExecutionLifecycle lifecycle,
     IExecutionStore executionStore,
     ICommitActions commit,
     IExecutionChanges changes,
-    ActiveRunRegistry Active,
-    LedgerBlockState ledger)
+    ActiveRunRegistry Active)
     : ISyncCommandHandler<CancelVisitCommand, int>
 {
     /// <inheritdoc />
@@ -25,8 +25,8 @@ internal sealed class CancelVisitHandler(
             visit)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
-            ledger.Runs.CloseInteraction(child.Id, "cancelled");
-            ledger.Runs.Change(child.Id, Domain.Runs.Run.CancellationState(child.State));
+            lifecycle.CloseInteraction(child.Id, "cancelled");
+            lifecycle.Change(child.Id, Domain.Runs.Run.CancellationState(child.State));
             commit.AfterCommit(() => Active.Signal(child.Id));
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement

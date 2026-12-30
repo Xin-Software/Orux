@@ -5,26 +5,32 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides ledger conversation operations.</summary>
 public sealed partial class LedgerConversation : IConversationProjection
 {
-    private readonly LedgerSession writer;
+    private readonly ICommandBus commands;
+    private readonly IConversationStore conversationData;
+    private readonly IDiscoveryReader discoveryData;
     private readonly Catalog catalog;
 
     internal LedgerConversation(
-        LedgerSession writer,
+        ICommandBus commands,
+        IConversationStore conversationData,
+        IDiscoveryReader discoveryData,
         Catalog catalog)
     {
-        this.writer = writer;
+        this.commands = commands;
+        this.conversationData = conversationData;
+        this.discoveryData = discoveryData;
         this.catalog = catalog;
     }
 
     // Only an explicit route partitions dialogue. The current subject can change mid-turn.
     internal string? Route(string eventId) =>
-        writer.Conversation.ReadRoute(eventId);
+        conversationData.ReadRoute(eventId);
     // Positions are immutable within a conversation and route. Never duplicate source text.
 
     internal const int BlockSize = 4;
 
     internal bool ClosedBlock(string origin) =>
-        writer.Conversation.IsBlockClosed(
+        conversationData.IsBlockClosed(
                                 origin,
                                 BlockSize);
 
@@ -35,7 +41,7 @@ public sealed partial class LedgerConversation : IConversationProjection
     {
         long start = end - size + 1;
         long middle = start + size / 2;
-        return writer.Conversation.ExtractBlock(
+        return conversationData.ExtractBlock(
                    thread,
                    route,
                    start,
@@ -50,7 +56,7 @@ public sealed partial class LedgerConversation : IConversationProjection
     internal object? DiscoveryBlock(BrainReceipt item)
     {
         var scope =
-            writer.Discovery.DiscoveryBlock(item.RunId, BlockSize).Select(r => new
+            discoveryData.DiscoveryBlock(item.RunId, BlockSize).Select(r => new
             {
                 Thread = r.Thread,
                 Route = r.Route,

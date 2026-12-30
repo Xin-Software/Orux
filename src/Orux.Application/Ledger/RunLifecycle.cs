@@ -7,7 +7,7 @@ public sealed partial class LedgerRunLifecycle
 {
     /// <summary>Lists decisions that match the supplied filters.</summary>
     public List<Decision> Interactions(string owner, string? id = null, string? run = null) =>
-        writer.Queries.Get<InteractionsQuery, List<Decision>>(
+        queries.Get<InteractionsQuery, List<Decision>>(
             new InteractionsQuery(owner, id, run)).Require();
 
     /// <summary>Records a response to a pending decision.</summary>
@@ -16,50 +16,50 @@ public sealed partial class LedgerRunLifecycle
         string id,
         string response,
         long revision,
-        string key) => writer.Commands.Send<RespondToInteractionCommand, Decision>(
+        string key) => commands.Send<RespondToInteractionCommand, Decision>(
             new RespondToInteractionCommand(owner, id, response, revision, key)).Require();
 
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
-    public (Run Run, string Prompt)? Next() => writer.Commands.Send<ClaimCommand, (Run, string)?>(
+    public (Run Run, string Prompt)? Next() => commands.Send<ClaimCommand, (Run, string)?>(
         new ClaimCommand(false, Discovery: null)).Require();
 
     /// <inheritdoc/>
     public (Run Run, string Prompt)? NextForeground() =>
-        writer.Commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Require();
+        commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Require();
 
     internal readonly TaskCompletionSource discoveryReady = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
 
     Task IDiscoveryDispatch.WaitForDiscovery(CancellationToken token)
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
             if (Discovery.DiscoveryRevision() != null)
                 discoveryReady.TrySetResult();
         return discoveryReady.Task.WaitAsync(token);
     }
 
     (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
-        writer.Commands.Send<ClaimCommand, (Run, string)?>(
+        commands.Send<ClaimCommand, (Run, string)?>(
             new ClaimCommand(false, discovery)).Require();
 
     internal void ExpireExecutions()
     {
-        foreach ((string Id, string State) run in writer.Execution.ExpireExecutionsRuns(
+        foreach ((string Id, string State) run in executionData.ExpireExecutionsRuns(
                                 DateTimeOffset.UtcNow.AddSeconds(
                                     -Limits.RunAgeSeconds).ToString("O"))
                                     .Select(r => (Id: r.Id, State: r.State)).ToList()
             )
         {
-            writer.Execution.RecordTimeout(run.Id);
+            executionData.RecordTimeout(run.Id);
             CloseInteraction(run.Id, "expired");
             Change(run.Id, Domain.Runs.Run.ExpirationState(run.State));
-            writer.AfterCommit(() => Active.Signal(run.Id));
+            commits.AfterCommit(() => Active.Signal(run.Id));
         }
-        List<string> expired = writer.Execution.ExpireExecutionsBlockQuestions(Now());
+        List<string> expired = executionData.ExpireExecutionsBlockQuestions(Now());
         foreach (string id in expired)
         {
             CloseInteraction(id, "expired");
-            writer.AfterCommit(() => Active.Signal(id));
+            commits.AfterCommit(() => Active.Signal(id));
             Change(id, "cancelling");
         }
     }
@@ -93,7 +93,7 @@ public sealed partial class LedgerRunLifecycle
     /// <summary>Releases the dispatcher claim for the run.</summary>
     public void Release(string run)
     {
-        _ = writer.Commands.Send<ReleaseCommand, int>(
+        _ = commands.Send<ReleaseCommand, int>(
             new ReleaseCommand(run)).Require();
     }
 
@@ -128,19 +128,19 @@ public sealed partial class LedgerRunLifecycle
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>
-        writer.Queries.Get<RunningRecoveriesQuery, List<Run>>(new()).Require();
+        queries.Get<RunningRecoveriesQuery, List<Run>>(new()).Require();
 
     /// <summary>Lists runs in the suspended state.</summary>
     public List<Run> Suspended() =>
-        writer.Queries.Get<SuspendedQuery, List<Run>>(new SuspendedQuery()).Require();
+        queries.Get<SuspendedQuery, List<Run>>(new SuspendedQuery()).Require();
 
     /// <summary>Records a state observed by the dispatcher.</summary>
     public void Observe(Run run, string state, JsonElement? result = null) =>
-        _ = writer.Commands.Send<ObserveCommand, int>(new(run, state, result)).Require();
+        _ = commands.Send<ObserveCommand, int>(new(run, state, result)).Require();
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) =>
-        _ = writer.Commands.Send<ResumeOperationCommand, int>(
+        _ = commands.Send<ResumeOperationCommand, int>(
             new ResumeOperationCommand(run)).Require();
 
     internal void Change(string id, string state, string? result = null) =>

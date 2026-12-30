@@ -8,6 +8,7 @@ public sealed record LimitAttentionCommand(long Contexts, long Bytes)
     : ICommand<AttentionLimit>;
 
 internal sealed class LimitAttentionHandler(
+    DecisionJournal journal,
     LimitsForAttentionReader limitsForAttentionReader,
     IConversationStore conversationStore,
     ConversationAttention ledger)
@@ -22,7 +23,7 @@ internal sealed class LimitAttentionHandler(
             throw new ApiError(422, "invalid_attention_limit");
         conversationStore.SetAttentionLimits(message.Contexts, message.Bytes);
         ledger.FitAttention(null);
-        ledger.Journal.CapacityChanged();
+        journal.CapacityChanged();
         return Result<AttentionLimit>.Success(
             limitsForAttentionReader.Read(new LimitsForAttentionQuery()));
     }

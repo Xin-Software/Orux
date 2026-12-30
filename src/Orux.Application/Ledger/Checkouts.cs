@@ -9,7 +9,7 @@ public sealed partial class LedgerToolOperations
     {
         string root = Calls.TraceParent(run).Root;
         if (dispatch)
-            writer.Execution.ClearQuiet(run);
+            executionData.ClearQuiet(run);
         if (checkouts.AcquireCheckout(root))
         {
             Sessions.AcquireContext(root);
@@ -25,7 +25,7 @@ public sealed partial class LedgerToolOperations
     }
 
     internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
-        writer.Execution.CheckoutTree(root).Select(r =>
+        executionData.CheckoutTree(root).Select(r =>
             (
                 Id: r.Id,
                 State: r.State,
@@ -52,8 +52,8 @@ public sealed partial class LedgerToolOperations
     internal void ReleaseCheckout(string root)
     {
         checkouts.ReleaseCheckout(root);
-        writer.Changed(root);
-        writer.AfterCommit(Runs.Wake);
+        executionChanges.Changed(root);
+        commits.AfterCommit(Runs.Wake);
     }
 
     /// <summary>Records the process outcome for a local call.</summary>
@@ -63,17 +63,17 @@ public sealed partial class LedgerToolOperations
         EnvironmentAccess access,
         int? exitCode,
         string? error) =>
-        _ = writer.Commands.Send<SettleProcessCommand, int>(
+        _ = commands.Send<SettleProcessCommand, int>(
             new SettleProcessCommand(run, call, access, exitCode, error)).Require();
 
     /// <summary>Lists the tool contracts available to the run.</summary>
     public object AssignedContracts(string run) =>
-        writer.Queries.Get<AssignedContractsQuery, object>(
+        queries.Get<AssignedContractsQuery, object>(
             new AssignedContractsQuery(run)).Require();
 
     /// <summary>Resolves the environment and access for a run.</summary>
     public EnvironmentAccess SelectedEnvironment(string run) =>
-        writer.Commands.Send<SelectEnvironmentCommand, EnvironmentAccess>(
+        commands.Send<SelectEnvironmentCommand, EnvironmentAccess>(
             new SelectEnvironmentCommand(run)).Require();
 
     private bool CanWriteProject(string run, EnvironmentPolicy policy)
@@ -106,11 +106,11 @@ public sealed partial class LedgerToolOperations
 
     internal EnvironmentAccess ResolveEnvironment(string run, bool record)
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
             string root = Calls.TraceParent(run).Root;
             (string Session, string Id, string Revision) row =
-                writer.Execution.ResolveEnvironment(Sessions.SessionRun(run))
+                executionData.ResolveEnvironment(Sessions.SessionRun(run))
                     .Select(r => (Session: r.Session, Id: r.Environment, Revision: r.Revision))
                         .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)

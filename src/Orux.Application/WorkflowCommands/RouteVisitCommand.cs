@@ -11,6 +11,7 @@ internal sealed record RouteVisitCommand(
     : ICommand<int>;
 
 internal sealed class RouteVisitHandler(
+    LedgerExecutionRecords records,
     LedgerToolOperations Tools,
     IExecutionChanges changes,
     LedgerBlockState ledger)
@@ -28,7 +29,7 @@ internal sealed class RouteVisitHandler(
                 ledger.SetReplyCore(run, visit, message.Row.Outcome);
             else
                 Tools.RouteGrants(run, message.Row.Id, route.To!, route.Grants);
-            ledger.Records.RecordOccurrenceSemantics(
+            records.RecordOccurrenceSemantics(
                 run,
                 visit,
                 "block.routed",

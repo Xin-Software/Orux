@@ -5,7 +5,10 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 namespace Orux.Application.Ledger;
 
 internal sealed class ExecutionLifecycle(
-    LedgerSession writer,
+    ICommitActions commits,
+    IExecutionChanges executionChanges,
+    IExecutionStore executionData,
+    IQueryBus queries,
     ActiveRunRegistry active,
     LedgerRunLifecycle runs,
     WorkflowCalls calls,
@@ -13,13 +16,13 @@ internal sealed class ExecutionLifecycle(
 {
     internal void CloseInteraction(string run, string state)
     {
-        if (writer.Execution.CloseInteraction(run, state))
-            writer.DescendantProjectionChanged(run);
+        if (executionData.CloseInteraction(run, state))
+            executionChanges.DescendantProjectionChanged(run);
     }
 
     internal void Change(string id, string state, string? result = null)
     {
-        writer.Execution.ChangeState(id, state, result, Now());
+        executionData.ChangeState(id, state, result, Now());
         AfterChange(id, state);
     }
 
@@ -32,21 +35,21 @@ internal sealed class ExecutionLifecycle(
         if (IsTerminal(state))
             NotifyCaller(id, state);
         if (state is "resuming" or "cancelling" or "suspended")
-            writer.AfterCommit(runs.Wake);
+            commits.AfterCommit(runs.Wake);
         Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
-        writer.ChildProjectionChanged(id);
+        executionChanges.ChildProjectionChanged(id);
         if (state == "suspended" || IsTerminal(state))
             calls.NotifySubscribers(id);
         if (state == "uncertain")
-            writer.SessionQueueChanged(id);
+            executionChanges.SessionQueueChanged(id);
     }
 
     private void NotifyCaller(string id, string state)
     {
-        if (writer.Execution.ReadNotifyCaller(id) is string parent)
+        if (executionData.ReadNotifyCaller(id) is string parent)
         {
             string? parentState =
-                writer.Execution.GetStateById(parent);
+                executionData.GetStateById(parent);
             if (state is ("uncertain" or "interrupted") && parentState is ("failed" or "cancelled"))
                 Change(parent, "uncertain");
             else if (parentState == "suspended")
@@ -58,27 +61,27 @@ internal sealed class ExecutionLifecycle(
     {
         if (!calls.ValidOutput(run.RunId, result?.GetRawText()))
         {
-            writer.Execution.RecordInvalidOutput(run.RunId);
+            executionData.RecordInvalidOutput(run.RunId);
             return ("failed", null);
         }
-        if (writer.Queries.Get<RemainingAgeQuery, TimeSpan>(
+        if (queries.Get<RemainingAgeQuery, TimeSpan>(
             new RemainingAgeQuery(run)).Require() <= TimeSpan.Zero)
         {
-            string state = writer.Queries.Get<AmbiguousQuery, bool>(
+            string state = queries.Get<AmbiguousQuery, bool>(
                 new AmbiguousQuery(run.RunId)).Require() ? "uncertain" : "failed";
-            writer.Execution.RecordTimeout(run.RunId);
+            executionData.RecordTimeout(run.RunId);
             return (state, null);
         }
-        if (writer.Execution.GetSessionById(run.RunId) is string)
+        if (executionData.GetSessionById(run.RunId) is string)
             sessions.PublishContext(run.RunId);
         return ("completed", result);
     }
 
-    internal void SignalAfterCommit(string id) => writer.AfterCommit(() => active.Signal(id));
+    internal void SignalAfterCommit(string id) => commits.AfterCommit(() => active.Signal(id));
 
     private void CancelChildren(string id)
     {
-        foreach ((string Id, string State) child in writer.Execution.CancelChildren(id)
+        foreach ((string Id, string State) child in executionData.CancelChildren(id)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
             CloseInteraction(child.Id, "cancelled");

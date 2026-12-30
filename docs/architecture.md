@@ -160,8 +160,14 @@ Core registers the catalog, profiles and active runs. Tools registers workflow e
 SQLite registers a ledger factory. Application registers handlers, stores and buses for the selected ledger.
 Hosting connects these registrations in `SqliteDatabase`. Production assemblies use public contracts.
 Only the test assembly can access internals.
-`ExecutionComposition` creates `LearningComposition` and `BrainComposition` once per database.
-Only startup code uses these objects. Routes and activities receive buses and the runtime contracts they need.
+Each database owns a service provider. It creates one instance of each runtime service on demand.
+`RuntimeRegistration` lists shared services. Hosts resolve those instances from the database and keep their own message pipeline.
+Separate databases never share runtime instances. Only the database provider registers deferred dependencies for cycles.
+Runtime services request specific readers, stores, buses and transaction capabilities through their constructors.
+Keep the connection, storage container and service provider in startup code.
+Use `ILedgerSynchronization` for operations that must serialize several calls, including commands.
+Use `ITransactionPreview` for validation that checks tentative changes inside a command.
+Routes and activities receive buses and the runtime contracts they need.
 Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
 Dispose the database after its handlers finish.
@@ -188,8 +194,7 @@ Learning conflict, related experience and discovery view requests record evidenc
 Use `ICommandBus` for changes and `IQueryBus` for reads. A grant check that records an audit entry is a command.
 Keep the request and handler together by feature. Add shared database operations to the relevant store.
 The runtime interfaces adapt scheduler, workflow and tool calls to the same pipeline.
-The database owns a service provider for standalone calls through those interfaces.
-Hosted requests use the host provider. Both providers share the database writer.
+Hosted and standalone calls share the database writer.
 Send `AdmitRun` with a validated submission. Check `result.IsSuccess` before reading `result.Value`.
 `Xin.Libs.Results` returns a default value for a failed result.
 Call `Require()` at API boundaries to throw the original rejection with its status and code.

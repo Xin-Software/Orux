@@ -6,26 +6,26 @@ public sealed partial class LedgerToolOperations
 {
     /// <summary>Marks the run record changed after a resource selection falls back.</summary>
     public void RecordSelectionFallback(string run) =>
-        _ = writer.Commands.Send<RecordSelectionFallbackCommand, int>(
+        _ = commands.Send<RecordSelectionFallbackCommand, int>(
             new RecordSelectionFallbackCommand(run)).Require();
 
     /// <summary>Records a resolved resource and pins applicable provider revisions.</summary>
     public void RecordResource(string run, Resource resource) =>
-        _ = writer.Commands.Send<RecordResourceCommand, int>(
+        _ = commands.Send<RecordResourceCommand, int>(
             new RecordResourceCommand(run, resource)).Require();
 
     internal void WriteResolution(string run, Resource resource)
     {
-        writer.Execution.WriteResolution(
+        executionData.WriteResolution(
             run,
             resource.Type,
             resource.Id,
             resource.Revision);
-        writer.Changed(run);
+        executionChanges.Changed(run);
     }
 
     /// <summary>Lists resource resolutions for a run belonging to the supplied owner.</summary>
     public List<object> Resolved(string owner, string run) =>
-        writer.Queries.Get<ResolvedQuery, List<object>>(
+        queries.Get<ResolvedQuery, List<object>>(
             new ResolvedQuery(owner, run)).Require();
 }

@@ -11,13 +11,13 @@ public sealed partial class LedgerSessions
 
     // No native continuation can consume a terminal, fully released tree.
     // Persistent contexts and suspended trees are never descendants of a run.
-    internal void RetireContexts(string root) => writer.Context.Retire(root);
+    internal void RetireContexts(string root) => contextData.Retire(root);
 
     internal string ContextId(string run, string? block = null)
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(writer.Execution.GetVersionById(run)!) is not { } graph)
+        if (Catalog.DesignFor(executionData.GetVersionById(run)!) is not { } graph)
             return run;
         if (block == null)
         {
@@ -31,8 +31,8 @@ public sealed partial class LedgerSessions
         string id = run + flow.ContextPaths.GetValueOrDefault(block);
         if (
             id != run
-            && writer.Context.HasId(run)
-            && !writer.Context.HasId(id)
+            && contextData.HasId(run)
+            && !contextData.HasId(id)
         )
             throw new InvalidDataException("missing_branch_context");
         return id;
@@ -40,33 +40,33 @@ public sealed partial class LedgerSessions
 
     internal void Derive(string id, string parent, bool refresh = false)
     {
-        SessionContext? branch = writer.Context.Load(id);
+        SessionContext? branch = contextData.Load(id);
         if (branch == null || branch.NeedsSnapshot(parent, refresh))
-            writer.Context.Snapshot(branch ?? new SessionContext(id, parent, null));
+            contextData.Snapshot(branch ?? new SessionContext(id, parent, null));
     }
 
     internal void AcquireContext(string root)
     {
         string persistent =
-            "session/" + writer.Execution.GetSessionById(root);
-        writer.Context.EnsureRoot(persistent);
+            "session/" + executionData.GetSessionById(root);
+        contextData.EnsureRoot(persistent);
         Derive(root, persistent, true);
         Declare(root);
     }
 
     internal void Declare(string run)
     {
-        if (Catalog.DesignFor(writer.Execution.GetVersionById(run)!)?.Data is not { } data)
+        if (Catalog.DesignFor(executionData.GetVersionById(run)!)?.Data is not { } data)
             return;
         foreach (WorkflowVariable? v in data.Variables.Where(v => v.Scope == "session"))
         {
             string schema = JsonSerializer.Serialize(v.Schema);
-            string? existing = writer.Context.SchemaFor(run, v.Key);
+            string? existing = contextData.SchemaFor(run, v.Key);
             if (existing != null && !JsonElement.DeepEquals(
                 JsonSerializer.Deserialize<JsonElement>(existing),
                 v.Schema))
             {
-                writer.Context.RejectDeclaration(run, v.Key);
+                contextData.RejectDeclaration(run, v.Key);
                 return;
             }
             if (existing == null && v.InitialValue.ValueKind != JsonValueKind.Undefined)
@@ -75,10 +75,10 @@ public sealed partial class LedgerSessions
     }
 
     internal void WriteContext(string context, string name, string schema, string value) =>
-        writer.Context.SetValue(context, name, schema, value);
+        contextData.SetValue(context, name, schema, value);
 
     internal string? ReadContext(string context, string name) =>
-        writer.Context.ReadContext(context, name);
+        contextData.ReadContext(context, name);
 
     // Called inside the same transaction as consumption, convergence or release.
     private bool IncompatibleSchema(string destination, string name, string? schema)
@@ -99,16 +99,16 @@ public sealed partial class LedgerSessions
         var merge = new ContextMerge(destination);
         foreach (string source in sources.Order(StringComparer.Ordinal))
         {
-            MergeContextsProjection? prior = writer.Context.MergeContexts(source)
+            MergeContextsProjection? prior = contextData.MergeContexts(source)
                 .FirstOrDefault();
-            SessionContext? branch = writer.Context.Load(source);
+            SessionContext? branch = contextData.Load(source);
             if (!merge.Include(
                 branch?.Parent,
                 branch?.Error,
                 prior?.Destination,
                 prior?.Error))
                 continue;
-            foreach (CollectChangesProjection change in writer.Context
+            foreach (CollectChangesProjection change in contextData
                 .CollectChanges(source, destination))
                 merge.Apply(
                     source,
@@ -117,32 +117,32 @@ public sealed partial class LedgerSessions
                     change.Matches,
                     !IncompatibleSchema(destination, change.Name, change.NewSchema));
         }
-        writer.Context.Save(merge, sources);
+        contextData.Save(merge, sources);
         return merge.Error;
     }
 
     internal void PublishContext(string root)
     {
-        string session = (string)writer.Execution.GetSessionById(root)!;
-        if (writer.Context.Load(root)?.Error != null)
+        string session = (string)executionData.GetSessionById(root)!;
+        if (contextData.Load(root)?.Error != null)
             return;
         if (
-            writer.Context.IsPublished(root)
+            contextData.IsPublished(root)
         )
             return;
         if (MergeContexts([root], "session/" + session) is { } error)
             throw new InvalidDataException(error);
-        writer.Session.AdvanceRevision(session);
+        checkouts.AdvanceRevision(session);
     }
 
     /// <summary>Reconciles branch state and returns any session conflict.</summary>
     public string? SessionBoundary(string run, string block, string? winner = null) =>
-        writer.Commands.Send<SessionBoundaryCommand, string?>(
+        commands.Send<SessionBoundaryCommand, string?>(
             new SessionBoundaryCommand(run, block, winner)).Require();
 
     internal string? ReconcileBranches(string run, string block, string? winner)
     {
-        WorkflowDesign graph = Catalog.DesignFor(writer.Execution.GetVersionById(run)!)!;
+        WorkflowDesign graph = Catalog.DesignFor(executionData.GetVersionById(run)!)!;
         var flow = ControlFlow.For(graph);
         string enclosing = ContextId(run, block);
         if (flow.Forks.TryGetValue(block, out string[]? arms))

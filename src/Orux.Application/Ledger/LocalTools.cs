@@ -8,24 +8,24 @@ public sealed partial class LedgerToolOperations
     internal bool OperationAdmitted(string run) => Calls.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
-            writer.Execution.GetStateById(run));
+            executionData.GetStateById(run));
 
     /// <summary>Gets the active execution preview store.</summary>
     public ExecutionPreviews Previews => Catalog.Previews;
 
     /// <summary>Returns the workspace key for a run.</summary>
     public string Workspace(string run) =>
-        writer.Queries.Get<WorkspaceQuery, string>(
+        queries.Get<WorkspaceQuery, string>(
             new WorkspaceQuery(run)).Require();
 
     /// <summary>Returns the selected workspace after checking access and revision.</summary>
     public string SelectedWorkspace(string run, bool write) =>
-        writer.Queries.Get<SelectedWorkspaceQuery, string>(
+        queries.Get<SelectedWorkspaceQuery, string>(
             new SelectedWorkspaceQuery(run, write)).Require();
 
     /// <summary>Admits a local tool call for a run.</summary>
     public string BeginLocalCall(string run, string? toolName = null) =>
-        writer.Commands.Send<BeginLocalCallCommand, string>(
+        commands.Send<BeginLocalCallCommand, string>(
             new BeginLocalCallCommand(run, toolName)).Require();
 
     internal string AdmitLocalCall(string run, string? toolName)
@@ -35,7 +35,7 @@ public sealed partial class LedgerToolOperations
             throw new InvalidOperationException("tool_limit");
         string call = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? occurrence = Catalog.CurrentBlock.Value;
-        writer.Dispatch.AdmitLocalCall(
+        dispatchData.AdmitLocalCall(
             call,
             run,
             occurrence?.Run == run ? occurrence?.Visit : null,
@@ -43,21 +43,21 @@ public sealed partial class LedgerToolOperations
             Now());
         if (toolName == BuiltInTools.Shell)
             PromiseLedger.SelectForecastCall(run, call);
-        writer.Changed(run);
+        executionChanges.Changed(run);
         return call;
     }
 
     /// <summary>Records that a local tool call is being dispatched.</summary>
     public void LocalIntent(string run, string call) =>
-        _ = writer.Commands.Send<LocalIntentCommand, int>(
+        _ = commands.Send<LocalIntentCommand, int>(
             new LocalIntentCommand(run, call)).Require();
 
     internal int DispatchLocalCall(string run, string call)
     {
         if (!OperationAdmitted(run)
-            || !writer.Dispatch.DispatchLocalCall(run, call))
+            || !dispatchData.DispatchLocalCall(run, call))
             throw new InvalidOperationException("local_operation_uncertain");
-        writer.Changed(run);
+        executionChanges.Changed(run);
         return 0;
     }
 
@@ -66,7 +66,7 @@ public sealed partial class LedgerToolOperations
         string run,
         string call,
         bool completed,
-        object? evidence = null) => _ = writer.Commands.Send<EndLocalCallCommand, int>(
+        object? evidence = null) => _ = commands.Send<EndLocalCallCommand, int>(
             new EndLocalCallCommand(run, call, completed, evidence)).Require();
 
     /// <summary>Reserves workspace write capacity and dispatches the local operation.</summary>
@@ -74,12 +74,12 @@ public sealed partial class LedgerToolOperations
         string run,
         string call,
         string workspace,
-        int bytes) => _ = writer.Commands.Send<ReserveWorkspaceWriteCommand, int>(
+        int bytes) => _ = commands.Send<ReserveWorkspaceWriteCommand, int>(
             new ReserveWorkspaceWriteCommand(run, call, workspace, bytes)).Require();
 
     /// <summary>Checks whether an unfinished local operation has uncertain effects.</summary>
     public bool LocalUncertain(string run) =>
-        writer.Queries.Get<LocalUncertainQuery, bool>(
+        queries.Get<LocalUncertainQuery, bool>(
             new LocalUncertainQuery(run)).Require();
 
     string? IToolOperations.WorkspaceDirectory(string run) => Sessions.WorkspaceDirectory(run);

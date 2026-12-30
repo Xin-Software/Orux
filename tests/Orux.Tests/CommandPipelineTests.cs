@@ -218,7 +218,7 @@ public sealed class CommandPipelineTests
             typeof(IServiceScopeFactory), typeof(IUnitOfWork),
         typeof(ILedgerTransaction), typeof(IEventHandler),
             typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IEventHandler<>),
-            typeof(ICommand<>), typeof(LedgerSession), typeof(LedgerStorage),
+            typeof(ICommand<>), typeof(LedgerStorage),
         ];
         bool Forbidden(Type type) => forbidden.Contains(type)
             || type.IsGenericType && (forbidden.Contains(type.GetGenericTypeDefinition())

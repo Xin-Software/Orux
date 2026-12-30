@@ -5,32 +5,32 @@ namespace Orux.Application.Ledger;
 public sealed partial class LedgerExecutionRecords :
     IExecutionRecords
 {
-    private readonly LedgerSession writer;
+    private readonly ICommandBus commands;
+    private readonly IExecutionStore executionData;
+    private readonly IQueryBus queries;
     private readonly LedgerBlockState Blocks;
-    private readonly Func<WorkflowCalls> getCalls;
+    private readonly WorkflowCalls Calls;
     private readonly Catalog Catalog;
     private readonly ExecutionLimits Limits;
-    private readonly Func<LedgerRunLifecycle> getRuns;
-    private readonly LedgerAccounting accounting;
+    private readonly IResourceAccounting accounting;
 
     internal LedgerExecutionRecords(
-        LedgerSession writer,
+        ICommandBus commands,
+        IExecutionStore executionData,
+        IQueryBus queries,
         LedgerBlockState Blocks,
-        Func<WorkflowCalls> getCalls,
+        WorkflowCalls Calls,
         Catalog Catalog,
         ExecutionLimits Limits,
-        Func<LedgerRunLifecycle> getRuns,
-        LedgerAccounting accounting)
+        IResourceAccounting accounting)
     {
-        this.writer = writer;
+        this.commands = commands;
+        this.executionData = executionData;
+        this.queries = queries;
         this.Blocks = Blocks;
-        this.getCalls = getCalls;
+        this.Calls = Calls;
         this.Catalog = Catalog;
         this.Limits = Limits;
-        this.getRuns = getRuns;
         this.accounting = accounting;
     }
-
-    internal WorkflowCalls Calls => getCalls();
-    internal LedgerRunLifecycle Runs => getRuns();
 }

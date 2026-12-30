@@ -10,10 +10,10 @@ internal sealed partial class WorkflowCalls
     {
         SubscribeInitiator(parent, child);
         string? id = permit.Environment == ":inherit"
-            ? ":" + Profiles.CurrentProfile(writer.Brain.RequireBrain().Active)
+            ? ":" + Profiles.CurrentProfile(brainData.RequireBrain().Active)
                 : permit.Environment;
         bool special = id is ":host" or ":sandbox";
-        writer.Execution.StartTask(child);
+        executionData.StartTask(child);
         Sessions.DelegateSession(
             "local",
             parent,
@@ -23,16 +23,16 @@ internal sealed partial class WorkflowCalls
             special ? id![1..] : null);
         if (permit.Expired)
             throw Denied();
-        writer.AfterCommit(Runs.Wake);
+        commits.AfterCommit(Runs.Wake);
     }
 
     internal bool ApprovedTaskSession(string run, string session) =>
-        writer.Execution.IsTaskSession(run, session);
+        executionData.IsTaskSession(run, session);
 
     internal JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {
         Invocation receipt =
-            writer.Commands.Send<AdmitCallsCommand, List<Invocation>>(
+            commands.Send<AdmitCallsCommand, List<Invocation>>(
                 new AdmitCallsCommand(
                     run,
                     "command",

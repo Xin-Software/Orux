@@ -11,7 +11,9 @@ internal sealed record ReconcileDiscoveryCommand(
     BrainDisposition? Verdict)
     : ICommand<int>;
 
-internal sealed class ReconcileDiscoveryHandler(DiscoveryCycle ledger)
+internal sealed class ReconcileDiscoveryHandler(
+    ExperimentReviews experiments,
+    DiscoveryCycle ledger)
     : ISyncCommandHandler<ReconcileDiscoveryCommand, int>
 {
     /// <inheritdoc />
@@ -22,7 +24,7 @@ internal sealed class ReconcileDiscoveryHandler(DiscoveryCycle ledger)
             message.State,
             message.Detail,
             message.Wake);
-        ledger.Experiments.CloseExperiment(message.Reference, message.State, message.Verdict);
+        experiments.CloseExperiment(message.Reference, message.State, message.Verdict);
         return Result<int>.Success(changed);
     }
 }

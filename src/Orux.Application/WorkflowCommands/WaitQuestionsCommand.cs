@@ -7,6 +7,8 @@ internal sealed record WaitQuestionsCommand(
     : ICommand<int>;
 
 internal sealed class WaitQuestionsHandler(
+    WorkflowCalls calls,
+    ExecutionLifecycle lifecycle,
     IExecutionStore executionStore,
     IExecutionChanges changes,
     LedgerBlockState ledger)
@@ -17,7 +19,7 @@ internal sealed class WaitQuestionsHandler(
     {
         Run run = message.Run;
         IEnumerable<string> visits = message.Visits;
-        if (ledger.Runs.IsCancelling(run.RunId))
+        if (executionStore.GetStateById(run.RunId) == "cancelling")
             return Result<int>.Success(0);
         // A native completion may commit after this dispatcher's state read.
         // Preserve its durable wakeup; the next dispatch reconciles the fresh checkpoint.
@@ -29,13 +31,13 @@ internal sealed class WaitQuestionsHandler(
             executionStore.MarkQuiet(run.RunId);
         else
             executionStore.ClearQuiet(run.RunId);
-        ledger.Calls.ArmCalls(run.RunId, visits);
+        calls.ArmCalls(run.RunId, visits);
         foreach (string v in visits)
             if (
                 executionStore.PublishQuestion(v, run.RunId)
             )
                 changes.DescendantProjectionChanged(run.RunId);
-        ledger.Runs.Change(
+        lifecycle.Change(
             run.RunId,
             ledger.ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
         return Result<int>.Success(0);

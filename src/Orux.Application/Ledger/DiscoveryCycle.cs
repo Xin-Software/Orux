@@ -4,10 +4,20 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class DiscoveryCycle : IDiscoveryCycleProjection
 {
-    private readonly LedgerSession writer;
-    private readonly Func<PromiseLedger> getCommitments;
+    private readonly IBrainStore brainData;
+    private readonly ICommandBus commands;
+    private readonly IConversationReader conversationData;
+    private readonly IDiscoveryStore discoveryData;
+    private readonly IDispatchReader dispatchData;
+    private readonly IDocumentReader documentData;
+    private readonly IExecutionReader executionData;
+    private readonly IPromiseReader promiseData;
+    private readonly IQueryBus queries;
+    private readonly IRelationshipStore relationshipData;
+    private readonly ILedgerSynchronization synchronization;
+    private readonly PromiseLedger PromiseLedger;
     private readonly ConversationAttention Attention;
-    private readonly Func<BrainConfiguration> getConfiguration;
+    private readonly BrainConfiguration Configuration;
     private readonly BudgetPolicy Budget;
     private readonly Catalog Catalog;
     private readonly LedgerConversation Conversation;
@@ -21,10 +31,20 @@ public sealed partial class DiscoveryCycle : IDiscoveryCycleProjection
     private readonly LedgerAccounting accounting;
 
     internal DiscoveryCycle(
-        LedgerSession writer,
-        Func<PromiseLedger> getCommitments,
+        IBrainStore brainData,
+        ICommandBus commands,
+        IConversationReader conversationData,
+        IDiscoveryStore discoveryData,
+        IDispatchReader dispatchData,
+        IDocumentReader documentData,
+        IExecutionReader executionData,
+        IPromiseReader promiseData,
+        IQueryBus queries,
+        IRelationshipStore relationshipData,
+        ILedgerSynchronization synchronization,
+        PromiseLedger PromiseLedger,
         ConversationAttention Attention,
-        Func<BrainConfiguration> getConfiguration,
+        BrainConfiguration Configuration,
         BudgetPolicy Budget,
         Catalog Catalog,
         LedgerConversation Conversation,
@@ -37,10 +57,20 @@ public sealed partial class DiscoveryCycle : IDiscoveryCycleProjection
         LedgerSessions Sessions,
         LedgerAccounting accounting)
     {
-        this.writer = writer;
-        this.getCommitments = getCommitments;
+        this.brainData = brainData;
+        this.commands = commands;
+        this.conversationData = conversationData;
+        this.discoveryData = discoveryData;
+        this.dispatchData = dispatchData;
+        this.documentData = documentData;
+        this.executionData = executionData;
+        this.promiseData = promiseData;
+        this.queries = queries;
+        this.relationshipData = relationshipData;
+        this.synchronization = synchronization;
+        this.PromiseLedger = PromiseLedger;
         this.Attention = Attention;
-        this.getConfiguration = getConfiguration;
+        this.Configuration = Configuration;
         this.Budget = Budget;
         this.Catalog = Catalog;
         this.Conversation = Conversation;
@@ -54,8 +84,6 @@ public sealed partial class DiscoveryCycle : IDiscoveryCycleProjection
         this.accounting = accounting;
     }
 
-    private PromiseLedger PromiseLedger => getCommitments();
-    internal BrainConfiguration Configuration => getConfiguration();
     internal ExperimentReviews Experiments => getExperiments();
     internal PersonalLearning Personal => getPersonal();
 }

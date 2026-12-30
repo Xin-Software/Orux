@@ -41,11 +41,11 @@ public sealed partial class MemoryRecallIndex
     /// <summary>Lists reminders.</summary>
     public List<Reminder> Reminders(BrainReceipt item, string situation, int available)
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
             if (available <= 0 || item.RunId == null || string.IsNullOrWhiteSpace(situation))
                 return [];
-            (BrainReceipt current, BrainSettings settings, bool external) = writer.Queries.Get<
+            (BrainReceipt current, BrainSettings settings, bool external) = queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
                     new ActivationQuery(item.RunId)).Require();
@@ -54,7 +54,7 @@ public sealed partial class MemoryRecallIndex
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
                 return [];
             string[] words = Words(situation).Take(128).ToArray();
-            if (words.Length == 0 || !writer.Document.HasMemoryTerms())
+            if (words.Length == 0 || !documentData.HasMemoryTerms())
                 return [];
             string profile = IsDiscovery(item.EventId)
                 ? OriginProfile(item.RunId) : Profiles.CommandProfile(item.RunId) ?? "none";
@@ -64,7 +64,7 @@ public sealed partial class MemoryRecallIndex
                 return [];
             string? origin = IsDiscovery(item.EventId)
                 ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
-            return writer.Commands.Send<RemindersCommand, List<Reminder>>(
+            return commands.Send<RemindersCommand, List<Reminder>>(
             new RemindersCommand(
                 item,
                 available,
@@ -78,10 +78,10 @@ public sealed partial class MemoryRecallIndex
 
     // Discovery uses the environment of the original event, never its own command authority.
     internal string OriginProfile(string run) =>
-        writer.Discovery.ReadOriginProfile(run) ?? "none";
+        discoveryData.ReadOriginProfile(run) ?? "none";
 
     private List<Reminder> Associated(string[] words, string profile, string run) =>
-        writer.Document.Associated(
+        documentData.Associated(
                                 JsonSerializer.Serialize(words.Distinct()),
                                 " " + string.Join(' ', words) + " ",
                                 profile,
@@ -101,7 +101,7 @@ public sealed partial class MemoryRecallIndex
         Func<Reminder, ExperienceSummary?> history)
     {
         (int count, int spent) =
-            writer.Document.Present(run)
+            documentData.Present(run)
                 .Select(r => (r.Count, r.Bytes)).Single();
         // Reserve the JSON property, brackets and separators once per response.
         const int overhead = 24;
@@ -117,7 +117,7 @@ public sealed partial class MemoryRecallIndex
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;
-            writer.Document.Present(
+            documentData.Present(
                 run,
                 match.Id,
                 match.Revision,

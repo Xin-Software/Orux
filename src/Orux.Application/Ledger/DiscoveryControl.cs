@@ -7,7 +7,7 @@ namespace Orux.Application.Ledger;
 public sealed partial class DiscoveryCycle
 {
     internal BrainRevision? DiscoveryRevision() =>
-        writer.Discovery.ReadDiscoveryRevision();
+        discoveryData.ReadDiscoveryRevision();
 
     /// <summary>Installs the discovery configuration.</summary>
     public object InstallDiscovery(
@@ -16,10 +16,10 @@ public sealed partial class DiscoveryCycle
         long hourly,
         string? intake = null)
     {
-        _ = writer.Commands.Send<InstallDiscoveryCommand, int>(
+        _ = commands.Send<InstallDiscoveryCommand, int>(
             new InstallDiscoveryCommand(workflow, version, hourly, intake)).Require();
         Runs.discoveryReady.TrySetResult();
-        return writer.Queries.Get<DiscoveryStatusQuery, object>(
+        return queries.Get<DiscoveryStatusQuery, object>(
             new DiscoveryStatusQuery(Offset: 0)).Require();
     }
 
@@ -32,7 +32,7 @@ public sealed partial class DiscoveryCycle
     {
         if (DiscoveryPolicy.Error(hourly, intake) is { } error)
             throw new ApiError(422, error);
-        writer.Brain.RequireBrain();
+        brainData.RequireBrain();
         if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
             || !DiscoveryAllowed(graph, []))
             throw new ApiError(422, "unsafe_discovery_workflow");
@@ -40,8 +40,8 @@ public sealed partial class DiscoveryCycle
             && prior.Version == version
             ? prior : Configuration.PinBrain(workflow, version, "none");
         var policy = new DiscoveryPolicy(hourly, intake, paused);
-        return writer.Discovery.Save(revision, policy.Resolve(
-            hourly == -1 ? writer.Discovery.LoadPolicy()?.Hourly : null));
+        return discoveryData.Save(revision, policy.Resolve(
+            hourly == -1 ? discoveryData.LoadPolicy()?.Hourly : null));
     }
 
     private static readonly HashSet<string> DiscoveryMethods =
@@ -88,7 +88,7 @@ public sealed partial class DiscoveryCycle
 
     internal void ReleaseDiscovery(string id)
     {
-        if (writer.Discovery.ReadReleaseDiscovery(id) is not string run)
+        if (discoveryData.ReadReleaseDiscovery(id) is not string run)
             return;
         if (Runs.Get("local", run).SessionId is string session
             && Sessions.BlockingRun("local", session) == run)
@@ -98,9 +98,9 @@ public sealed partial class DiscoveryCycle
     /// <summary>Changes discovery scheduling.</summary>
     public object ControlDiscovery(string action, string? id, long hourly)
     {
-        _ = writer.Commands.Send<ControlDiscoveryCommand, int>(
+        _ = commands.Send<ControlDiscoveryCommand, int>(
             new ControlDiscoveryCommand(action, id, hourly)).Require();
-        return writer.Queries.Get<DiscoveryStatusQuery, object>(
+        return queries.Get<DiscoveryStatusQuery, object>(
             new DiscoveryStatusQuery(Offset: 0)).Require();
     }
 }

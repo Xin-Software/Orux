@@ -12,9 +12,9 @@ public sealed partial class DiscoveryCycle
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
-            var source = writer.Discovery.DiscoveryViewDiscoveryItems(item.RunId).Select(r => new
+            var source = discoveryData.DiscoveryViewDiscoveryItems(item.RunId).Select(r => new
             {
                 Id = r.Id,
                 Origin = r.Origin,
@@ -40,7 +40,7 @@ public sealed partial class DiscoveryCycle
                 originEffort = Effort.ExperienceEffort(source.Origin),
                 priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
-                related = writer.Discovery.DiscoveryViewDiscoveryMembers(
+                related = discoveryData.DiscoveryViewDiscoveryMembers(
                               source.Id,
                               source.Origin).Select(r => new
                               {
@@ -55,7 +55,7 @@ public sealed partial class DiscoveryCycle
                 source.Message,
                 source.Reply,
                 selectedReminders = source.Run ==
-                    null ? null : writer.Document.DiscoveryView(source.Run)
+                    null ? null : documentData.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
                 review = PromiseLedger.ReviewDetails(source.Reference),
@@ -74,18 +74,18 @@ public sealed partial class DiscoveryCycle
 
     private string? ImprovementEvidence(string reference)
     {
-        return writer.Brain.ReadImprovementEvidence(reference) is string text
+        return brainData.ReadImprovementEvidence(reference) is string text
             ? Excerpt(Catalog.Secrets.Redact(text), 512) : null;
     }
 
     private object DiscoveryProgress(string item) => new
     {
         documents =
-            writer.Brain.DiscoveryProgress(item)
+            brainData.DiscoveryProgress(item)
                 .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
-        relationships = writer.Relationship.CountItem(item),
-        signal = writer.Discovery.HasItem(item),
-        followup = writer.Discovery.GetIdByParent(item),
+        relationships = relationshipData.CountItem(item),
+        signal = discoveryData.HasItem(item),
+        followup = discoveryData.GetIdByParent(item),
     };
 
     internal object? FindingCue(BrainReceipt item, string id, long revision)
@@ -129,19 +129,19 @@ public sealed partial class DiscoveryCycle
             throw new ApiError(403, "forbidden");
         AssessInterest(request);
         string text = ValidateInterest(request);
-        return writer.Commands.Send<RequestInterestCommand, object>(
+        return commands.Send<RequestInterestCommand, object>(
             new RequestInterestCommand(item, text)).Require();
     }
 
     // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
     internal void CheckTangent(string origin, string parent, string text)
     {
-        if (writer.Discovery.HasDuplicateTopic(origin, parent, text))
+        if (discoveryData.HasDuplicateTopic(origin, parent, text))
             throw new ApiError(409, "interest_cycle");
     }
 
     internal object Assessments(string query) =>
-        writer.Discovery.Assessments(query).Select(r => new
+        discoveryData.Assessments(query).Select(r => new
         {
             opportunity = r.Topic,
             motivation = r.Motivation,
@@ -165,7 +165,7 @@ public sealed partial class DiscoveryCycle
         if (string.IsNullOrWhiteSpace(relevance) || relevance.Length > 256)
             throw new ApiError(422, "invalid_signal");
         Catalog.Secrets.Reject(relevance);
-        return writer.Commands.Send<SignalCommand, object>(
+        return commands.Send<SignalCommand, object>(
             new SignalCommand(item, request, id, relevance)).Require();
     }
 

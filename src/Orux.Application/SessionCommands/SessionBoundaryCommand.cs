@@ -18,10 +18,8 @@ internal sealed class SessionBoundaryHandler(
         string run = message.Run;
         if (!contextStore.HasId(run))
         {
-            if (
-                executionStore.GetSessionById(ledger.Calls.TraceParent(run).Root)
-                is string
-            )
+            string root = executionStore.TraceParent(run).SingleOrDefault()?.Root ?? run;
+            if (executionStore.GetSessionById(root) is string)
                 throw new InvalidDataException("missing_session_context");
             return Result<string?>.Success(null);
         }

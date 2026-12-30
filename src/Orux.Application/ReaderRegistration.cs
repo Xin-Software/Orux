@@ -12,6 +12,8 @@ public abstract partial class ApplicationLedger
             Add<IProjectionScope>(services, db => db.storage);
             Add<IStorageStatistics>(services, db => db.storage);
             Add<IExecutionChanges>(services, db => db.storage.Writer);
+            Add<ILedgerSynchronization>(services, db => db.storage.Writer);
+            Add<ITransactionPreview>(services, db => db.storage.Writer);
             Add<ICommitActions>(services, db => db.storage.Writer);
             Add<IMemoryReader>(services, db => db.storage.Writer.Notes);
             Add<IBrainReader>(services, db => db.storage.Writer.Brain);

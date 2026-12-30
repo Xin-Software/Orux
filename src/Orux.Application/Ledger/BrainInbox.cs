@@ -5,14 +5,17 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides brain inbox operations.</summary>
 public sealed partial class BrainInbox
 {
-    private readonly LedgerSession writer;
+    private readonly IBrainReader brainData;
+    private readonly ICommandBus commands;
     private readonly Catalog Catalog;
 
     internal BrainInbox(
-        LedgerSession writer,
+        IBrainReader brainData,
+        ICommandBus commands,
         Catalog Catalog)
     {
-        this.writer = writer;
+        this.brainData = brainData;
+        this.commands = commands;
         this.Catalog = Catalog;
     }
 
@@ -27,7 +30,7 @@ public sealed partial class BrainInbox
     public BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
     {
         Catalog.Secrets.Reject(message.Text);
-        return writer.Commands.Send<ReceiveBrainMessageCommand, BrainReceipt>(
+        return commands.Send<ReceiveBrainMessageCommand, BrainReceipt>(
             new ReceiveBrainMessageCommand(message, grant)).Require();
     }
 
@@ -40,7 +43,7 @@ public sealed partial class BrainInbox
     }
 
     internal bool Remember(string id) => Convert.ToBoolean(
-        writer.Brain.GetRememberByEvent(id));
+        brainData.GetRememberByEvent(id));
 
     // Reviews can pass at most three direct requests in the same arrival group.
 }

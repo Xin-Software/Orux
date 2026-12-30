@@ -4,7 +4,8 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 internal sealed class BrainConfiguration(
-    LedgerSession writer,
+    IBrainReader brainData,
+    ISessionStateStore sessionData,
     Catalog Catalog,
     LedgerSessions Sessions,
     BrainPolicy Policy,
@@ -23,7 +24,7 @@ internal sealed class BrainConfiguration(
             throw new ApiError(422, "incompatible_brain");
         RunSession session = Sessions.NewSession("local", workflow, version, null, null);
         Profiles.PinProfile(session.SessionId, profile);
-        writer.Session.MarkBrainSession(session.SessionId);
+        sessionData.MarkBrainSession(session.SessionId);
         return new(workflow, version, session.SessionId);
     }
 
@@ -33,7 +34,7 @@ internal sealed class BrainConfiguration(
 
     internal BrainRevision LastWorking(BrainConfig config)
     {
-        if (writer.Brain.HasHandledEvent(config.Active.SessionId))
+        if (brainData.HasHandledEvent(config.Active.SessionId))
             return config.Active;
         return config.Previous ?? config.Default;
     }

@@ -8,9 +8,9 @@ internal sealed partial class WorkflowCalls
 {
     internal object OutstandingWork(string thread) => new
     {
-        promises = new OutstandingObligationsReader(writer.Promise).Read(new(thread, 8)),
+        promises = new OutstandingObligationsReader(promiseData).Read(new(thread, 8)),
         delegated =
-            writer.Execution.OutstandingWork(thread)
+            executionData.OutstandingWork(thread)
                 .Select(row => new { runId = row.Id, state = row.State }).ToList(),
     };
 
@@ -18,7 +18,7 @@ internal sealed partial class WorkflowCalls
 
     /// <inheritdoc />
     public Initiator? FindInitiator(string run) =>
-        writer.Brain.FindInitiator(run)
+        brainData.FindInitiator(run)
             .Select(row => new Initiator(row.Event, row.Run)).SingleOrDefault();
 
     private void SubscribeInitiator(string parent, string child)
@@ -28,16 +28,16 @@ internal sealed partial class WorkflowCalls
         if (!IsOperatorEvent(source.EventId))
             throw new InvalidOperationException("operator_request_required");
         Attention.CaptureSubject(WorkflowPrefix + child, source.RunId);
-        writer.Execution.SubscribeInitiator(child, source.EventId);
+        executionData.SubscribeInitiator(child, source.EventId);
     }
 
     // Both local state changes and routing retries use authoritative run and interaction records.
     internal void NotifySubscribers(string run)
     {
-        if (writer.Execution.ReadNotifySubscribers(run) == null)
+        if (executionData.ReadNotifySubscribers(run) == null)
             return;
-        int queued = writer.Brain.NotifySubscribers(run, Now());
+        int queued = brainData.NotifySubscribers(run, Now());
         if (queued > 0)
-            writer.AfterCommit(Runs.Wake);
+            commits.AfterCommit(Runs.Wake);
     }
 }

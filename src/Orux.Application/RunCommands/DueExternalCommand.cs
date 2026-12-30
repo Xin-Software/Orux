@@ -6,9 +6,9 @@ internal sealed record DueExternalCommand()
     : ICommand<(Run, string, string)?>;
 
 internal sealed class DueExternalHandler(
+    ExecutionLifecycle lifecycle,
     IDispatchStore dispatchStore,
-    IRunDispatchReader reader,
-    EventIngressStore ledger)
+    IRunDispatchReader reader)
     : ISyncCommandHandler<DueExternalCommand, (Run, string, string)?>
 {
     /// <inheritdoc />
@@ -23,7 +23,7 @@ internal sealed class DueExternalHandler(
             || DateTimeOffset.Parse(work.Run.CreatedAt)
                 < DateTimeOffset.UtcNow.AddHours(-1))
         {
-            ledger.Runs.Change(work.Run.RunId, "uncertain");
+            lifecycle.Change(work.Run.RunId, "uncertain");
             return Result<(Run, string, string)?>.Success(null);
         }
 

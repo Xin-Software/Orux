@@ -19,7 +19,7 @@ public sealed partial class ConversationAttention
         HashSet<string> terms = Anchors(query);
         if (terms.Count < 2)
             return null;
-        var turns = writer.Conversation.ActivateDialogue(
+        var turns = conversationData.ActivateDialogue(
                         thread,
                         route,
                         before ?? long.MaxValue).Select(r => new
@@ -45,7 +45,7 @@ public sealed partial class ConversationAttention
     {
         if (settings.RecallLimit == 0 || !IsOperatorEvent(item.EventId))
             return null;
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
             string? route = Conversation.Route(item.EventId);
             DialogueMatch? seed = ActivateDialogue(

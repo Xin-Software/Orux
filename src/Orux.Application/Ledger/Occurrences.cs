@@ -14,17 +14,17 @@ public sealed partial class LedgerExecutionRecords
                     JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
         if (type == "inference.bound")
-            writer.Execution.SetBinding(
+            executionData.SetBinding(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "block.routed" && payload.TryGetProperty("exit", out JsonElement outcome))
-            writer.Execution.AddOutcome(
+            executionData.AddOutcome(
                 run,
                 visit,
                 outcome.GetString());
         if (type is "operation.cancellation_settled" or "cancellation.requested")
-            writer.Execution.SetProvenanceField(
+            executionData.SetProvenanceField(
                 run,
                 visit,
                 type == "cancellation.requested"
@@ -32,17 +32,17 @@ public sealed partial class LedgerExecutionRecords
                     : "$.cancellationSettlement",
                 payload.GetRawText());
         if (type == "operation.continuation")
-            writer.Execution.SetContinuation(
+            executionData.SetContinuation(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.recovering")
-            writer.Execution.SetBehavior(
+            executionData.SetBehavior(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.unsuccessful_inputs")
-            writer.Execution.RecordSemantics(
+            executionData.RecordSemantics(
                 run,
                 visit,
                 payload.GetRawText());
@@ -54,7 +54,7 @@ public sealed partial class LedgerExecutionRecords
         string visit,
         UnsuccessfulCase resultCase,
         bool produced,
-        OperationalOrigin origin) => _ = writer.Commands.Send<RecordOperationalResultCommand, int>(
+        OperationalOrigin origin) => _ = commands.Send<RecordOperationalResultCommand, int>(
             new RecordOperationalResultCommand(run, visit, resultCase, produced, origin)).Require();
 
     internal static ActivityOccurrence ReadOccurrence(
@@ -89,11 +89,11 @@ public sealed partial class LedgerExecutionRecords
         string run,
         string? after = null,
         int limit = 50) =>
-        writer.Queries.Get<OccurrencesQuery, RecordPage<ActivityOccurrence>>(
+        queries.Get<OccurrencesQuery, RecordPage<ActivityOccurrence>>(
             new OccurrencesQuery(owner, run, after, limit)).Require();
 
     /// <summary>Gets a single activity occurrence visible to the run owner.</summary>
     public ActivityOccurrence Occurrence(string owner, string run, string id) =>
-        writer.Queries.Get<OccurrenceQuery, ActivityOccurrence>(
+        queries.Get<OccurrenceQuery, ActivityOccurrence>(
             new OccurrenceQuery(owner, run, id)).Require();
 }

@@ -2,16 +2,14 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class EventIngressStore
 {
-    private readonly LedgerSession writer;
-    private readonly Func<LedgerRunLifecycle> getRuns;
+    private readonly ICommandBus commands;
+    private readonly IQueryBus queries;
 
     internal EventIngressStore(
-        LedgerSession writer,
-        Func<LedgerRunLifecycle> getRuns)
+        ICommandBus commands,
+        IQueryBus queries)
     {
-        this.writer = writer;
-        this.getRuns = getRuns;
+        this.commands = commands;
+        this.queries = queries;
     }
-
-    internal LedgerRunLifecycle Runs => getRuns();
 }

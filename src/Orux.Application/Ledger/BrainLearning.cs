@@ -6,14 +6,23 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides belief revision operations.</summary>
 public sealed class BeliefRevision : IBeliefRevisionProjection
 {
-    private readonly LedgerSession writer;
+    private readonly ICommandBus commands;
+    private readonly IConversationReader conversationData;
+    private readonly IPromiseReader promiseData;
+    private readonly ILedgerSynchronization synchronization;
     private readonly Catalog Catalog;
 
     internal BeliefRevision(
-        LedgerSession writer,
+        ICommandBus commands,
+        IConversationReader conversationData,
+        IPromiseReader promiseData,
+        ILedgerSynchronization synchronization,
         Catalog Catalog)
     {
-        this.writer = writer;
+        this.commands = commands;
+        this.conversationData = conversationData;
+        this.promiseData = promiseData;
+        this.synchronization = synchronization;
         this.Catalog = Catalog;
     }
 
@@ -44,22 +53,22 @@ public sealed class BeliefRevision : IBeliefRevisionProjection
         if (ids.Length < 2)
             throw new ApiError(422, "invalid_evidence");
         string events = JsonSerializer.Serialize(ids);
-        return writer.Commands.Send<ConsolidateCommand, object>(
+        return commands.Send<ConsolidateCommand, object>(
             new ConsolidateCommand(topic, events, ids)).Require();
     }
 
     internal void RequireNewEvidence(string topic, string events)
     {
-        if (writer.Conversation.HasPriorEvidence(topic))
+        if (conversationData.HasPriorEvidence(topic))
             throw new ApiError(409, "belief_pending");
-        if (writer.Conversation.ReadRequireNewEvidence(events, topic) == null)
+        if (conversationData.ReadRequireNewEvidence(events, topic) == null)
             throw new ApiError(409, "no_new_evidence");
     }
 
     internal sealed record Belief(string Topic, string Run, string Text, string Id);
 
     internal Belief[] RecallBeliefs(string text, int limit) =>
-        limit <= 0 ? [] : writer.Conversation.RecallBeliefs(text, limit)
+        limit <= 0 ? [] : conversationData.RecallBeliefs(text, limit)
             .Select(row => new Belief(
                 row.Topic,
                 row.Run,
@@ -67,7 +76,7 @@ public sealed class BeliefRevision : IBeliefRevisionProjection
                 row.Event[LearningPrefix.Length..])).ToList().ToArray();
 
     internal object[] Experiences(string id) =>
-        !IsLearning(id) ? [] : writer.Conversation.Experiences(id)
+        !IsLearning(id) ? [] : conversationData.Experiences(id)
         .Select(row => (object)new
         {
             @event = row.Event,
@@ -85,7 +94,7 @@ public sealed class BeliefRevision : IBeliefRevisionProjection
 
     // Keep each episode distinct even when it gave rise to several predictions.
     private object RelatedPredictions(string eventId) =>
-        writer.Promise.RelatedPredictions(eventId).Select(row => new
+        promiseData.RelatedPredictions(eventId).Select(row => new
         {
             id = row.Id,
             prediction = row.Prediction,
@@ -112,12 +121,12 @@ public sealed class BeliefRevision : IBeliefRevisionProjection
             throw new ApiError(422, "invalid_belief");
         Catalog.Secrets.Reject(belief);
         string[] opposed = EvidenceIds(result, "opposed");
-        lock (writer.Sync)
+        lock (synchronization.Sync)
             if (opposed.Except(ExperienceIds(id)).Any())
                 throw new ApiError(422, "invalid_evidence");
         return JsonSerializer.Serialize(new { belief, opposed });
     }
 
     private IEnumerable<string> ExperienceIds(string id) =>
-        writer.Conversation.ExperienceIds(id);
+        conversationData.ExperienceIds(id);
 }

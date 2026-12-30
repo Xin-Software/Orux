@@ -6,12 +6,12 @@ public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Gets the current record revision and state for a run owned by the caller.</summary>
     public ExecutionRecordChange RecordChange(string owner, string run) =>
-        writer.Queries.Get<RecordChangeQuery, ExecutionRecordChange>(
+        queries.Get<RecordChangeQuery, ExecutionRecordChange>(
             new RecordChangeQuery(owner, run)).Require();
 
     /// <summary>Gets the execution record for a run owned by the caller.</summary>
     public ExecutionRecord Execution(string owner, string id) =>
-        writer.Queries.Get<ExecutionQuery, ExecutionRecord>(
+        queries.Get<ExecutionQuery, ExecutionRecord>(
             new ExecutionQuery(owner, id)).Require();
 
     // Size the page before reading the results. One historical result must
@@ -37,7 +37,7 @@ public sealed partial class LedgerExecutionRecords
         int limit = 50,
         string? workflow = null,
         string? status = null) =>
-        writer.Queries.Get<ExecutionsQuery, RecordPage<ExecutionRecord>>(
+        queries.Get<ExecutionsQuery, RecordPage<ExecutionRecord>>(
             new ExecutionsQuery(owner, after, limit, workflow, status)).Require();
 
     ValueEvidence IExecutionRecords.EvidenceValue(

@@ -4,9 +4,9 @@ internal sealed record ExternalCancelledCommand(string Run)
     : ICommand<int>;
 
 internal sealed class ExternalCancelledHandler(
+    ExecutionLifecycle lifecycle,
     IExecutionStore executionStore,
-    IExecutionChanges changes,
-    EventIngressStore ledger)
+    IExecutionChanges changes)
     : ISyncCommandHandler<ExternalCancelledCommand, int>
 {
     /// <inheritdoc />
@@ -18,7 +18,7 @@ internal sealed class ExternalCancelledHandler(
 
         executionStore.MarkRemoteCancelled(run);
         changes.Changed(run);
-        ledger.Runs.Change(run, "cancelling");
+        lifecycle.Change(run, "cancelling");
         return Result<int>.Success(0);
     }
 }

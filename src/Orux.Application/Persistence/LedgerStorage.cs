@@ -1,7 +1,8 @@
 namespace Orux.Application.Persistence;
 
 /// <summary>Groups the storage contracts that share one transaction and change tracker.</summary>
-public abstract class LedgerStorage : IExecutionChanges, ICommitActions
+public abstract class LedgerStorage :
+    IExecutionChanges, ICommitActions, ILedgerSynchronization, ITransactionPreview
 {
     /// <summary>Gets the brain.</summary>
     public abstract IBrainStore Brain { get; }

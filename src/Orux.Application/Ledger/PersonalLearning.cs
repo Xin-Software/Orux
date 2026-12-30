@@ -7,7 +7,7 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides personal learning operations.</summary>
 public sealed class PersonalLearning
 {
-    private readonly LedgerSession writer;
+    private readonly IDocumentStore documentData;
     private readonly DiscoveryCycle Discovery;
     private readonly DocumentLibrary Documents;
     private readonly EffortHistory Effort;
@@ -15,14 +15,14 @@ public sealed class PersonalLearning
     private readonly LearningChanges Changes;
 
     internal PersonalLearning(
-        LedgerSession writer,
+        IDocumentStore documentData,
         DiscoveryCycle Discovery,
         DocumentLibrary Documents,
         EffortHistory Effort,
         ReferenceCollection ResearchQueries,
         LearningChanges Changes)
     {
-        this.writer = writer;
+        this.documentData = documentData;
         this.Discovery = Discovery;
         this.Documents = Documents;
         this.Effort = Effort;
@@ -40,7 +40,7 @@ public sealed class PersonalLearning
         if (item.RunId == null)
             return;
         foreach (StoredDocument document in documents.Where(d => d.EvidenceEvents != null))
-            writer.Document.RecordLearningReads(
+            documentData.RecordLearningReads(
                 item.RunId,
                 document.Id,
                 document.Revision);
@@ -76,7 +76,7 @@ public sealed class PersonalLearning
     }
 
     internal bool ReadRevision(BrainReceipt item, StoredDocument document) =>
-        writer.Document.HasReadRevision(
+        documentData.HasReadRevision(
                                 item.RunId,
                                 document.Id,
                                 document.Revision);
@@ -137,7 +137,7 @@ public sealed class PersonalLearning
         DocumentDefinition definition)
     {
         // An earlier installation may already own this name. Never adopt a different schema.
-        if (writer.Document.ReadEnsurePersonalType(change.Name) is not string prior)
+        if (documentData.ReadEnsurePersonalType(change.Name) is not string prior)
             Changes.LearnType(item.EventId, change, definition);
         else if (prior != JsonSerializer.Serialize(definition))
             throw new ApiError(403, "protected_definition");

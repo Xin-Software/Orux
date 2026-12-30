@@ -6,20 +6,20 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides brain dispatch operations.</summary>
 public sealed class BrainDispatch
 {
+    private readonly ICommandBus commands;
     private readonly Catalog Catalog;
     private readonly DiscoveryCycle Discovery;
-    private readonly LedgerSession writer;
     private readonly BrainCycle BrainCycle;
 
     internal BrainDispatch(
+        ICommandBus commands,
         Catalog Catalog,
         DiscoveryCycle Discovery,
-        LedgerSession writer,
         BrainCycle BrainCycle)
     {
+        this.commands = commands;
         this.Catalog = Catalog;
         this.Discovery = Discovery;
-        this.writer = writer;
         this.BrainCycle = BrainCycle;
     }
 
@@ -41,10 +41,10 @@ public sealed class BrainDispatch
         catch (ApiError error)
         {
             if (input?.BrainEvent is string id && IsDiscovery(id))
-                _ = writer.Commands.Send<FailDiscoveryCommand, int>(
+                _ = commands.Send<FailDiscoveryCommand, int>(
                     new FailDiscoveryCommand(id, error.Message)).Require();
             else
-                _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+                _ = commands.Send<RejectBrainEventCommand, int>(
                     new RejectBrainEventCommand(
                         input?.BrainEvent,
                         error.Message,

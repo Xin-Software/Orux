@@ -6,36 +6,37 @@ public sealed partial class LedgerBlockState :
     ICheckpoints,
     IBlockState
 {
-    private readonly LedgerSession writer;
-    private readonly Func<WorkflowCalls> getCalls;
+    private readonly IExecutionChanges executionChanges;
+    private readonly ICommandBus commands;
+    private readonly IExecutionStore executionData;
+    private readonly IQueryBus queries;
     private readonly Catalog Catalog;
     private readonly Func<LedgerExecutionRecords> getRecords;
-    private readonly Func<LedgerRunLifecycle> getRuns;
     private readonly LedgerSessions Sessions;
     private readonly LedgerToolOperations Tools;
-    private readonly bool captureEvidence;
+    private readonly EvidencePolicy evidencePolicy;
 
     internal LedgerBlockState(
-        LedgerSession writer,
-        Func<WorkflowCalls> getCalls,
+        IExecutionChanges executionChanges,
+        ICommandBus commands,
+        IExecutionStore executionData,
+        IQueryBus queries,
         Catalog Catalog,
         Func<LedgerExecutionRecords> getRecords,
-        Func<LedgerRunLifecycle> getRuns,
         LedgerSessions Sessions,
         LedgerToolOperations Tools,
-        bool captureEvidence)
+        EvidencePolicy evidencePolicy)
     {
-        this.writer = writer;
-        this.getCalls = getCalls;
+        this.executionChanges = executionChanges;
+        this.commands = commands;
+        this.executionData = executionData;
+        this.queries = queries;
         this.Catalog = Catalog;
         this.getRecords = getRecords;
-        this.getRuns = getRuns;
         this.Sessions = Sessions;
         this.Tools = Tools;
-        this.captureEvidence = captureEvidence;
+        this.evidencePolicy = evidencePolicy;
     }
 
-    internal WorkflowCalls Calls => getCalls();
     internal LedgerExecutionRecords Records => getRecords();
-    internal LedgerRunLifecycle Runs => getRuns();
 }

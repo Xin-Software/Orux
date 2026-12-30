@@ -202,7 +202,8 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Equal("document_conflict", denied.Message);
         DocumentMatches matches = next.Queries.Get<SearchDocumentsQuery, DocumentMatches>(
             new("local", new(doc.Id, true, null, null, null, false))).Require();
-        next.Brain.Stimuli.RecallStimulus(
+        using ServiceProvider runtime = Runtime(next);
+        runtime.GetRequiredService<BrainStimulus>().RecallStimulus(
             later,
             doc.Id,
             matches,
@@ -509,21 +510,23 @@ i++)
                 confidence = 80,
                 procedure = new { id = doc.Id, revision = doc.Revision },
             });
+        using ServiceProvider runtime = Runtime(store);
+        PromiseLedger promises = runtime.GetRequiredService<PromiseLedger>();
         JsonElement first = Forecast("build");
         ApiError unseen =
             Assert.Throws<ApiError>(
-                () => store.Brain.PromiseLedger.Predict(new(job.RunId!), new(first)));
+                () => promises.Predict(new(job.RunId!), new(first)));
         Assert.Equal("procedure_unavailable", unseen.Message);
         Assert.Empty(store.Queries.Get<PromisesQuery, object[]>(
             new PromisesQuery("build", Offset: 0, Limit: 100)).Require());
         Assert.Single(store.Memory.Reminders(job, "compile", 4096));
         JsonElement receipt = JsonSerializer.SerializeToElement(
-            store.Brain.PromiseLedger.Predict(new(job.RunId!), new(first)));
+            promises.Predict(new(job.RunId!), new(first)));
         Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
         Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
         JsonElement stale = Forecast("retry");
         Assert.Throws<ApiError>(
-            () => store.Brain.PromiseLedger.Predict(new(job.RunId!), new(stale)));
+            () => promises.Predict(new(job.RunId!), new(stale)));
         Assert.Empty(store.Queries.Get<PromisesQuery, object[]>(
             new PromisesQuery("retry", Offset: 0, Limit: 100)).Require());
         object promise = Assert.Single(store.Queries.Get<PromisesQuery, object[]>(
@@ -567,13 +570,15 @@ i++)
                 """;
             command.Parameters.AddWithValue("$run", run);
             command.ExecuteNonQuery();
-            object receipt = store.Brain.PromiseLedger.Predict(new(run), new(Plan("make fast")));
+            using ServiceProvider runtime = Runtime(store);
+            PromiseLedger promises = runtime.GetRequiredService<PromiseLedger>();
+            object receipt = promises.Predict(new(run), new(Plan("make fast")));
             Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
             Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));
             call = store.Tools.BeginCommand(run, actual);
-            store.Brain.PromiseLedger.Predict(new(run), new(Plan("make fast")));
+            promises.Predict(new(run), new(Plan("make fast")));
             Assert.Throws<ApiError>(
-                () => store.Brain.PromiseLedger.Predict(new(run), new(Plan("make slow"))));
+                () => promises.Predict(new(run), new(Plan("make slow"))));
             store.Tools.BeginCommand(run, "other");
         }
         using SqliteDatabase next = new(Path);
@@ -630,4 +635,7 @@ i++)
         Assert.Empty(store.Queries.Get<ProcedureEffortQuery, object[]>(
             new ProcedureEffortQuery(current with { EventId = "other" })).Require());
     }
+
+    private static ServiceProvider Runtime(SqliteDatabase database) =>
+        new ServiceCollection().AddSingleton(database).AddOruxApplication().BuildServiceProvider();
 }

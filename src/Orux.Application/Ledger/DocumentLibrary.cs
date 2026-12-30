@@ -4,15 +4,24 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class DocumentLibrary
 {
-    private readonly LedgerSession writer;
-    private readonly Catalog Catalog;
+    private readonly ICommandBus commands;
+    private readonly IDocumentReader documentData;
+    private readonly IQueryBus queries;
+    private readonly IRelationshipReader relationshipData;
+    private readonly IMemoryReader notesReader;
 
     internal DocumentLibrary(
-        LedgerSession writer,
-        Catalog Catalog)
+        ICommandBus commands,
+        IDocumentReader documentData,
+        IQueryBus queries,
+        IRelationshipReader relationshipData,
+        IMemoryReader notesReader)
     {
-        this.writer = writer;
-        this.Catalog = Catalog;
+        this.commands = commands;
+        this.documentData = documentData;
+        this.queries = queries;
+        this.relationshipData = relationshipData;
+        this.notesReader = notesReader;
     }
 
     internal StoredDocument Personal(string id)

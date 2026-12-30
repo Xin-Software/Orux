@@ -7,17 +7,17 @@ namespace Orux.Application.Ledger;
 public sealed partial class LedgerToolOperations
 {
     bool ICommandRequests.CanConnect(string run) =>
-        writer.Queries.Get<CanConnectQuery, bool>(
+        queries.Get<CanConnectQuery, bool>(
             new CanConnectQuery(run)).Require();
 
     object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
-        lock (writer.Sync)
+        lock (synchronization.Sync)
         {
-            BrainConfig config = writer.Brain.RequireBrain();
+            BrainConfig config = brainData.RequireBrain();
             (string run, string call) = caller;
             if (!config.Enabled || !OperationAdmitted(run) || Profiles.CommandProfile(run) == null
-                || !writer.Dispatch.HasShellIntent(run, call, config.Active.SessionId))
+                || !dispatchData.HasShellIntent(run, call, config.Active.SessionId))
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
             // Materialize shell results under the live call guard.
@@ -29,13 +29,13 @@ public sealed partial class LedgerToolOperations
                     config.Active.Version,
                     list.Offset),
                 GetDocument { Revision: null } read => Documents.Personal(read.Id),
-                ListPromises { Id: null } list => writer.Queries.Get<PromisesQuery, object[]>(
+                ListPromises { Id: null } list => queries.Get<PromisesQuery, object[]>(
                     new PromisesQuery(null, list.Offset, 4)).Require(),
-                SearchEvidence search => writer.Queries.Get<ShellEvidenceQuery, object>(
+                SearchEvidence search => queries.Get<ShellEvidenceQuery, object>(
                     new ShellEvidenceQuery(search.Text, search.Offset)).Require(),
-                PredictAction action => writer.Commands.Send<ForecastCommand, object>(
+                PredictAction action => commands.Send<ForecastCommand, object>(
                     new ForecastCommand(run, call, action)).Require(),
-                ReportEffect report => writer.Commands.Send<ObserveEffectCommand, object>(
+                ReportEffect report => commands.Send<ObserveEffectCommand, object>(
                     new ObserveEffectCommand(caller, report)).Require(),
                 DelegateTask task => DelegatedTasks.AttemptTask(
                     caller,
@@ -50,7 +50,7 @@ public sealed partial class LedgerToolOperations
     // A subscription alone does not confer access to another execution's result.
 
     private object TaskInteractions(long offset) =>
-        writer.Execution.TaskInteractions(offset).Select(r => new
+        executionData.TaskInteractions(offset).Select(r => new
         {
             runId = r.Id,
             interactionId = r.Question,
@@ -61,7 +61,7 @@ public sealed partial class LedgerToolOperations
         }).ToList();
 
     private object TaskStatus(long offset, string? parent, string? key) =>
-        writer.Execution.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
+        executionData.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
         {
             runId = r.Id,
             workflow = r.Workflow,

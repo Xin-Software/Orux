@@ -6,14 +6,12 @@ namespace Orux.Application;
 public abstract partial class ApplicationLedger : IDisposable
 {
     private readonly ILedgerConnection storage;
-    private readonly LedgerSession writer;
-    private readonly ExecutionComposition runtime;
     private readonly Microsoft.Extensions.DependencyInjection.ServiceProvider messages;
 
     /// <summary>Gets the resource accounting service used by the store.</summary>
-    public IResourceAccounting Accounting => runtime.Accounting;
+    public IResourceAccounting Accounting => Resolve<ResourceAccounting>();
     /// <summary>Gets the workflow definition store.</summary>
-    public IWorkflowDefinitions Definitions => runtime.Definitions;
+    public IWorkflowDefinitions Definitions => Resolve<LedgerWorkflowDefinitions>();
     /// <summary>Gets the checkpoint contract for workflow extensions.</summary>
     public ICheckpoints Checkpoints => Blocks;
 
@@ -39,17 +37,10 @@ public abstract partial class ApplicationLedger : IDisposable
             Catalog = catalog ?? new();
             Limits = limits ?? new ExecutionLimits();
             Limits.Weekly?.Validate();
-            writer = new(storage.Writer);
-            runtime = new(
-                writer,
-                Catalog,
-                Limits,
-                Active,
-                captureEvidence,
-                clock ?? TimeProvider.System);
             this.captureEvidence = captureEvidence;
             this.clock = clock ?? TimeProvider.System;
             messages = CreateServices();
+            Runs = Resolve<LedgerRunLifecycle>();
             storage.Initialize(
                 Catalog.Access.Owner,
                 Memory.IndexDialogueLinks,
