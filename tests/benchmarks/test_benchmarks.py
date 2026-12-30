@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import gym_run
+import managed
 import runner
 from sequences import parts, agent_memory, arena, f1, longmem, prediction, swe
 from report import collect, paired_probability, summaries
@@ -85,6 +86,21 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(paired_probability(0, 0), 1)
         self.assertEqual(paired_probability(0, 6), 1 / 32)
         self.assertEqual(paired_probability(4, 4), 1)
+
+    def test_managed_reference(self):
+        results = {("m", arm, "test", 0, 0): dict(score=score, tokens=10, calls=1,
+                   family="test", index=0, repeat=0, seconds=1)
+                   for arm, score in (("direct", 0), ("managed", 1), ("fresh", 0))}
+        rows = {r["arm"]: r for r in summaries(results, "managed")}
+        self.assertEqual(rows["fresh"]["lost"], 1)
+        self.assertIsNone(rows["managed"]["pairedP"])
+
+    def test_managed_rejects_tools_and_previous_responses(self):
+        for extra in (dict(tools=[dict(type="function")]), dict(previous_response_id="previous")):
+            agent = managed.Agent(False)
+            agent.send(dict(model=runner.MODEL.model, store=False, max_output_tokens=768,
+                            reasoning=dict(effort="low"), **extra))
+            self.assertIsInstance(agent.error, ValueError)
 
     def test_paired_reporting(self):
         rows = [dict(index=i, family="test", model="m", profile="quick", seed=454, live=True,

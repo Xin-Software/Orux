@@ -16,8 +16,10 @@ python3 gym_run.py --model gpt-6-luna --family course_schedule
 ```
 
 The default run uses scripted answers. Discard scripted scores.
-For live comparisons, use the Host Reasoning Gym workflow on the experiment branch.
+For live brain comparisons, use the Host Reasoning Gym workflow on `experiment/public-brain-benchmarks`.
 Start the push commit message with `[host-gym]` to run all quick conditions and the direct and fresh full conditions.
+For the model baseline, start a commit message with `[managed-gym]` on `experiment/managed-agent-baseline`.
+This runs the managed condition on both quick and full profiles.
 The workflow uses the repository secret `ORUX_TESTING_OPENAI_KEY` only in the live step.
 It prepares a separate developer account on each disposable runner.
 For other live datasets, use the same isolation steps and add `--live` to each command.
@@ -34,12 +36,19 @@ A different seed does not guarantee unique questions.
 
 | Condition | Behaviour |
 | --- | --- |
+| managed | The model answers through one native Managed Agent activity in a new session. |
 | direct | The model answers once. |
 | review | The same model checks its draft in a second call. It receives no reference answer. |
 | fresh | Orux starts a new Host installation for each question. |
 | persistent | Orux keeps one default Host installation per family and repetition. |
 | discovery | Orux also enables automatic Discovery and drains the queue after each turn. |
 | sequential | Orux uses the existing sequential template with the same installation lifetime as persistent. |
+
+Use `--arm managed` for the model baseline. The default selection preserves the original six conditions.
+The managed workflow disables history and grants no tools. It does not configure a brain.
+It uses one provider response per question. The relay can retry transport errors before receiving a valid response.
+The metrics count the returned response and include its completion status and incomplete reason.
+The timer includes session creation and excludes initial service setup and workflow publication.
 
 Each question starts a separate conversation. The runner excludes Shell and external task tools.
 The relay permits only the listed internal cognitive calls.
@@ -63,7 +72,9 @@ python3 report.py artifacts/*/full.log --profile full --arms direct fresh
 ```
 
 The report rejects missing, duplicate, scripted and mismatched trials.
-It compares each condition with direct inference using full-credit wins and losses.
+Include `managed` in `--arms` to use the model baseline for full-credit wins and losses.
+Older datasets use direct inference when managed results are absent.
+Use `--reference direct` to override the choice when both controls are present.
 The exact two-sided McNemar probability assumes independent question pairs.
 Treat family clusters and shared installations as possible dependencies. Treat exploratory comparisons as descriptive.
 The report omits probabilities for repeated profiles.

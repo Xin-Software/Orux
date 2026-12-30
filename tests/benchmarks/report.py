@@ -41,10 +41,10 @@ def paired_probability(wins, losses):
     return min(1, 2 * sum(comb(n, i) for i in range(min(wins, losses) + 1)) / (2 ** n))
 
 
-def summaries(results):
+def summaries(results, reference="direct"):
     groups = defaultdict(list)
     for (model, arm, *case), row in results.items():
-        baseline = results[model, "direct", *case]
+        baseline = results[model, reference, *case]
         groups[model, arm].append((row, baseline))
     for (model, arm), pairs in sorted(groups.items()):
         rows = [r for r, _ in pairs]
@@ -57,11 +57,11 @@ def summaries(results):
         for r in rows:
             repeated_scores[r["family"], r["index"]].append(r["score"] == 1)
         consistent = sum(len(set(values)) == 1 for values in repeated_scores.values())
-        yield dict(model=model, arm=arm, trials=len(rows), solved=solved,
+        yield dict(model=model, arm=arm, reference=reference, trials=len(rows), solved=solved,
                    consistentFraction=consistent / len(repeated_scores) if repeated else None,
                    meanReward=round(mean(r["score"] for r in rows), 4),
                    gained=gained, lost=lost,
-                   pairedP=None if repeated or arm == "direct" else paired_probability(gained, lost),
+                   pairedP=None if repeated or arm == reference else paired_probability(gained, lost),
                    failures=sum("failure" in r for r in rows),
                    tokens=tokens, tokensPerSuccess=round(tokens / solved) if solved else None,
                    calls=sum(r["calls"] for r in rows),
@@ -72,16 +72,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("logs", nargs="+", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
-    parser.add_argument("--arms", nargs="+", choices=ARMS, default=ARMS)
+    parser.add_argument("--arms", nargs="+", choices=(*ARMS, "managed"), default=ARMS)
+    parser.add_argument("--reference", choices=("managed", "direct"))
     parser.add_argument("--by-family", action="store_true")
     args = parser.parse_args()
-    if "direct" not in args.arms:
-        parser.error("Include direct for paired comparisons.")
+    reference = args.reference or ("managed" if "managed" in args.arms else "direct")
+    if reference not in args.arms:
+        parser.error("Include the reference in --arms.")
     lines = (line for log in args.logs for line in log.read_text().splitlines())
     results = collect(lines, args.profile, arms=args.arms)
     if args.by_family:
-        report = {family: list(summaries({k: v for k, v in results.items() if k[2] == family}))
+        report = {family: list(summaries({k: v for k, v in results.items() if k[2] == family}, reference))
                   for family in FAMILIES}
     else:
-        report = list(summaries(results))
+        report = list(summaries(results, reference))
     print(json.dumps(report, indent=2))

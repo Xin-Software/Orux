@@ -49,6 +49,7 @@ jobs:
         run: |
           python tests/live_shell_probe.py
           bash tests/prepare_live_host.sh
+          ORUX_TEST_DEDICATED_HOST=1 python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm fresh >/dev/null
           python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm managed > scripted.log
           test "$(grep -c '"status":"completed"' scripted.log)" -eq 3
       - name: Evaluate

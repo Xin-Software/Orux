@@ -5,9 +5,8 @@ import hashlib
 import math
 import time
 import reasoning_gym
-from runner import ARMS, MODELS, ask, configure, emit, session
-
 from managed import managed
+from runner import ARMS, MODELS, ask, configure, emit, session
 
 FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
             "calendar_arithmetic", "rotten_oranges", "color_cube_rotation", "basic_arithmetic")

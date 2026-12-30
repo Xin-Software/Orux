@@ -5,8 +5,13 @@ The [benchmark harness](../tests/benchmarks/README.md) contains the runners and 
 
 ## Baselines
 
+Use the Managed Agent as the model reference for each new Reasoning Gym comparison.
+Use the fresh dev brain as the original architecture reference.
+Compare the same model, questions and profile. Retain direct inference as a separate diagnostic control.
+
 | Date | Suite | Environment | Revision | Results |
 | --- | --- | --- | --- | --- |
+| 2026-12-30 | Reasoning Gym | Host | [Managed Agent at e5bfb7a](https://github.com/Xin-Software/Orux/commit/e5bfb7a9c474f911b0fe334d856e9e12849249a5) | [Model baseline, 448 trials](reasoning-gym/2026-12-30-managed/README.md) |
 | 2026-12-30 | Reasoning Gym | Host | [dev at 10919b9](https://github.com/Xin-Software/Orux/commit/10919b9a71554d6abea3ee12e4a12dc099f7b292) | [Luna and Sol, 1,088 trials](reasoning-gym/2026-12-30-dev/README.md) |
 
 ## Record a comparison
