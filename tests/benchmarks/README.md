@@ -1,5 +1,7 @@
 # Public brain benchmarks
 
+See the [benchmark records](../../benchmarks/README.md) for the dev baseline and comparisons.
+
 Use Python 3.12 on Linux. Build the AI host with the SDK from the repository root.
 Initialise the Xin.Libs submodule before the build.
 
@@ -142,6 +144,7 @@ python tests/benchmarks/report.py gpt-6-{luna,sol}.gym.log --profile quick \
 ```
 
 On the decision branch, prefix a commit with `[host-decide]` to request the live quick matrix.
+Use `[host-decide] baseline` to reuse the saved dev controls for quick and full runs.
 Ordinary pushes run scripted checks only.
 The report rejects missing trials, duplicates and unequal question or reference hashes.
 Compare gains and losses against the control for each model. Include token use and elapsed time.

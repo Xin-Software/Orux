@@ -50,6 +50,7 @@ jobs:
         model: [gpt-6-luna, gpt-6-sol]
         family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic, operational]
     env:
+      RECORDED: ${{ startsWith(github.event.head_commit.message, '[host-decide] baseline') }}
       FAMILY: ${{ matrix.family }}
       MODEL: ${{ matrix.model }}
       PROFILE: ${{ inputs.profile || 'quick' }}
@@ -81,6 +82,21 @@ jobs:
           set -eo pipefail
           if [[ "$FAMILY" == operational ]]; then
             python tests/benchmarks/decision_cases.py --live --model "$MODEL" | tee operational.log
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$RECORDED" == true ]]; then
+            for profile in quick full; do
+              python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$profile" \
+                --family "$FAMILY" --arm decide selective | tee "$profile.log"
+              python - "$profile" <<'PY' > control.log
+          import json, os, sys
+          with open(f"benchmarks/reasoning-gym/2026-12-30-dev/{sys.argv[1]}.log") as log:
+              for line in log:
+                  row = json.loads(line[7:])
+                  if (row["model"], row["family"], row["arm"]) == (os.environ["MODEL"], os.environ["FAMILY"], "fresh"):
+                      print(line, end="")
+          PY
+              python tests/benchmarks/report.py control.log "$profile.log" --profile "$profile" --models "$MODEL" \
+                --families "$FAMILY" --arms fresh decide selective --control fresh | tee -a comparison.log
+            done
           else
             python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$PROFILE" \
               --family "$FAMILY" --arm fresh decide selective | tee paired.log
@@ -92,6 +108,8 @@ jobs:
         with:
           name: decisions-${{ matrix.model }}-${{ matrix.family }}
           path: |
+            quick.log
+            full.log
             comparison.log
             operational.log
             paired.log
