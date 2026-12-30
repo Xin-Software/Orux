@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import time
 
-from runner import MODEL, ROLE, forward
+from runner import MODEL, ROLE, automatic_response
 from brain import provider
 from openai_session_smoke import completed
 from workflow_invocation import host, publish, ref, ret, route, row, typed_graph
@@ -24,19 +24,12 @@ class Agent:
         try:
             if (self.result is not None or self.error or body.get("tools") or body.get("store") is not False
                     or body["model"] != MODEL.model or body["reasoning"]["effort"] != "low"
-                    or body["max_output_tokens"] != 768 or "previous_response_id" in body):
+                    or "max_output_tokens" in body or "previous_response_id" in body):
                 raise ValueError("Unexpected Managed Agent request")
             if not self.live:
                 self.result = completed(MODEL.model, dict(content="OK"))
             else:
-                for attempt in range(3):
-                    try:
-                        self.result = forward(body)
-                        break
-                    except (json.JSONDecodeError, ConnectionError, TimeoutError):
-                        if attempt == 2:
-                            raise
-                        time.sleep(2 ** attempt)
+                self.result = automatic_response(body)
             return self.result
         except Exception as error:
             self.error = error
@@ -59,7 +52,7 @@ class Agent:
         if not self.result or run["state"] not in ("completed", "failed"):
             raise RuntimeError("Unsettled Managed Agent run")
         usage = self.result["usage"]
-        metrics.update(calls=1, tokens=usage["total_tokens"], inputTokens=usage["input_tokens"],
+        metrics.update(outputPolicy="automatic", maxCallOutput=usage["output_tokens"], calls=1, tokens=usage["total_tokens"], inputTokens=usage["input_tokens"],
                        outputTokens=usage["output_tokens"], tools=[], status=self.result["status"],
                        limit=(self.result.get("incomplete_details") or {}).get("reason"))
         if run["state"] == "failed":
@@ -75,11 +68,11 @@ def managed(live):
     agent = Agent(live)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        with provider(root, chat=agent.send, window=32768) as (config, _):
+        with provider(root, chat=agent.send, window=None) as (config, _):
             path = Path(config["ORUX_MODEL_PROFILES"])
             profile, = json.loads(path.read_text())
             profile.update(Model=MODEL.model, Workflows=[WORKFLOW], ReasoningEffort="low",
-                           ContextTokens=32768, OutputCap=768, ChatSimulator=False)
+                           ChatSimulator=False)
             path.write_text(json.dumps([profile]))
             config["Limits__ProviderSeconds"] = "120"
             binary = Path("/opt/orux/Orux.AI") if live else None

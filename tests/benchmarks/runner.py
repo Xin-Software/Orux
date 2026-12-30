@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain_evaluation import response
-from brain_profile_evaluation import MODEL, decide
+from brain_profile_evaluation import MODEL, response_inputs, response_answer
 from delayed_learning import drain
 from learning_loop import service
 from responses_probe import forward
@@ -22,12 +22,26 @@ INTERNAL = {"recall", "remember", "reflect", "evaluate", "predict", "encode", "d
             "compact", "retire", "investigate", "explore", "consolidate", "attend"}
 
 
+def automatic_response(body):
+    if "max_output_tokens" in body:
+        raise ValueError("Benchmarks require automatic output length")
+    for attempt in range(3):
+        try:
+            return forward(body)
+        except (json.JSONDecodeError, ConnectionError):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+
 class Relay:
     def __init__(self, live):
         self.live = live
         self.phase = "foreground"
         self.capacity = []
         self.usage = []
+        self.statuses = []
+        self.limits = []
         self.error = None
         self.tools = []
 
@@ -37,16 +51,15 @@ class Relay:
                 raise RuntimeError("Inference limit")
             allowed = [t for t in request.get("tools", []) if t["function"]["name"] in INTERNAL]
             if self.live:
-                messages = request["messages"]
-                if allowed or any(m.get("tool_calls") for m in messages):
-                    answer = decide(dict(request, tools=allowed), self.usage)
-                else:
-                    result = forward(dict(model=MODEL.model, input=messages, store=False,
-                                          reasoning=dict(effort=MODEL.effort), max_output_tokens=768))
-                    self.usage.append(result["usage"])
-                    answer = dict(content="".join(
-                        part["text"] for item in result["output"] if item["type"] == "message"
-                        for part in item["content"] if part["type"] == "output_text"))
+                inputs, tools = response_inputs(dict(request, tools=allowed))
+                body = dict(model=MODEL.model, input=inputs, store=False, reasoning=dict(effort=MODEL.effort))
+                if tools:
+                    body["tools"] = tools
+                result = automatic_response(body)
+                self.usage.append(result["usage"])
+                self.statuses.append(result["status"])
+                self.limits.append((result.get("incomplete_details") or {}).get("reason"))
+                answer = response_answer(result["output"])
             else:
                 self.usage.append({})
                 content = "OK"
@@ -93,6 +106,8 @@ def session(arm, live):
 def ask(state, arm, prompt, index, row, *, conversation=None):
     probe, api = state
     probe.usage.clear()
+    probe.statuses.clear()
+    probe.limits.clear()
     probe.tools.clear()
     started = time.monotonic()
     if api:
@@ -124,7 +139,12 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
                          dict(role="user", content="Check the solution. Return only the final answer.")]
             answer = probe.chat(dict(messages=messages))["content"]
             probe.check()
-    row.update(transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
+    if probe.live:
+        row.update(status=probe.statuses[-1], limit=next((v for v in probe.limits if v), None),
+                   inputTokens=sum(u["input_tokens"] for u in probe.usage),
+                   outputTokens=sum(u["output_tokens"] for u in probe.usage),
+                   maxCallOutput=max(u["output_tokens"] for u in probe.usage))
+    row.update(outputPolicy="automatic", transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
                tokens=sum(u.get("total_tokens", 0) for u in probe.usage), tools=list(probe.tools),
                promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     return answer.strip()

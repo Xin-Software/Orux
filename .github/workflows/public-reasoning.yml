@@ -1,7 +1,7 @@
 name: Host Reasoning Gym
 on:
   push:
-    branches: [experiment/public-brain-benchmarks, experiment/managed-agent-baseline]
+    branches: [experiment/public-brain-benchmarks, experiment/managed-agent-baseline, experiment/automatic-output]
   workflow_dispatch:
     inputs:
       profile:
@@ -13,19 +13,33 @@ permissions:
 jobs:
   sample:
     if: >-
+      (github.ref == 'refs/heads/experiment/automatic-output' && startsWith(github.event.head_commit.message, '[automatic-gym]')) ||
       (github.ref == 'refs/heads/experiment/managed-agent-baseline' && startsWith(github.event.head_commit.message, '[managed-gym]')) ||
       github.ref == 'refs/heads/experiment/public-brain-benchmarks' &&
       (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[host-gym]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
-      max-parallel: 16
+      max-parallel: 20
       fail-fast: false
       matrix:
         model: [gpt-6-luna, gpt-6-sol]
-        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic]
+        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, color_cube_rotation, basic_arithmetic]
+        include:
+          - {model: gpt-6-luna, family: rotten_oranges, start: 0, stop: 5}
+          - {model: gpt-6-sol, family: rotten_oranges, start: 0, stop: 5}
+          - {model: gpt-6-luna, family: rotten_oranges, start: 5, stop: 10}
+          - {model: gpt-6-sol, family: rotten_oranges, start: 5, stop: 10}
+          - {model: gpt-6-luna, family: rotten_oranges, start: 10, stop: 15}
+          - {model: gpt-6-sol, family: rotten_oranges, start: 10, stop: 15}
+          - {model: gpt-6-luna, family: rotten_oranges, start: 15, stop: 20}
+          - {model: gpt-6-sol, family: rotten_oranges, start: 15, stop: 20}
+          - {model: gpt-6-luna, family: rotten_oranges, start: 20, stop: 25}
+          - {model: gpt-6-sol, family: rotten_oranges, start: 20, stop: 25}
     env:
       PYTHONHASHSEED: "0"
+      START: ${{ matrix.start || '0' }}
+      STOP: ${{ matrix.stop || '25' }}
       MODEL: ${{ matrix.model }}
       FAMILY: ${{ matrix.family }}
       PROFILE: ${{ inputs.profile || 'quick' }}
@@ -61,6 +75,13 @@ jobs:
           run_suite() {
             python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
           }
+          if [[ "$GITHUB_REF_NAME" == experiment/automatic-output ]]; then
+            if [[ "$START" == 0 ]]; then
+              run_suite --profile quick --arm managed fresh | tee quick.log
+            fi
+            run_suite --profile full --arm managed fresh --start "$START" --stop "$STOP" | tee full.log
+            exit 0
+          fi
           if [[ "$GITHUB_REF_NAME" == experiment/managed-agent-baseline ]]; then
             run_suite --profile quick --arm managed | tee quick.log
             run_suite --profile full --arm managed | tee full.log
@@ -73,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.model }}-${{ matrix.family }}
+          name: ${{ matrix.model }}-${{ matrix.family }}-${{ matrix.start }}
           path: |
             quick.log
             full.log

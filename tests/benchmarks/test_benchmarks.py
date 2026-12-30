@@ -57,13 +57,16 @@ class PublicTests(unittest.TestCase):
         self.assertNotIn("secret", str(events))
         self.assertIn("base", events[0][1])
 
-    @patch("runner.decide")
-    def test_shell_never_reaches_host(self, decide):
+    @patch("runner.forward")
+    def test_shell_never_reaches_host(self, forward):
         probe = runner.Relay(True)
-        decide.return_value = dict(tool_calls=[dict(function=dict(name="shell"))])
+        forward.return_value = dict(usage={}, status="completed", output=[
+            dict(type="function_call", call_id="x", name="shell", arguments="{}")])
         response = probe.chat(dict(messages=[], tools=[dict(function=dict(name=n)) for n in ("shell", "recall")]))
         self.assertNotIn("tool_calls", response)
-        self.assertEqual(decide.call_args.args[0]["tools"], [dict(function=dict(name="recall"))])
+        body = forward.call_args.args[0]
+        self.assertEqual([t["name"] for t in body["tools"]], ["recall"])
+        self.assertNotIn("max_output_tokens", body)
         self.assertRaises(ValueError, probe.check)
 
     @patch("runner.response", return_value=dict(state="failed", reason="private"))
@@ -96,9 +99,10 @@ class PublicTests(unittest.TestCase):
         self.assertIsNone(rows["managed"]["pairedP"])
 
     def test_managed_rejects_tools_and_previous_responses(self):
-        for extra in (dict(tools=[dict(type="function")]), dict(previous_response_id="previous")):
+        for extra in (dict(tools=[dict(type="function")]), dict(previous_response_id="previous"),
+                      dict(max_output_tokens=768)):
             agent = managed.Agent(False)
-            agent.send(dict(model=runner.MODEL.model, store=False, max_output_tokens=768,
+            agent.send(dict(model=runner.MODEL.model, store=False,
                             reasoning=dict(effort="low"), **extra))
             self.assertIsInstance(agent.error, ValueError)
 
