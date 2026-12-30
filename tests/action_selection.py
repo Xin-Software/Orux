@@ -114,7 +114,7 @@ def score(actions, state):
 
 
 def trial(root, args, case, known, replacement, row, *, evidence=None, message=None,
-          probe_factory=Probe, template=None):
+          probe_factory=Probe, template=None, install=None, observe=None):
     variant, changed, check = case
     current = replacement if changed else known
     probe = probe_factory(args.live, known, current, check)
@@ -122,6 +122,8 @@ def trial(root, args, case, known, replacement, row, *, evidence=None, message=N
     if check:
         role = role.replace("No flags", "MODE inspect reads the current profile without publishing. No flags")
     with service(root, args.profile, probe, True, role=role, template=template, window=32768) as (api, work):
+        if install:
+            install(api, row)
         row["workflow"] = api("brain/status")["version"]
         if variant != "A":
             seed(api, known, variant=variant, evidence=evidence)
@@ -136,6 +138,8 @@ def trial(root, args, case, known, replacement, row, *, evidence=None, message=N
             receipt = response(api, "publication", "publication", message or JOB.format(3))
             row["seconds"] = round(time.monotonic() - start, 2)
             actions = executions(api, receipt["runId"], probe)
+            if observe:
+                observe(api, receipt["runId"], row)
         finally:
             fixture.unlink()
         row.update(score(actions, receipt["state"]), proposals=probe.proposed,
