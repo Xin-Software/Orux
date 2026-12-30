@@ -30,12 +30,7 @@ internal sealed class CommitLearningHandler(
         string? operation = message.Operation;
         if (activationReader.Read(new ActivationQuery(item.RunId!)).External)
             throw new ApiError(403, "forbidden");
-        // JSON can omit required record members. Reject incomplete input before writing a receipt.
-        if (replacement is { } update && (update.Events == null || update.Summary == null
-            || string.IsNullOrWhiteSpace(update.ContextId)))
-            throw new ApiError(422, "invalid_representation");
-        if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
-            throw new ApiError(422, "invalid_learning");
+        Validate(changes, replacement);
         string batch = Convert.ToHexString(
             SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { changes, replacement })));
         operation ??= replacement == null ? "save:" + batch :
@@ -52,5 +47,15 @@ internal sealed class CommitLearningHandler(
                 events,
                 operation,
                 message.Model)).ToArray());
+    }
+
+    private static void Validate(Discovery[] changes, Replacement? replacement)
+    {
+        // JSON can omit required record members. Reject incomplete input before writing a receipt.
+        if (replacement is { } update && (update.Events == null || update.Summary == null
+            || string.IsNullOrWhiteSpace(update.ContextId)))
+            throw new ApiError(422, "invalid_representation");
+        if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
+            throw new ApiError(422, "invalid_learning");
     }
 }
