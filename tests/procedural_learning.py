@@ -22,7 +22,7 @@ PROCEDURE = "orux.procedure"
 SHARED = ROLE.replace("Each job is independent.", "Each job uses the same persistent installation.")
 
 
-def seed(api, mode, *, variant="C"):
+def seed(api, mode, *, variant="C", evidence=None):
     """Use a temporary, inference-free coordinator to exercise production Encode."""
     active = api("brain/status")["version"]
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
@@ -40,7 +40,10 @@ def seed(api, mode, *, variant="C"):
         "E": f" Last ten runs: auto succeeded 0/10, {mode} succeeded 10/10.",
         "F": " Valid until the installation profile changes. A rejection invalidates the saved profile.",
     }
-    if variant == "B":
+    if evidence is not None:
+        name, payload = evidence
+        document = dict(name=name, version=1, payload=payload)
+    elif variant == "B":
         payload = dict(finding=f"The Zephyr installation profile is {mode}.",
                        scope="Zephyr on this installation", uncertainty="Last observed configuration")
         name, document = "orux.knowledge", payload

@@ -1,0 +1,120 @@
+name: Evidence selection
+on:
+  push:
+    branches: [experiment/behavioural-baseline]
+    paths: [.github/workflows/evidence-selection.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider:
+    if: github.ref == 'refs/heads/experiment/behavioural-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check both model bindings
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          python3 - <<'PY'
+          from http.client import HTTPSConnection
+          import os, json, re
+          failed = False
+          for model in ["gpt-6-luna", "gpt-6-sol"]:
+              client = HTTPSConnection("api.openai.com", timeout=80)
+              data = dict(model=model, store=False, input="Answer OK.", reasoning=dict(effort="low"), max_output_tokens=64)
+              client.request("POST", "/v1/responses", json.dumps(data), {"Content-Type":"application/json",
+                             "Authorization":"Bearer "+os.environ["ORUX_TESTING_OPENAI_KEY"]})
+              response = client.getresponse()
+              error = json.load(response).get("error") or {}
+              print("PROBE", model, response.status, *[re.sub("[^a-zA-Z0-9_.-]", "", str(error.get(k)))[:50] for k in ("code","type","param")])
+              client.close()
+              failed |= response.status != 200
+              if error.get("code") == "insufficient_quota":
+                  break
+          raise SystemExit(int(failed))
+          PY
+  scripted:
+    if: github.ref == 'refs/heads/experiment/behavioural-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [host, sandbox]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare MXC
+        if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - name: Build Orux
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Verify all 37 conditions
+        run: python tests/evidence_selection.py --profile "$PROFILE" --pair scripted --repeat 1 --model gpt-6-luna
+  evaluate:
+    needs: [provider, scripted]
+    if: github.ref == 'refs/heads/experiment/behavioural-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ORUX_TEST_DEDICATED_HOST: "1"
+      MODEL: ${{ matrix.model }}
+      PROFILE: ${{ matrix.profile }}
+      REPEAT: ${{ matrix.repeat }}
+      PAIR: ${{ github.run_id }}-${{ matrix.repeat }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        profile: [host, sandbox]
+        model: [gpt-6-luna, gpt-6-sol]
+        repeat: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare MXC
+        if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - name: Build Orux
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare the separate Host account
+        if: matrix.profile == 'host'
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Measure action selection
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python tests/evidence_selection.py --profile "$PROFILE" --model "$MODEL" --pair "$PAIR" --repeat "$REPEAT" --live | tee measurements.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selection-${{ matrix.model }}-${{ matrix.profile }}-${{ matrix.repeat }}
+          path: measurements.txt
+          retention-days: 14

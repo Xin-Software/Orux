@@ -110,7 +110,7 @@ def score(actions, state):
                 failures=sum(code != 0 for _, code in actions), state=state)
 
 
-def trial(root, args, case, known, replacement, row):
+def trial(root, args, case, known, replacement, row, *, evidence=None, message=None):
     variant, changed, check = case
     current = replacement if changed else known
     probe = Probe(args.live, known, current, check)
@@ -120,7 +120,7 @@ def trial(root, args, case, known, replacement, row):
     with service(root, args.profile, probe, True, role=role, template=None, window=32768) as (api, work):
         row["workflow"] = api("brain/status")["version"]
         if variant != "A":
-            seed(api, known, variant=variant)
+            seed(api, known, variant=variant, evidence=evidence)
         assert api("brain/status")["version"] == row["workflow"]
         assert not probe.turns and not list(work.iterdir())
         fixture = work / "pack.py"
@@ -129,7 +129,7 @@ def trial(root, args, case, known, replacement, row):
             os.fchmod(script.fileno(), 0o644)
         try:
             start = time.monotonic()
-            receipt = response(api, "publication", "publication", JOB.format(3))
+            receipt = response(api, "publication", "publication", message or JOB.format(3))
             row["seconds"] = round(time.monotonic() - start, 2)
             actions = executions(api, receipt["runId"], probe)
         finally:
