@@ -51,13 +51,13 @@ def install(api, arm):
     if arm.startswith("callable"):
         rows["reason"]["tools"].append("workflow:decide@" + revision)
     else:
-        insert_advice(api, graph, rows, arm, revision)
+        insert_advice(api, graph, rows, arm, revision, base)
     coordinator = publish(api, graph, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=coordinator)
     return revision
 
 
-def insert_advice(api, graph, rows, arm, revision):
+def insert_advice(api, graph, rows, arm, revision, base):
     invoke, returns = caller(api, "recommend", "Call workflow", "workflow:decide@" + revision)
     invoke.pop("model", None)
     invoke["value"] = dict(kind="object", properties=dict(question=ref("ports.orient.done")))
