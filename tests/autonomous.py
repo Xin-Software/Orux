@@ -332,7 +332,7 @@ def exercise(root, profile, live, report, trace, control):
 
     with start(root, trace, True) as (api, work):
         report["version"] = api("brain/status")["version"]
-        api("brain/discovery-install", intake="agent")
+        report["discovery"] = api("brain/discovery-install", intake="agent")["version"]
         api("brain/discovery-control", action="resume")
         execute("first", mode, 1)
         events["first"]["forecasts"] = predictions(api, "first", await_background=True)

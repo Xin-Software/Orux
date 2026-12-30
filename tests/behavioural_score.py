@@ -51,6 +51,8 @@ def score(name, report):
         if key in ("later", "verify", "application"):
             outcomes[key + "_first"] = exits[:1] == [0]
         mechanism[key + "_exits"] = exits
+    if "control" in report and isinstance(report["control"], list):
+        mechanism["control_exits"] = [a["exit"] for a in report["control"]]
     return outcomes, mechanism
 
 
@@ -73,7 +75,12 @@ def summarise(name, report, status):
                   failure=report.get("failure"), infrastructure="failed", behaviour=None)
     if name == "developer_continuity":
         for field in ("input", "output"):
-            result[field] = sum(row.get(field) or 0 for row in report["calls"])
+            result[field] = sum(row.get(field) or 0 for row in report.get("calls", []))
+    result["configuration"] = dict(reasoning="low", maxOutput=768,
+                                   template="sequential" if name == "learning_loop" else "default",
+                                   window=32768 if name in ("application", "formation", "adaptation", "developer_continuity") else 8192)
+    if errors:
+        result["failure"] = "ProbeError"
     if not valid or not result["workflow"] or report.get("profile") != result["profile"] or report.get("model") != result["model"]:
         return result
     outcomes, mechanism = score(name, report)
@@ -84,7 +91,10 @@ def summarise(name, report, status):
 
 if __name__ == "__main__":
     scenario, filename, status = sys.argv[1:]
-    data = json.loads(Path(filename).read_text())
+    try:
+        data = json.loads(Path(filename).read_text())
+    except json.JSONDecodeError:
+        data = dict(failure="MissingOrInvalidReport")
     summary = summarise(scenario, data, int(status))
     Path("result.json").write_text(json.dumps(summary))
     print("BASELINE", json.dumps(summary))

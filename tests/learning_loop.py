@@ -96,6 +96,7 @@ class Probe:
         self.failures = []
         self.reflections = []
         self.attempts = {}
+        self.usage = []
 
     def inspect_reflection(self, turn, text):
         context = turn["context"]
@@ -126,7 +127,7 @@ class Probe:
                 if matched:
                     self.attempts.setdefault(turn["eventId"], []).append(
                         dict(at=int(matched[1]), mode=matched[2], exit=result["exitCode"]))
-            answer = decide(request) if self.live else scripted(turn, last)
+            answer = decide(request, self.usage) if self.live else scripted(turn, last)
             if turn.get("stage") == "reflection":
                 self.inspect_reflection(turn, answer["content"])
             calls = answer.get("tool_calls")
@@ -267,6 +268,8 @@ def run(root, profile, live, number, task=JOB):
     reads = probe.reads.get("later", {})
     attempts = probe.attempts.get("later", [])
     comparison = control.attempts.get("later", [])
+    report.update(inputTokens=sum(u.get("input_tokens", u.get("prompt_tokens", 0)) for u in probe.usage),
+                  outputTokens=sum(u.get("output_tokens", u.get("completion_tokens", 0)) for u in probe.usage))
     report.update(actions=probe.attempts, control=comparison, recall=reads,
                   reflections=probe.reflections, failures=probe.failures + control.failures)
     first = probe.attempts.get("first", [])
