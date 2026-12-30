@@ -178,3 +178,13 @@ The aware arm permits internal functions explicitly. The guided arm adds optiona
 The forecast-persistent arm adds a provisional choice and confidence before reasoning in hard_choices.py.
 This estimate does not create a durable Predict record. The evaluator scores it without revealing the key.
 Run awareness.py separately to distinguish recognition from voluntary invocation.
+
+## Deliberation comparisons
+
+Use `[host-deliberation]` at the start of a commit on the decision branch for the live matrix.
+Run `python3 deliberation.py --model gpt-6-luna --shard 0 --smoke` for a scripted operational check.
+Shards 0 through 5 each cover one case from all eight families.
+Use `--family course_schedule --profile quick` instead of a shard for a Gym check.
+Use `--live` only on a prepared dedicated Host. The harness shares one forecast across hidden, visible and challenge.
+Scores include missing forecasts. Arm totals include shared costs so each arm represents standalone use.
+For actual recorded usage, subtract the hidden arm's preparation cost twice from the sum of all arms.
