@@ -890,10 +890,9 @@ def exercise(directory, live_model=None, simulator=None):
         protected.write_text("private")
         (workspace / "linked").symlink_to(protected)
         os.link(protected, workspace / "hardlink")
-        for path in ("../outside", "linked", "hardlink", str(protected)):
-            assert test_tool("workspace_read", {"path": path, "start": 1, "count": 1})["state"] == "failed", (
-                path
-            )
+        for path in ("../outside", "linked", "hardlink", "missing.txt", str(protected)):
+            result = test_tool("workspace_read", {"path": path, "start": 1, "count": 1})
+            assert result["state"] == "failed", (path, result["state"])
         def publish(design):
             saved = rpc("workflow/manage/save", id=design["id"], revision=0, design=design)
             return rpc("workflow/manage/publish", id=design["id"], revision=saved["revision"])["basis"]

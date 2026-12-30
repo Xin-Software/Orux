@@ -341,13 +341,18 @@ internal static class WorkspaceFiles
         if (start < 1 || count is < 1 or > 64)
             throw new InvalidDataException(
             "invalid_line_range");
-        using var reader = new StringReader(
-            new UTF8Encoding(false, true).GetString(
-            ContainedFile.Read(
-                rootPath,
-                args.GetProperty(
-                "path").GetString()!,
-                1024 * 1024)));
+        string path = args.GetProperty("path").GetString()!;
+        byte[] bytes;
+        try
+        {
+            bytes = ContainedFile.Read(rootPath, path, 1024 * 1024);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // A rejected read has no pending side effects.
+            throw new InvalidDataException("workspace_read_failed", error);
+        }
+        using var reader = new StringReader(new UTF8Encoding(false, true).GetString(bytes));
         for (int i = 1; i < start && reader.ReadLine() != null; i++)
         {
         }
