@@ -1,8 +1,8 @@
-using static Orux.Application.Ledger.ReferenceCollection;
+using static Orux.Application.Documents.ReferenceCollection;
 using System.Text.Json.Nodes;
 using Orux.Core;
-using static Orux.Application.Ledger.DocumentLibrary;
-using static Orux.Application.Ledger.RunDispatch;
+using static Orux.Application.Documents.DocumentLibrary;
+using static Orux.Application.RunManagement.RunDispatch;
 
 namespace Orux.Application.DocumentCommands;
 

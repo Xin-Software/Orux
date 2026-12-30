@@ -59,7 +59,7 @@ internal sealed partial class DocumentRequests
     private static void CheckType(string name)
     {
         if (name is PersonalLearning.FindingType or PersonalLearning.KnowledgeType
-            or MemoryRecallIndex.ProcedureMemory or MemoryRecallIndex.MemoryCue)
+            or CueIndex.ProcedureMemory or CueIndex.MemoryCue)
             throw new ApiError(403, "protected_definition");
     }
 
@@ -69,7 +69,7 @@ internal sealed partial class DocumentRequests
         {
             Discovery custom = request.Deserialize<Discovery>(Options)!;
             if (custom
-                .Name is not (MemoryRecallIndex.ProcedureMemory or MemoryRecallIndex.MemoryCue))
+                .Name is not (CueIndex.ProcedureMemory or CueIndex.MemoryCue))
                 CheckType(custom.Name);
             if (custom.Definition != null)
                 throw new ApiError(422, "define_separately");

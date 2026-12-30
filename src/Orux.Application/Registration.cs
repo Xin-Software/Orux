@@ -17,7 +17,9 @@ internal static class Registration
         services.AddScoped<AttentionReader>();
         services.AddScoped<BeliefsReader>();
         services.AddScoped<HasExplicitRouteReader>();
-        services.AddScoped<LimitsForAttentionReader>();
+        services.AddScoped<ComparableEffortReader>();
+        services.AddScoped<TaskHistory>();
+        services.AddScoped<ExperienceSearch>();
         services.AddScoped<ProcedureEffortReader>();
         services.AddScoped<ProcedureGrantReader>();
         services.AddScoped<PromisesReader>();

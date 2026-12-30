@@ -1,4 +1,3 @@
-using static Orux.Application.Ledger.MemoryRecallIndex;
 using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
@@ -23,7 +22,7 @@ internal sealed class AssociateHandler(
         string older = message.Older;
         string kind = message.Kind;
         bool active = message.Active;
-        if (!RelationshipKind(kind))
+        if (!ExchangeLink.ValidKind(kind))
             throw new ApiError(422, "invalid_relationship");
         int count = relationshipStore.Associate(
                         newer,

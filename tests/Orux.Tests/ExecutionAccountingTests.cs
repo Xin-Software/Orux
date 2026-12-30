@@ -20,6 +20,34 @@ public sealed class ExecutionAccountingTests : IDisposable
         store.Dispatch.Next();
         return run.RunId;
     }
+    /// <summary>A failed evidence write rolls back the attempt and its prompt history.</summary>
+    [Fact]
+    public void FailedEvidenceCannotBecomeThePreviousPrompt()
+    {
+        using var store = new SqliteDatabase(Path);
+        string run = Admit(store);
+        string Reserve() => store.Accounting.Reserve(run, 20, 10, prompt: [new("user", "hello")]);
+        string first = Reserve();
+        store.Accounting.Settle(run, first, 10, 6);
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER fail_comparison BEFORE UPDATE OF previous ON attempts
+            BEGIN SELECT RAISE(ABORT, 'comparison_failed'); END;
+            """;
+        command.ExecuteNonQuery();
+        Assert.Throws<SqliteException>(() => Reserve());
+        command.CommandText = "DROP TRIGGER fail_comparison";
+        command.ExecuteNonQuery();
+        string retry = Reserve();
+        command.CommandText = "SELECT count(*) FROM attempts";
+        Assert.Equal(2L, command.ExecuteScalar());
+        command.CommandText = "SELECT previous FROM attempts WHERE id=$retry";
+        command.Parameters.AddWithValue("$retry", retry);
+        Assert.Equal(first, command.ExecuteScalar());
+    }
+
     /// <summary>Checks retained tool identity after prompt reduction.</summary>
     [Fact]
     public void IdenticalSearchesRequireIndependentDelivery()
@@ -38,7 +66,7 @@ public sealed class ExecutionAccountingTests : IDisposable
             """;
         command.Parameters.AddWithValue("$root", run);
         command.Parameters.AddWithValue("$other", child);
-        command.Parameters.AddWithValue("$digest", LedgerAccounting.RecallDigest("{}"));
+        command.Parameters.AddWithValue("$digest", RecallTracking.RecallDigest("{}"));
         command.ExecuteNonQuery();
         JsonElement retained = JsonSerializer.SerializeToElement(
             new { InvocationRun = child, Result = new { value = "{}" } });

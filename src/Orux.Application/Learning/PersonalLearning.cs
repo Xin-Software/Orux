@@ -1,0 +1,97 @@
+using static Orux.Application.Exploration.DiscoveryEvents;
+using Orux.Core;
+
+namespace Orux.Application.Learning;
+
+/// <summary>Provides personal learning operations.</summary>
+public sealed class PersonalLearning
+{
+    private readonly DocumentLibrary Documents;
+    private readonly ExperienceSources Effort;
+    private readonly ReferenceCollection ResearchQueries;
+    private readonly LearningReads learningReads;
+    private readonly DiscoveryQueue discoveryQueue;
+    private readonly DocumentRevisionReader revisions;
+
+    internal PersonalLearning(
+        DocumentLibrary Documents,
+        ExperienceSources Effort,
+        ReferenceCollection ResearchQueries,
+        LearningReads learningReads,
+        DiscoveryQueue discoveryQueue,
+        DocumentRevisionReader revisions)
+    {
+        this.Documents = Documents;
+        this.Effort = Effort;
+        this.ResearchQueries = ResearchQueries;
+        this.learningReads = learningReads;
+        this.discoveryQueue = discoveryQueue;
+        this.revisions = revisions;
+    }
+
+    /// <summary>Identifies finding type.</summary>
+    public const string FindingType = "orux.discovery";
+    /// <summary>Identifies knowledge type.</summary>
+    public const string KnowledgeType = "orux.knowledge";
+
+    internal (Discovery Change, string[] Events, List<SourceReference> Citations) ResolveEvidence(
+        BrainReceipt item,
+        Discovery change,
+        StoredDocument? prior)
+    {
+        List<SourceReference> citations = [];
+        change = ResearchQueries.SelectCitations(item, change, citations);
+        bool externalOnly = change.Sources == null && citations.Count > 0;
+        citations.AddRange(prior?.References ?? []);
+        string[] events = PersonalSources(item, change, citations);
+        if (change.Links == null && prior != null)
+            change = change with { Links = SurvivingLinks(prior) };
+        return (change, externalOnly ? [] : events, citations);
+    }
+
+    // Retaining existing relationships adds no evidence. An explicit empty array clears them.
+    private DocumentLink[] SurvivingLinks(StoredDocument prior) => prior.Links.Where(
+        link => revisions.CurrentDocument(new("local", true), link.Id) != null).ToArray();
+
+    internal StoredDocument CheckLearningRevision(BrainReceipt item, string id, long expected)
+    {
+        StoredDocument current = Documents.ReadDocument("local", id);
+        if (current.EvidenceEvents == null)
+            throw new ApiError(403, "protected_document");
+        if (expected != current.Revision || !learningReads.ReadRevision(item, current))
+            throw new ApiError(409, "document_conflict");
+        return current;
+    }
+
+    private string[] PersonalSources(
+        BrainReceipt item,
+        Discovery change,
+        List<SourceReference> citations)
+    {
+        List<string> events = [];
+        foreach (DocumentLink link in change.Links ?? [])
+        {
+            if (link == null)
+                throw new ApiError(422, "invalid_links");
+            StoredDocument source = Documents.ReadDocument("local", link.Id);
+            if (!learningReads.ReadRevision(item, source))
+                throw new ApiError(409, "evidence_conflict");
+            events.AddRange(source.EvidenceEvents!);
+            citations.AddRange(source.References ?? []);
+        }
+        string? origin = IsDiscovery(item.EventId)
+            ? discoveryQueue.DiscoveryOrigin(item.EventId) : item.EventId;
+        // A research trigger identifies the work. Only selected sources support the claim.
+        if (origin != null
+            && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
+            events.Add(origin);
+        if (change.Sources != null)
+        {
+            if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
+                id => !discoveryQueue.DiscoveryMember(item.Text, id)))
+                throw new ApiError(403, "evidence_unavailable");
+            return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
+        }
+        return events.Distinct().TakeLast(64).ToArray();
+    }
+}

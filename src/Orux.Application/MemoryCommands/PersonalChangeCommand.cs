@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.PersonalLearning;
+using static Orux.Application.Learning.PersonalLearning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Orux.Core;

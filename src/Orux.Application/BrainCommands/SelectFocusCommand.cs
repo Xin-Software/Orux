@@ -7,7 +7,7 @@ public sealed record SelectFocusCommand(
     string? Objective)
     : ICommand<bool>;
 
-internal sealed class SelectFocusHandler(ConversationAttention ledger)
+internal sealed class SelectFocusHandler(FocusSelection ledger)
     : ISyncCommandHandler<SelectFocusCommand, bool>
 {
     /// <inheritdoc />

@@ -168,10 +168,10 @@ i++)
             INSERT INTO operating_admissions(root,stimulus,period) VALUES($value,'event:task',0);
             """,
             run);
-        store.Attention.CheckOperatingLease(run);
+        store.Allowance.CheckOperatingLease(run);
         Assert.Equal(1L, Query("SELECT count(*) FROM active_admissions"));
         Query("UPDATE runs SET updated=datetime(created,'+2 hours') WHERE id=$value", run);
-        store.Attention.CheckOperatingLease(run);
+        store.Allowance.CheckOperatingLease(run);
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
         object progress = store.Queries.Get<ObjectiveProgressQuery, object>(

@@ -9,7 +9,7 @@ internal sealed class BrainLibrary(
     ICommandBus commands,
     IQueryBus queries,
     Catalog catalog,
-    DiscoveryCycle discovery,
+    DiscoveryAdministration discovery,
     BrainProfiles profiles,
     WorkflowLibrary library)
 {

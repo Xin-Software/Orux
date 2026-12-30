@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerAccounting;
+using static Orux.Application.Accounting.WeeklyAuthorization;
 
 namespace Orux.Application.ResourceQueries;
 

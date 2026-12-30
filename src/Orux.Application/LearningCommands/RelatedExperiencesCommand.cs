@@ -8,7 +8,7 @@ public sealed record RelatedExperiencesCommand(
     JsonObject Request) : ICommand<object?>;
 
 internal sealed class RelatedExperiencesHandler(
-    EffortHistory ledger) : ISyncCommandHandler<RelatedExperiencesCommand, object?>
+    ExperienceSearch ledger) : ISyncCommandHandler<RelatedExperiencesCommand, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(

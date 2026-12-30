@@ -9,7 +9,7 @@ internal sealed class ClaimHandler(
     IRunDispatchReader reader,
     IExecutionStore executionStore,
     IUsageStore usageStore,
-    LedgerAccounting accounting,
+    OperatingAllowance accounting,
     BudgetPolicy Budget,
     SessionCheckouts sessionCheckouts,
     Catalog Catalog,

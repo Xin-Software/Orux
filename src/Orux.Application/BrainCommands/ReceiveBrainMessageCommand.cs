@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.RunDispatch;
+using static Orux.Application.RunManagement.RunDispatch;
 
 namespace Orux.Application.BrainCommands;
 
@@ -13,7 +13,7 @@ internal sealed class ReceiveBrainMessageHandler(
     ICommitActions commit,
     GrantAuthority Access,
     BudgetPolicy Budget,
-    ConversationAttention Attention,
+    FocusSelection Attention,
     RunSignals runSignals,
     BrainInbox ledger)
     : ISyncCommandHandler<ReceiveBrainMessageCommand, BrainReceipt>

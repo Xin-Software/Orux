@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ConversationAttention;
+using static Orux.Application.Conversations.FocusHistory;
 
 namespace Orux.Application.BrainQueries;
 
@@ -7,20 +7,11 @@ public sealed record LimitsForAttentionQuery()
     : IQuery<AttentionLimit>;
 
 internal sealed class LimitsForAttentionHandler(
-    LimitsForAttentionReader reader) : ISyncQueryHandler<LimitsForAttentionQuery, AttentionLimit>
+    ConversationAttentionReader reader) : ISyncQueryHandler<LimitsForAttentionQuery, AttentionLimit>
 {
     /// <inheritdoc />
     public Result<AttentionLimit> Handle(
         LimitsForAttentionQuery query,
         CancellationToken cancellation) =>
-        Result<AttentionLimit>.Success(reader.Read(query));
-}
-
-internal sealed class LimitsForAttentionReader(IConversationReader conversationReader)
-{
-    internal AttentionLimit Read(LimitsForAttentionQuery message)
-    {
-        return conversationReader.LimitsForAttention()
-            .Select(r => new AttentionLimit(r.Contexts, r.Bytes)).Single();
-    }
+        Result<AttentionLimit>.Success(reader.Limits());
 }

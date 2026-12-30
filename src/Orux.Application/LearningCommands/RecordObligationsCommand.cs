@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Brain.BrainInbox;
 
 namespace Orux.Application.LearningCommands;
 
@@ -14,7 +14,7 @@ internal sealed class RecordObligationsHandler(
     ActivationReader activationReader,
     PromisesReader promisesReader,
 
-    PromiseLedger ledger)
+    CommitmentPlanning ledger)
     : ISyncCommandHandler<RecordObligationsCommand, object[]>
 {
     /// <inheritdoc />

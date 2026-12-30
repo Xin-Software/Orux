@@ -14,7 +14,7 @@ internal sealed class RecordPromiseHandler(
     IBrainStore brainStore,
     ICommitActions commit,
     RunSignals runSignals,
-    PromiseLedger ledger)
+    CommitmentPlanning ledger)
     : ISyncCommandHandler<RecordPromiseCommand, object>
 {
     /// <inheritdoc />

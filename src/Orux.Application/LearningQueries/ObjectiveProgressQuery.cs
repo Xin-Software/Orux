@@ -1,5 +1,5 @@
+using static Orux.Application.Exploration.DiscoveryEvents;
 using System.Text.Json;
-using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.LearningQueries;
 

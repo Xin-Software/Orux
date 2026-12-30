@@ -1,7 +1,7 @@
-using static Orux.Application.Ledger.DiscoveryCycle;
+using static Orux.Application.Recall.RelationshipHistory;
+using static Orux.Application.Exploration.LinkRevision;
 using System.Text.Json.Nodes;
 using Orux.Core;
-using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.DiscoveryCommands;
 
@@ -13,9 +13,9 @@ public sealed record RelateCommand(
     : ICommand<object>;
 
 internal sealed class RelateHandler(
-    MemoryRecallIndex Memory,
+    RelationshipHistory Memory,
     DiscoveryCycleReader discoveryReader,
-    DiscoveryCycle ledger)
+    LinkRevision ledger)
     : ISyncCommandHandler<RelateCommand, object>
 {
     /// <inheritdoc />
@@ -29,7 +29,7 @@ internal sealed class RelateHandler(
             throw new ApiError(422, "invalid_relationship");
         string kind = (string?)request["kind"] ?? "";
         string previous = (string?)request["previous"] ?? "";
-        if (kind != "none" && !RelationshipKind(kind))
+        if (kind != "none" && !ExchangeLink.ValidKind(kind))
             throw new ApiError(422, "invalid_relationship");
         LinkAssessment? review = message.Assessed ? Memory.Assessment(request, turns) : null;
         return Result<object>.Success(

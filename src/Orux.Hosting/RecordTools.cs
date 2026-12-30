@@ -8,10 +8,8 @@ namespace Orux.Hosting;
 internal sealed class RecordTools(
     ICommandBus commands,
     IQueryBus queries,
-    ConversationAttention focus,
-    PromiseLedger commitments,
-    DiscoveryCycle discovery,
-    EffortHistory effortQueries,
+    PredictionRequests commitments,
+    DiscoverySignals discovery,
     AttentionRecords attention,
     ExperienceRecords experience,
     ResourceInspection resources)
@@ -25,11 +23,12 @@ internal sealed class RecordTools(
         {
             "budget" => resources.InspectResources(item, true),
             "progress" => resources.InspectResources(item, false),
-            "task" => RecordJson.Encode(effortQueries.BrainTask(item, request)),
+            "task" => RecordJson.Encode(
+                commands.Send<BrainTaskCommand, object>(new(item, request)).Require()),
             "attend" => attention.Attend(item, settings, request),
             "investigate" => experience.Investigate(item, request),
             "compact" or "retire" =>
-                RecordJson.Encode(focus.ManageFocus(item, request, method == "retire")),
+                RecordJson.Encode(ManageFocus(item, request, method == "retire")),
             "compare" => RecordJson.Encode(commands.Send<RelatedExperiencesCommand, object?>(
                 new RelatedExperiencesCommand(item, request)).Require()),
             "forecast" => DecisionContracts.Evidence(
@@ -58,4 +57,20 @@ internal sealed class RecordTools(
                 new ExploreCommand(run, item, request)).Require()),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
+
+    private object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
+    {
+        string id = Fields.Key((string?)request["contextId"]);
+        long expected = (long?)request["expectedRevision"]
+            ?? throw new ApiError(422, "missing_revision");
+        string level = retire ? "retired" : (string?)request["level"] ?? "condensed";
+        if (!retire && level is not ("reduced" or "condensed"))
+            throw new ApiError(422, "invalid_representation");
+        string[] events = request["events"]?.Deserialize<string[]>() ?? [];
+        string summary = (string?)request["summary"] ?? "";
+        var replacement = new Replacement(id, expected, level, summary, events);
+        _ = commands.Send<CommitLearningCommand, StoredDocument[]>(
+            new CommitLearningCommand(item, [], replacement, null, null)).Require();
+        return new { contextId = id, revision = expected + 1, level };
+    }
 }

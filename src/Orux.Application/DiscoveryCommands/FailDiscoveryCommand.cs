@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.DiscoveryCycle;
+using static Orux.Application.Exploration.DiscoveryEvents;
 
 namespace Orux.Application.DiscoveryCommands;
 

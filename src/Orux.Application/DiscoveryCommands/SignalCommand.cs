@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.DiscoveryCycle;
+using static Orux.Application.Exploration.DiscoverySignals;
 using System.Text.Json.Nodes;
 using Orux.Core;
 

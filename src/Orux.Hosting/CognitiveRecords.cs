@@ -54,10 +54,10 @@ internal sealed class CognitiveRecords(
                 correction = "Choose finding, scope, uncertainty OR name, version, payload. "
                     + "Do not mix these forms. For a procedure use the payload schema below. "
                     + "For a revision include id and expectedRevision outside payload.",
-                procedureName = MemoryRecallIndex.ProcedureMemory,
+                procedureName = CueIndex.ProcedureMemory,
                 procedureVersion = 1,
-                payloadSchema = MemoryRecallIndex.CueDefinition(
-                    MemoryRecallIndex.ProcedureMemory).Schema,
+                payloadSchema = CueIndex.CueDefinition(
+                    CueIndex.ProcedureMemory).Schema,
             };
             return RecordJson.Encode(response);
         }

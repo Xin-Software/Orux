@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ConversationAttention;
+using static Orux.Application.Conversations.FocusHistory;
 
 namespace Orux.Application.BrainQueries;
 

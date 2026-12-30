@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.GrantAuthority;
+using static Orux.Application.Access.GrantAuthority;
 using Orux.Core;
 
 namespace Orux.Application.GrantCommands;

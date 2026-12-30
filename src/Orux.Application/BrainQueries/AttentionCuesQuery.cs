@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ConversationAttention;
+using static Orux.Application.Conversations.FocusHistory;
 
 namespace Orux.Application.BrainQueries;
 
@@ -7,7 +7,6 @@ public sealed record AttentionCuesQuery(string? Previous)
     : IQuery<object>;
 
 internal sealed class AttentionCuesHandler(
-    LimitsForAttentionReader limitsForAttentionReader,
     IConversationReader conversationReader,
     ConversationAttentionReader ledger)
     : ISyncQueryHandler<AttentionCuesQuery, object>
@@ -30,7 +29,7 @@ internal sealed class AttentionCuesHandler(
                 }).ToList();
         return Result<object>.Success(new
         {
-            limits = limitsForAttentionReader.Read(new LimitsForAttentionQuery()),
+            limits = ledger.Limits(),
             count = cues.FirstOrDefault()?.count ?? 0,
             bytes = cues.FirstOrDefault()?.bytes ?? 0,
             older = cues.FirstOrDefault()?.count > RecentSubjects

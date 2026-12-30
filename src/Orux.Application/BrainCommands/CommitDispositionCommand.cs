@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Brain.BrainInbox;
 
 namespace Orux.Application.BrainCommands;
 
@@ -11,12 +11,11 @@ internal sealed record CommitDispositionCommand(
 
 internal sealed class CommitDispositionHandler(
     IBrainStore brainStore,
-    ConversationAttention Attention,
-    LedgerConversation Conversation,
+    ConversationSettlement conversation,
+    OperatingAllowance allowance,
     ProcedureAuthorityReader authorityReader,
     DecisionJournal Journal,
-    DiscoveryQueue discoveryQueue,
-    BrainDispositionStore ledger)
+    DiscoveryQueue discoveryQueue)
     : ISyncCommandHandler<CommitDispositionCommand, bool>
 {
     /// <inheritdoc />
@@ -32,16 +31,11 @@ internal sealed class CommitDispositionHandler(
             disposition.Wake,
             pending.EventId);
         BrainConfig config = brainStore.RequireBrain();
-        if (disposition.Reply is { } answer && ledger.RetainEpisode(pending, run))
-            Attention.RecordEpisode(pending, answer, run.State == "completed");
-        if (disposition.State == "handled" && disposition.Reply != null
-            && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
-            Attention.RecordDialogue(pending, run.WorkflowVersion);
-        Conversation.CommitCheckpoint(pending);
+        conversation.Settle(pending, run, disposition, config.Settings.HistoryLimit);
         if (!authorityReader.ProcedureCommitted(run.RunId))
             Journal.ApplyCommitments(pending, disposition);
         if (disposition.State == "deferred")
-            Attention.CheckOperatingLease(run.RunId);
+            allowance.CheckOperatingLease(run.RunId);
         discoveryQueue.OfferExperience(pending, disposition);
         brainStore.ClearDecision(run.RunId);
         if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)

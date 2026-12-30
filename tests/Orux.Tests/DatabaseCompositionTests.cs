@@ -101,7 +101,7 @@ public sealed class DatabaseCompositionTests
             Assert.Same(service, secondHost.GetRequiredService(type));
             Assert.NotSame(service, separate.GetRequiredService(type));
         }
-        Assert.Null(services.GetService<Func<DiscoveryCycle>>());
+        Assert.Null(services.GetService<Func<DiscoveryAdministration>>());
         Assert.Same(database.Access, services.GetRequiredService<GrantAuthority>());
         Assert.Same(database.Sessions, services.GetRequiredService<ISessionStore>());
         Assert.Same(database.Admission, services.GetRequiredService<IRunAdmission>());

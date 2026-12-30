@@ -1,5 +1,5 @@
-using static Orux.Application.Ledger.EffortHistory;
-using static Orux.Application.Ledger.DiscoveryCycle;
+using static Orux.Application.Learning.EffortComparison;
+using static Orux.Application.Exploration.DiscoveryEvents;
 
 namespace Orux.Application.LearningQueries;
 
@@ -11,31 +11,37 @@ public sealed record ComparableEffortQuery(
     bool Compact)
     : IQuery<object?>;
 
-internal sealed class ComparableEffortHandler(
-    IDiscoveryReader discoveryReader,
-    ActivationReader activationReader,
-    IBrainReader brainReader,
-    EffortHistoryReader ledger)
+internal sealed class ComparableEffortHandler(ComparableEffortReader reader)
     : ISyncQueryHandler<ComparableEffortQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(ComparableEffortQuery message, CancellationToken cancellation)
+        => Result<object?>.Success(reader.Read(message));
+}
+
+internal sealed class ComparableEffortReader(
+    IDiscoveryReader discoveryReader,
+    ActivationReader activationReader,
+    IBrainReader brainReader,
+    EffortHistoryReader ledger)
+{
+    internal object? Read(ComparableEffortQuery message)
     {
         BrainReceipt item = message.Item;
         if (!ledger.CanCompareEffort(
             item) || brainReader.RequireBrain().Settings.RecallLimit <= 0)
-            return Result<object?>.Success(null);
+            return null;
         if (message.Compact
             && activationReader.Read(new ActivationQuery(item.RunId!)).Item3)
-            return Result<object?>.Success(null);
+            return null;
         HashSet<string> terms = EffortTerms(message.Query);
         if (terms.Count == 0)
-            return Result<object?>.Success(null);
+            return null;
         bool discovery = IsDiscovery(item.EventId);
         string? origin = discovery ? discoveryReader.ReadDiscoveryOrigin(
             DiscoveryItem(item.EventId)) : item.EventId;
         if (origin == null)
-            return Result<object?>.Success(null);
+            return null;
         string profile = discovery
             ? discoveryReader.ReadOriginProfile(item.RunId!) ?? "none"
                 : brainReader.ReadCommandProfile(item.RunId!) ?? "none";
@@ -48,8 +54,7 @@ internal sealed class ComparableEffortHandler(
             .Where(HasMeasuredWork)
             .ToArray();
         if (samples.Length == 0)
-            return Result<object?>.Success(null);
-        return Result<object?>.Success(
-            message.Compact ? SummariseExperience(samples) : DescribeEffort(samples));
+            return null;
+        return message.Compact ? SummariseExperience(samples) : DescribeEffort(samples);
     }
 }

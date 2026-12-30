@@ -8,7 +8,6 @@ namespace Orux.Hosting;
 internal sealed class RecallRecords(
     ICommandBus commands,
     IQueryBus queries,
-    MemoryRecallIndex memories,
     BrainStimulus stimuli,
     DocumentRequests documents,
     ProcedureChanges procedures)
@@ -75,7 +74,7 @@ internal sealed class RecallRecords(
                 queries.Get<FindAssessmentsQuery, List<Assessment>>(new(query)).Require(),
                 JsonSerializerOptions.Web);
         string result = evidence.ToJsonString();
-        memories.RecordRecall(item, result, sources);
+        _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
     }
 

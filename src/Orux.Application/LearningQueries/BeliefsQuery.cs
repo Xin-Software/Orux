@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.BeliefRevision;
+using static Orux.Application.Learning.BeliefRevision;
 using System.Text.Json;
 
 namespace Orux.Application.LearningQueries;

@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerAccounting;
+using static Orux.Application.Accounting.WeeklyAuthorization;
 using Orux.Core;
 
 namespace Orux.Application.ResourceCommands;
@@ -14,8 +14,10 @@ internal sealed record ReserveAttemptCommand(
 internal sealed class ReserveAttemptHandler(
     Catalog catalog,
     IUsageStore usageStore,
-    IExecutionChanges changes,
-    LedgerAccounting ledger)
+    IEventSink events,
+    WeeklyAuthorization weekly,
+    OperatingAllowance allowance,
+    UsageAdmission admission)
     : ISyncCommandHandler<ReserveAttemptCommand, ModelReservation>
 {
     /// <inheritdoc />
@@ -30,21 +32,21 @@ internal sealed class ReserveAttemptHandler(
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
-        (string? provider, string? model) = ledger.ReadModelBinding(run, visit);
+        (string? provider, string? model) = admission.ReadModelBinding(run, visit);
         BudgetModel? tariff = null;
         long period = 0;
-        if (ledger.Limits.Weekly is { } policy)
+        if (admission.Limits.Weekly is { } policy)
         {
-            if (policy.Operating && !ledger.AdmitOperating(run))
+            if (policy.Operating && !allowance.AdmitOperating(run))
                 throw new InvalidOperationException(BudgetPolicy.HeldReason);
-            (period, tariff, output) = ledger.Authorize(
+            (period, tariff, output) = weekly.Authorize(
                 policy,
                 provider,
                 model,
                 output);
             inputCap = tariff.InputBound;
         }
-        OutputLimit effective = ledger.CheckReservation(
+        OutputLimit effective = admission.CheckReservation(
             run,
             inputCap,
             output,
@@ -60,7 +62,6 @@ internal sealed class ReserveAttemptHandler(
             provider,
             model,
             effective.Source);
-        ledger.RecordWindow(run, visit, id, output);
         if (tariff != null)
             usageStore.ReserveWeeklyCharge(
                 id,
@@ -68,15 +69,42 @@ internal sealed class ReserveAttemptHandler(
                 tariff.PriceVersion,
                 Rate(tariff.InputPerMillion),
                 Rate(tariff.OutputPerMillion));
-        if (ledger.Limits.Weekly is { Operating: true } terms)
+        if (admission.Limits.Weekly is { Operating: true } terms)
             usageStore.RecordOperatingPeriod(
                 period,
                 terms.OperatingTokens,
                 (long?)(terms.OperatingGbp * Scale));
-        ledger.CaptureModelEvidence(id, "request", prompt);
-        ledger.ComparePrompt(id, run, provider, model, prompt);
-        ledger.TraceRecall(run, id, prompt);
-        changes.SharedCallBudgetChanged(run);
+        events.Raise(new AttemptReserved(id, run, visit, output, provider, model, prompt));
         return Result<ModelReservation>.Success(new ModelReservation(id, effective));
+    }
+}
+
+// Retain the requested window before any cumulative limit narrows the output.
+internal sealed record AttemptReserved(
+    string Id,
+    string Run,
+    string? Visit,
+    OutputLimit Output,
+    string? Provider,
+    string? Model,
+    IReadOnlyList<PromptPart>? Prompt) : DomainEvent;
+
+internal sealed class RecordAttemptEvidenceHandler(
+    RequestWindow window,
+    ModelEvidenceCapture evidence,
+    PromptHistory prompts,
+    RecallTracking recall,
+    IExecutionChanges changes)
+    : ISyncEventHandler<AttemptReserved>
+{
+    /// <inheritdoc />
+    public Result<Unit> Handle(AttemptReserved item, CancellationToken cancellation)
+    {
+        window.RecordWindow(item.Run, item.Visit, item.Id, item.Output);
+        evidence.CaptureModelEvidence(item.Id, "request", item.Prompt);
+        prompts.ComparePrompt(item.Id, item.Run, item.Provider, item.Model, item.Prompt);
+        recall.TraceRecall(item.Run, item.Id, item.Prompt);
+        changes.SharedCallBudgetChanged(item.Run);
+        return Result<Unit>.Success(default);
     }
 }

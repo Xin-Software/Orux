@@ -13,6 +13,26 @@ public sealed record UsageAttempt(string Run, string Id, string State)
             throw new InvalidOperationException("settlement_conflict");
         return State == "settled";
     }
+
+    /// <summary>Checks cumulative reservations and returns the remaining output ceiling.</summary>
+    public static int? OutputCeiling(
+        int? inputLimit,
+        int? outputLimit,
+        long chargedInput,
+        long chargedOutput,
+        int input,
+        int? requested,
+        bool allowReduction)
+    {
+        if (chargedInput + input > inputLimit)
+            throw new InvalidOperationException("input_budget_limit");
+        if (outputLimit is not { } budget)
+            return null;
+        long remaining = budget - chargedOutput;
+        if (remaining <= 0 || (!allowReduction && requested > remaining))
+            throw new InvalidOperationException("output_budget_limit");
+        return (int)remaining;
+    }
 }
 
 /// <summary>Captures the reported token counts including cache details.</summary>

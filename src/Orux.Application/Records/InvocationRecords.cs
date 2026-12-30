@@ -1,0 +1,55 @@
+namespace Orux.Application.Records;
+
+internal sealed partial class ExecutionRecords
+{
+    /// <summary>Pages through recorded model calls for the run.</summary>
+    public RecordPage<ModelInvocationRecord> ModelInvocations(
+        string owner,
+        string run,
+        string? after = null,
+        int limit = 50) =>
+        queries.Get<ModelInvocationsQuery, RecordPage<ModelInvocationRecord>>(
+            new ModelInvocationsQuery(owner, run, after, limit)).Require();
+
+    /// <summary>Pages through registered tool calls and child workflow calls.</summary>
+    public RecordPage<ToolInvocationRecord> ToolInvocations(
+        string owner,
+        string run,
+        string? after = null,
+        int limit = 50) =>
+        queries.Get<ToolInvocationsQuery, RecordPage<ToolInvocationRecord>>(
+            new ToolInvocationsQuery(owner, run, after, limit)).Require();
+
+    /// <summary>Returns the available evidence for one tool invocation.</summary>
+    public ToolValueEvidence ToolEvidence(string owner, string run, string invocation) =>
+        queries.Get<ToolEvidenceQuery, ToolValueEvidence>(
+            new ToolEvidenceQuery(owner, run, invocation)).Require();
+
+    // Table and key are compile-time call-site constants, never request values.
+
+    internal static ToolInvocationRecord ReadToolInvocation(ToolInvocationProjection row)
+    {
+        bool intent = row.Intent;
+        bool done = row.Done;
+        bool approved = row.Approved;
+        bool interrupted = row.RunState is "uncertain" or "interrupted";
+        bool pending = interrupted && !done && (intent || approved);
+        return new(
+            row.Id,
+            row.Run,
+            row.Visit,
+            row.Tool,
+            row.Status,
+            row.Started,
+            row.Settled,
+            intent,
+            done || row.Settled is not null && !intent && !approved,
+            row.Status == "uncertain" || pending,
+            approved,
+            row.EvidenceAvailability,
+            row.Kind,
+            row.Child,
+            row.CallKey,
+            row.ModelAttempt);
+    }
+}

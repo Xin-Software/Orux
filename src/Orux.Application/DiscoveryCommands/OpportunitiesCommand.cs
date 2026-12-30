@@ -1,5 +1,5 @@
-using static Orux.Application.Ledger.DiscoveryCycle;
-using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Exploration.DiscoverySignals;
+using static Orux.Application.Brain.BrainInbox;
 
 namespace Orux.Application.DiscoveryCommands;
 

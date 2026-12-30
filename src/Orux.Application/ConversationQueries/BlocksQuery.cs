@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerConversation;
+using static Orux.Application.Conversations.ConversationBlocks;
 
 namespace Orux.Application.ConversationQueries;
 

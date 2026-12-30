@@ -170,6 +170,10 @@ class AnalyzerTests(unittest.TestCase):
             "Ungoverned": "class Tool { void M(Orux.Tools.MxcProvider p) => p.Dispatch(); }",
             "Bypass": "class Tool { void M(Orux.Tools.MxcProvider p) => p.Execute(); }",
             "Admission": "class A { object M() => new Orux.Application.RunCommands.AdmitRun(); }",
+            "Settlement": (
+                "class Tool { void M(Orux.Application.ToolExecution.ToolOperations t)"
+                " => t.SettleProcess(); }"
+            ),
             "Workflow": "class Tool { void M(Orux.Core.IRunAdmission a) => a.Admit(); }",
             "Elsa": "class Tool { void M(Elsa.Workflows.IWorkflowClient c) => c.RunInstanceAsync(); }",
         }
@@ -177,6 +181,9 @@ class AnalyzerTests(unittest.TestCase):
                 namespace Microsoft.Mxc.Sdk.V1 { static class MxcContainer { public static void Spawn() {} } }
                 namespace Orux.Tools { class MxcProvider { public void Execute() {} public void Dispatch() {} } }
                 namespace Orux.Application.RunCommands { class AdmitRun {} }
+                namespace Orux.Application.ToolExecution {
+                    class ToolOperations { public void SettleProcess() {} }
+                }
                 namespace Orux.Core { interface IRunAdmission { void Admit(); } }
                 namespace Elsa.Workflows { interface IWorkflowClient { void RunInstanceAsync(); } }
             """, success=False)

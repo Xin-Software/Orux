@@ -35,7 +35,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),
                     obligation =
                         kind == "prediction" ?
-                            context.GetRequiredService<PromiseLedger>().ReviewDetails(
+                            context.GetRequiredService<CommitmentReviews>().ReviewDetails(
                         queries.Get<ExperimentReferenceQuery, string?>(
                             new ExperimentReferenceQuery(item)).Require() ?? item.EventId) : null,
                 });

@@ -1,0 +1,48 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Application.Access;
+
+public sealed partial class GrantAuthority
+{
+    /// <summary>Reloads execution environments.</summary>
+    public void RefreshEnvironments() =>
+        Catalog.Access.RefreshEnvironments?.Invoke(PublishEnvironments);
+
+    private void PublishEnvironments(ExecutionResources next)
+    {
+        lock (synchronization.Sync)
+        {
+            if (Catalog.Access.Execution.Entries.Any(
+                p => next.Entries.GetValueOrDefault(p.Key)?.Revision != p.Value.Revision))
+                throw new InvalidDataException("Execution resource changed.");
+            string revision = Catalog.RevisionWith(next.Entries.Values);
+            _ = commands.Send<PublishEnvironmentsCommand, int>(
+            new PublishEnvironmentsCommand(next, revision)).Require();
+            Catalog.PublishEnvironments(next, revision);
+        }
+    }
+
+    internal int RecoverEnvironments()
+    {
+        return RecordEnvironments(Catalog.Access.Execution, Catalog.RunPolicyRevision);
+    }
+
+    // An administrator can add an environment just before a shutdown. Reconstruct the
+    // last catalog with current revisions so any other policy change still fails closed.
+    internal int RecordEnvironments(ExecutionResources next, string revision)
+    {
+        if (executionData.ReadRecordEnvironments() is string json)
+        {
+            HashSet<string> prior = JsonSerializer.Deserialize<HashSet<string>>(json)!;
+            if (prior.Count < next.Restricted.Count && prior.IsSubsetOf(next.Restricted))
+            {
+                string previous = Catalog.RevisionWith(
+                    next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
+                executionData.RecordEnvironmentChanges(revision, previous);
+            }
+        }
+        return executionData.RecordEnvironments(
+                   JsonSerializer.Serialize(next.Restricted));
+    }
+}

@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.PersonalLearning;
+using static Orux.Application.Learning.PersonalLearning;
 using Orux.Core;
 
 namespace Orux.Application.MemoryQueries;

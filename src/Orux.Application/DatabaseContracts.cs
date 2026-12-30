@@ -47,9 +47,7 @@ public abstract partial class ApplicationLedger
     /// <summary>Gets the events.</summary>
     public EventIngressStore Events => Resolve<EventIngressStore>();
     internal WorkflowCalls Calls => Resolve<WorkflowCalls>();
-    internal EffortHistory Effort => Resolve<EffortHistory>();
-    internal MemoryRecallIndex Memory => Resolve<MemoryRecallIndex>();
-    internal ConversationAttention Attention => Resolve<ConversationAttention>();
-    internal DiscoveryCycle Discovery => Resolve<DiscoveryCycle>();
-    internal LedgerConversation Conversation => Resolve<LedgerConversation>();
+    internal ReminderSelection Memory => Resolve<ReminderSelection>();
+    internal OperatingAllowance Allowance => Resolve<OperatingAllowance>();
+    internal DiscoverySignals Discovery => Resolve<DiscoverySignals>();
 }

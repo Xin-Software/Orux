@@ -7,7 +7,7 @@ internal sealed record InstallDiscoveryCommand(
     string? Intake)
     : ICommand<int>;
 
-internal sealed class InstallDiscoveryHandler(DiscoveryCycle ledger)
+internal sealed class InstallDiscoveryHandler(DiscoveryConfiguration ledger)
     : ISyncCommandHandler<InstallDiscoveryCommand, int>
 {
     /// <inheritdoc />

@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ConversationAttention;
+using static Orux.Application.Conversations.FocusHistory;
 using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
@@ -9,9 +9,9 @@ public sealed record LimitAttentionCommand(long Contexts, long Bytes)
 
 internal sealed class LimitAttentionHandler(
     DecisionJournal journal,
-    LimitsForAttentionReader limitsForAttentionReader,
+    ConversationAttentionReader reader,
     IConversationStore conversationStore,
-    ConversationAttention ledger)
+    AttentionCapacity ledger)
     : ISyncCommandHandler<LimitAttentionCommand, AttentionLimit>
 {
     /// <inheritdoc />
@@ -25,6 +25,6 @@ internal sealed class LimitAttentionHandler(
         ledger.FitAttention(null);
         journal.CapacityChanged();
         return Result<AttentionLimit>.Success(
-            limitsForAttentionReader.Read(new LimitsForAttentionQuery()));
+            reader.Limits());
     }
 }

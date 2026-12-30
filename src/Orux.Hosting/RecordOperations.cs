@@ -26,7 +26,7 @@ internal sealed class RecordOperations(
             return await Settle(item, input, "integration");
         if (external)
             return Integration(method, input, item, settings);
-        if (DiscoveryCycle.IsDiscovery(item.EventId))
+        if (DiscoveryEvents.IsDiscovery(item.EventId))
         {
             string? result = await DiscoveryRecord(item, method, input);
             if (result != null)
@@ -54,7 +54,7 @@ internal sealed class RecordOperations(
         if (method == "settle" && queries.Get<ExperimentReferenceQuery, string?>(
             new ExperimentReferenceQuery(item)).Require() != null)
             return await Settle(item, input, "prediction");
-        if (method == "settle" || !DiscoveryCycle.DiscoveryMethod(method))
+        if (method == "settle" || !DiscoveryConfiguration.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
         if (method is "history" or "discoveryGraph")
         {

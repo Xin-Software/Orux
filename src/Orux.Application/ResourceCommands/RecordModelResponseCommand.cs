@@ -11,7 +11,7 @@ internal sealed record RecordModelResponseCommand(
 internal sealed class RecordModelResponseHandler(
     IUsageStore usageStore,
     IExecutionChanges changes,
-    LedgerAccounting ledger)
+    ModelEvidenceCapture ledger)
     : ISyncCommandHandler<RecordModelResponseCommand, int>
 {
     /// <inheritdoc />

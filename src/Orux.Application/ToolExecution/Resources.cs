@@ -1,0 +1,21 @@
+using Orux.Core;
+
+namespace Orux.Application.ToolExecution;
+
+internal sealed partial class ToolOperations
+{
+    /// <summary>Marks the run record changed after a resource selection falls back.</summary>
+    public void RecordSelectionFallback(string run) =>
+        _ = commands.Send<RecordSelectionFallbackCommand, int>(
+            new RecordSelectionFallbackCommand(run)).Require();
+
+    /// <summary>Records a resolved resource and pins applicable provider revisions.</summary>
+    public void RecordResource(string run, Resource resource) =>
+        _ = commands.Send<RecordResourceCommand, int>(
+            new RecordResourceCommand(run, resource)).Require();
+
+    /// <summary>Lists resource resolutions for a run belonging to the supplied owner.</summary>
+    public List<object> Resolved(string owner, string run) =>
+        queries.Get<ResolvedQuery, List<object>>(
+            new ResolvedQuery(owner, run)).Require();
+}

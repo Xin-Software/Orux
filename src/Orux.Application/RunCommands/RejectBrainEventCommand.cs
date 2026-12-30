@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Brain.BrainInbox;
 
 namespace Orux.Application.RunCommands;
 

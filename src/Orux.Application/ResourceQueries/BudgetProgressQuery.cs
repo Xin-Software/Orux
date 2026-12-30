@@ -1,5 +1,5 @@
-using static Orux.Application.Ledger.BrainInbox;
-using static Orux.Application.Ledger.ReflectionEvidence;
+using static Orux.Application.Brain.BrainInbox;
+using static Orux.Application.Learning.ReflectionEvidence;
 
 namespace Orux.Application.ResourceQueries;
 

@@ -1,5 +1,5 @@
+using static Orux.Application.Conversations.FocusHistory;
 using System.Text.RegularExpressions;
-using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Hosting;
 
@@ -13,7 +13,7 @@ internal sealed partial class LocalRecords
             return "";
         string? previous = queries.Get<PreviousSubjectQuery, string?>(
             new PreviousSubjectQuery(item.ConversationId)).Require();
-        List<ConversationAttention.Focus> contexts =
+        List<FocusHistory.Focus> contexts =
             queries.Get<WorkingContextsQuery, List<Focus>>(
                 new WorkingContextsQuery(Previous: previous)).Require();
         if (contexts.Count == 0)

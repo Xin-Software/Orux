@@ -1,5 +1,5 @@
+using static Orux.Application.Conversations.FocusHistory;
 using Orux.Application;
-using static Orux.Application.Ledger.ConversationAttention;
 using System.Text.Json;
 using Orux.Core;
 using System.Text.Json.Nodes;

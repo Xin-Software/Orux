@@ -1,5 +1,5 @@
+using static Orux.Application.Conversations.FocusHistory;
 using Orux.Application;
-using static Orux.Application.Ledger.ConversationAttention;
 using Orux.Core;
 using System.Text.Json.Nodes;
 
@@ -8,7 +8,7 @@ namespace Orux.Hosting;
 internal sealed class HistoryRecords(
     ICommandBus commands,
     IQueryBus queries,
-    PromiseLedger commitments,
+    CommitmentReviews commitments,
     DocumentRequests documents)
 {
     internal async Task<string> History(
@@ -19,7 +19,7 @@ internal sealed class HistoryRecords(
     {
         if (request["reflect"] is not { } id)
             return "";
-        ConversationAttention.HistoryPage page = queries.Get<ContextHistoryQuery, HistoryPage>(
+        FocusHistory.HistoryPage page = queries.Get<ContextHistoryQuery, HistoryPage>(
             new ContextHistoryQuery(
                 id.GetValue<string>(),
                 PendingOnly: true,

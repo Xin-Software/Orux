@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ConversationAttention;
+using static Orux.Application.Conversations.FocusHistory;
 
 namespace Orux.Application.ConversationCommands;
 
@@ -7,7 +7,7 @@ public sealed record ReviewFocusCommand(Replacement Replacement)
     : ICommand<List<Focus>>;
 
 internal sealed class ReviewFocusHandler(ConversationAttentionReader attentionReader,
-    ConversationAttention ledger)
+    FocusReplacement ledger)
     : ISyncCommandHandler<ReviewFocusCommand, List<Focus>>
 {
     /// <inheritdoc />

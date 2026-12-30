@@ -1,5 +1,5 @@
-using static Orux.Application.Ledger.DiscoveryCycle;
-using static Orux.Application.Ledger.MemoryRecallIndex;
+using static Orux.Application.Exploration.DiscoveryEvents;
+using static Orux.Application.Recall.CueIndex;
 
 namespace Orux.Application.LearningQueries;
 

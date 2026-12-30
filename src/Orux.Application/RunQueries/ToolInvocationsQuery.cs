@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ExecutionRecords;
+using static Orux.Application.Records.ExecutionRecords;
 using Orux.Core;
 
 namespace Orux.Application.RunQueries;

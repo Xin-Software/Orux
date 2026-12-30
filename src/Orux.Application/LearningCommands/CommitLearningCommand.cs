@@ -15,7 +15,7 @@ public sealed record CommitLearningCommand(
 
 internal sealed class CommitLearningHandler(
     ActivationReader activationReader,
-    ConversationAttention Attention,
+    FocusReplacement Attention,
     LearningChanges ledger)
     : ISyncCommandHandler<CommitLearningCommand, StoredDocument[]>
 {

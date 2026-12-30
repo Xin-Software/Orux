@@ -1,5 +1,5 @@
+using static Orux.Application.Conversations.FocusHistory;
 using Orux.Application;
-using static Orux.Application.Ledger.ConversationAttention;
 using System.Text.Json;
 using Orux.Core;
 
@@ -8,7 +8,6 @@ namespace Orux.Hosting;
 internal sealed class ContextRequests(
     ICommandBus commands,
     IQueryBus queries,
-    ConversationAttention focus,
     CoordinationRequests coordination)
 {
     internal object Contexts(string method, JsonElement data)
@@ -46,10 +45,11 @@ internal sealed class ContextRequests(
                         Fields.Number(data, "detailBytes", -1))).Require();
             case "brain/focus":
                 Fields.Object(data, "conversationId", "contextId", "objective");
-                return focus.FocusConversation(
-                    Fields.Key(BrainFields.Required(data, "conversationId", 128)),
-                    Fields.Key(BrainFields.Required(data, "contextId", 128)),
-                    BrainFields.Required(data, "objective", 256));
+                return commands.Send<FocusConversationCommand, object>(
+                    new(
+                        Fields.Key(BrainFields.Required(data, "conversationId", 128)),
+                        Fields.Key(BrainFields.Required(data, "contextId", 128)),
+                        BrainFields.Required(data, "objective", 256))).Require();
             case "brain/context-history":
                 Fields.Object(data, "contextId", "after", "archive");
                 return queries.Get<ContextHistoryQuery, HistoryPage>(

@@ -1,6 +1,6 @@
-using static Orux.Application.Ledger.BeliefRevision;
+using static Orux.Application.Learning.BeliefRevision;
 using Orux.Core;
-using static Orux.Application.Ledger.RunDispatch;
+using static Orux.Application.RunManagement.RunDispatch;
 
 namespace Orux.Application.LearningCommands;
 

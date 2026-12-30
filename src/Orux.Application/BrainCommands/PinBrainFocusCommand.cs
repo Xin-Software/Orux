@@ -3,7 +3,7 @@ namespace Orux.Application.BrainCommands;
 internal sealed record PinBrainFocusCommand(BrainReceipt Next)
     : ICommand<bool>;
 
-internal sealed class PinBrainFocusHandler(ConversationAttention attention)
+internal sealed class PinBrainFocusHandler(FocusSelection attention)
     : ISyncCommandHandler<PinBrainFocusCommand, bool>
 {
     /// <inheritdoc />

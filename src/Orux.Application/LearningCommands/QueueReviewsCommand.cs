@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ReviewQueue;
+using static Orux.Application.Commitments.ReviewQueue;
 
 namespace Orux.Application.LearningCommands;
 

@@ -8,5 +8,10 @@ public sealed record ExchangeLink(long Newer, long Older, string Kind, long Revi
         previous == Kind && (expected == null || expected == Revision);
 
     /// <summary>Rejects removal of a missing relationship.</summary>
-    public bool CanChangeTo(string kind) => kind != "none" || Kind != "none";
+    public bool CanChangeTo(string kind) =>
+        kind == "none" ? Kind != "none" : ValidKind(kind);
+
+    /// <summary>Lists the kinds that can connect two exchanges.</summary>
+    public static bool ValidKind(string kind) =>
+        kind is "supersedes" or "supports" or "contradicts" or "related";
 }

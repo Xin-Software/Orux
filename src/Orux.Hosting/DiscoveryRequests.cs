@@ -8,7 +8,7 @@ internal sealed class DiscoveryRequests(
     ICommandBus commands,
     IQueryBus queries,
     BudgetPolicy budget,
-    DiscoveryCycle discovery,
+    DiscoveryAdministration discovery,
     BrainLibrary templates,
     ContextRequests contextRequests)
 {

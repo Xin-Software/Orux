@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.ExecutionRecords;
+using static Orux.Application.Records.ExecutionRecords;
 
 namespace Orux.Application.RunQueries;
 

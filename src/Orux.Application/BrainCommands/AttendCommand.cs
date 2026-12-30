@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Brain.BrainInbox;
 
 namespace Orux.Application.BrainCommands;
 
@@ -13,7 +13,7 @@ public sealed record AttendCommand(
     : ICommand<object?>;
 
 internal sealed class AttendHandler(
-    ConversationAttention Attention,
+    FocusSelection Attention,
     HasExplicitRouteReader hasExplicitRouteReader,
     AttentionReader attentionReader,
     IConversationStore conversationStore)

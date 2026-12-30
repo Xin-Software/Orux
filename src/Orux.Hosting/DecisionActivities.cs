@@ -114,7 +114,8 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
                 stage = "prediction",
                 source = "discovery",
                 eventId = reference,
-                obligation = context.GetRequiredService<PromiseLedger>().ReviewDetails(reference),
+                obligation =
+                    context.GetRequiredService<CommitmentReviews>().ReviewDetails(reference),
             });
         return ValueTask.FromResult((evidence, "review"));
     }

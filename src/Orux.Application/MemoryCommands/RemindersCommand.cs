@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.MemoryRecallIndex;
+using static Orux.Application.Recall.ReminderSelection;
 
 namespace Orux.Application.MemoryCommands;
 
@@ -13,8 +13,8 @@ internal sealed record RemindersCommand(
     : ICommand<List<Reminder>>;
 
 internal sealed class RemindersHandler(
-    EffortHistory Effort,
-    MemoryRecallIndex ledger)
+    ExperienceSources Effort,
+    ReminderPresentation ledger)
     : ISyncCommandHandler<RemindersCommand, List<Reminder>>
 {
     /// <inheritdoc />

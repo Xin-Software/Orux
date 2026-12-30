@@ -8,7 +8,7 @@ namespace Orux.Hosting;
 internal sealed class ExperienceRecords(
     ICommandBus commands,
     IQueryBus queries,
-    MemoryRecallIndex memories)
+    ReminderSelection memories)
 {
     internal void AddExperience(
         JsonObject view,
@@ -91,7 +91,7 @@ internal sealed class ExperienceRecords(
     {
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view);
-        List<MemoryRecallIndex.Reminder> reminders = memories.Reminders(item, situation, available);
+        List<ReminderSelection.Reminder> reminders = memories.Reminders(item, situation, available);
         if (reminders.Count != 0)
             view["reminders"] = JsonSerializer.SerializeToNode(
                 reminders,

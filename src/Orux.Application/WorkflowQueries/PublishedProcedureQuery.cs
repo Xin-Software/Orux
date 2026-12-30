@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.ProcedureAuthority;
+using static Orux.Application.WorkflowExecution.ProcedureAuthority;
 using Orux.Core;
 
 namespace Orux.Application.WorkflowQueries;

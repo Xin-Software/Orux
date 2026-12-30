@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainInbox;
-using static Orux.Application.Ledger.ToolOperations;
+using static Orux.Application.Brain.BrainInbox;
+using static Orux.Application.ToolExecution.ToolOperations;
 
 namespace Orux.Application.LearningCommands;
 
@@ -16,7 +16,7 @@ internal sealed class ForecastHandler(
     ActivationReader activationReader,
     IExecutionStore executionStore,
     IPromiseStore promiseStore,
-    PromiseLedger ledger)
+    CommitmentPlanning ledger)
     : ISyncCommandHandler<ForecastCommand, object>
 {
     /// <inheritdoc />

@@ -7,7 +7,7 @@ public sealed record EvaluatePromiseCommand(string Id, string Outcome)
 internal sealed class EvaluatePromiseHandler(
     PromisesReader promisesReader,
     ExperimentReviews learning,
-    PromiseLedger ledger)
+    CommitmentSettlement ledger)
     : ISyncCommandHandler<EvaluatePromiseCommand, object>
 {
     /// <inheritdoc />

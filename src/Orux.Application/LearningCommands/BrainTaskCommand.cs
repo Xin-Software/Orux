@@ -1,21 +1,27 @@
+using static Orux.Application.Brain.BrainInbox;
 using System.Text.Json.Nodes;
 using Orux.Core;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record BrainTaskCommand(
+/// <summary>Finds or updates an operator task.</summary>
+public sealed record BrainTaskCommand(
     BrainReceipt Item,
     JsonObject Request)
     : ICommand<object>;
 
-internal sealed class BrainTaskHandler(EffortHistoryReader effortReader,
-    EffortHistory ledger)
+internal sealed class BrainTaskHandler(
+    EffortHistoryReader effortReader,
+    TaskHistory history,
+    TaskTracking tracking)
     : ISyncCommandHandler<BrainTaskCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BrainTaskCommand message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
+        if (!IsOperatorEvent(item.EventId))
+            throw new ApiError(403, "operator_required");
         JsonObject request = message.Request;
         if (!effortReader.CanCompareEffort(item))
             throw new ApiError(409, "brain_changed");
@@ -25,11 +31,11 @@ internal sealed class BrainTaskHandler(EffortHistoryReader effortReader,
             if (request.Any(field => field.Key != "search"))
                 throw new ApiError(422, "task_id_required");
             return Result<object>.Success(
-                ledger.SearchTasks(item, (string?)request["search"] ?? ""));
+                history.SearchTasks(item, (string?)request["search"] ?? ""));
         }
         string task = Fields.Key(id);
         if (request.Count > 1)
-            ledger.TrackTask(item, task, request);
-        return Result<object>.Success(ledger.TaskSamples("", task));
+            tracking.TrackTask(item, task, request);
+        return Result<object>.Success(history.TaskSamples("", task));
     }
 }

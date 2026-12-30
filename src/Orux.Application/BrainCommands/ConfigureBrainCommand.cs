@@ -14,7 +14,7 @@ public sealed record ConfigureBrainCommand(
 internal sealed class ConfigureBrainHandler(
     IBrainStore brainStore,
     ICommitActions commit,
-    DiscoveryCycle Discovery,
+    DiscoveryConfiguration Discovery,
     RunSignals runSignals,
     BrainConfiguration ledger)
     : ISyncCommandHandler<ConfigureBrainCommand, int>

@@ -45,7 +45,7 @@ public abstract partial class ApplicationLedger : IDisposable
             signals = Resolve<RunSignals>();
             storage.Initialize(
                 Catalog.Access.Owner,
-                Memory.IndexDialogueLinks,
+                Resolve<DialogueIndex>().IndexDialogueLinks,
                 Resolve<SessionCheckouts>().ReleaseIfIdle,
                 Catalog.Access.RefreshEnvironments == null ? null : Access.RecoverEnvironments);
             Active.CancellationSettled += signals.Wake;

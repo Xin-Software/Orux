@@ -19,11 +19,11 @@ public sealed class AssociativeRecallTests : IDisposable
     [Fact]
     public void HistoricalSpread()
     {
-        Assert.Null(EffortHistory.Variation([]));
-        Assert.Null(EffortHistory.Variation([12]));
-        Assert.Null(EffortHistory.Variation([0, 0]));
-        Assert.Equal(0d, EffortHistory.Variation([4, 4]));
-        Assert.Equal(0.5d, EffortHistory.Variation([10, 20, 30]));
+        Assert.Null(EffortComparison.Variation([]));
+        Assert.Null(EffortComparison.Variation([12]));
+        Assert.Null(EffortComparison.Variation([0, 0]));
+        Assert.Equal(0d, EffortComparison.Variation([4, 4]));
+        Assert.Equal(0.5d, EffortComparison.Variation([10, 20, 30]));
     }
 
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
@@ -160,7 +160,7 @@ public sealed class AssociativeRecallTests : IDisposable
 
     private static Discovery Procedure(string cue = "Use local settings", bool dormant = false) =>
         new(
-            MemoryRecallIndex.ProcedureMemory,
+            CueIndex.ProcedureMemory,
             1,
             JsonSerializer.SerializeToElement(
                 new
@@ -190,7 +190,7 @@ public sealed class AssociativeRecallTests : IDisposable
         BrainReceipt later = Start(next, "later");
         Assert.Empty(next.Memory.Reminders(later, "unrelated compiler example", 4096));
         Assert.Empty(next.Memory.Reminders(later, "compile", 20));
-        MemoryRecallIndex.Reminder cue =
+        ReminderSelection.Reminder cue =
             Assert.Single(next.Memory.Reminders(later, "Run EXAMPLE-build.", 4096));
         Assert.Equal(doc.Id, cue.Id);
         Assert.Equal("Use local settings", cue.Cue);
@@ -213,7 +213,7 @@ public sealed class AssociativeRecallTests : IDisposable
             retrieve: true);
         Assert.Equal(2L, Save(next, later, update).Revision);
         BrainReceipt third = Start(next, "third");
-        MemoryRecallIndex.Reminder revised =
+        ReminderSelection.Reminder revised =
             Assert.Single(next.Memory.Reminders(third, "compile", 4096));
         Assert.Equal("Use new settings", revised.Cue);
         Assert.True(next.Commands.Send<ForgetDocumentCommand, bool>(
@@ -239,7 +239,7 @@ public sealed class AssociativeRecallTests : IDisposable
         Save(
             store,
             author,
-            new(MemoryRecallIndex.MemoryCue, 1, JsonSerializer.SerializeToElement(host)));
+            new(CueIndex.MemoryCue, 1, JsonSerializer.SerializeToElement(host)));
         Assert.Empty(store.Memory.Reminders(Start(store, "off", 0), "compile", 4096));
         Assert.Empty(store.Memory.Reminders(Start(store, "@integration message"), "compile", 4096));
         Assert.Single(store.Memory.Reminders(Start(store, "local"), "compile", 4096));
@@ -266,7 +266,7 @@ i++)
             Save(
                 store,
                 author,
-                new(MemoryRecallIndex.MemoryCue, 1, JsonSerializer.SerializeToElement(payload)));
+                new(CueIndex.MemoryCue, 1, JsonSerializer.SerializeToElement(payload)));
         }
         Discovery correction = Procedure("replacement") with
         {
@@ -274,12 +274,12 @@ i++)
         };
         Save(store, author, correction);
         BrainReceipt later = Start(store, "later");
-        List<MemoryRecallIndex.Reminder> first = store.Memory.Reminders(later, "first", 4096);
-        List<MemoryRecallIndex.Reminder> second = store.Memory.Reminders(later, "second", 4096);
+        List<ReminderSelection.Reminder> first = store.Memory.Reminders(later, "first", 4096);
+        List<ReminderSelection.Reminder> second = store.Memory.Reminders(later, "second", 4096);
         Assert.NotEmpty(first);
         Assert.True(Capacity.SerializedSize(first) + Capacity.SerializedSize(second) <= 1024);
         BrainReceipt fresh = Start(store, "new");
-        MemoryRecallIndex.Reminder cue = Assert.Single(
+        ReminderSelection.Reminder cue = Assert.Single(
             store.Memory.Reminders(fresh, "compile", 4096));
         Assert.Equal("replacement", cue.Cue);
     }
@@ -292,7 +292,7 @@ i++)
         BrainReceipt item = Start(store, "author");
         var incomplete = new { scope = "site", cue = "release", associations = new[] { "build" } };
         JsonElement payload = JsonSerializer.SerializeToElement(incomplete);
-        Discovery invalid = new(MemoryRecallIndex.ProcedureMemory, 1, payload);
+        Discovery invalid = new(CueIndex.ProcedureMemory, 1, payload);
         ApiError error = Assert.Throws<ApiError>(
             () => store.Commands.Send<PersonalChangeCommand, object>(
                 new PersonalChangeCommand(item, "same", invalid, null)).Require());
@@ -488,7 +488,7 @@ i++)
         using SqliteDatabase store = new(Path);
         Save(store, Start(store, "source"), Procedure());
         BrainReceipt job = Start(store, "later");
-        MemoryRecallIndex.Reminder cue = Assert.Single(store.Memory.Reminders(job, "compile", 190));
+        ReminderSelection.Reminder cue = Assert.Single(store.Memory.Reminders(job, "compile", 190));
         Assert.Null(cue.Expectation);
         Assert.Null(cue.ReconsiderWhen);
         Assert.Equal("Use local settings", cue.Cue);
@@ -515,7 +515,7 @@ i++)
                 procedure = new { id = doc.Id, revision = doc.Revision },
             });
         using ServiceProvider runtime = Runtime(store);
-        PromiseLedger promises = runtime.GetRequiredService<PromiseLedger>();
+        PredictionRequests promises = runtime.GetRequiredService<PredictionRequests>();
         JsonElement first = Forecast("build");
         ApiError unseen =
             Assert.Throws<ApiError>(
@@ -575,7 +575,7 @@ i++)
             command.Parameters.AddWithValue("$run", run);
             command.ExecuteNonQuery();
             using ServiceProvider runtime = Runtime(store);
-            PromiseLedger promises = runtime.GetRequiredService<PromiseLedger>();
+            PredictionRequests promises = runtime.GetRequiredService<PredictionRequests>();
             object receipt = promises.Predict(new(run), new(Plan("make fast")));
             Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
             Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));

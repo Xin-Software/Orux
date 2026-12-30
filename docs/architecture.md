@@ -10,7 +10,7 @@ See the proposed [persistent memory and context architecture](architecture/brain
 
 ## Implemented architecture
 
-The base and AI executables share the HTTP and RPC host, workflow runtime and a single SQLite database, `orux.db`. The AI executable adds inference providers and activities. HTTP and WebSocket execution queries share parameter validation and dispatch in `Protocol.ExecutionRecord`.
+The base and AI executables share the HTTP and RPC host, workflow runtime and a single SQLite database, `orux.db`. The AI executable adds inference providers and activities. HTTP and WebSocket execution queries share parameter validation and dispatch in `ExecutionRecordPages.ExecutionRecord`.
 
 | Project | Responsibility |
 | --- | --- |
@@ -177,6 +177,25 @@ Disposing a host provider must leave the database connection available to embedd
 Register discovery dispatch, brain guidance, shell requests, credentials and managed publications independently.
 Keep scheduling and workflow execution contracts separate from client requests.
 Dispose the database after its handlers finish.
+
+### Application behaviour
+
+Group application services by feature. Keep database composition in `Orux.Application.Composition`.
+Use the command and query buses at the host boundary. Handlers share readers and operations directly.
+
+| Feature | Responsibility |
+| --- | --- |
+| Accounting | Check operating and weekly allowances. Reserve usage and record evidence within one transaction. |
+| Conversations | Select a subject, check capacity and replace the retained representation. |
+| Recall | Index cues, traverse dialogue links and record the reminders shown to the agent. |
+| Exploration | Check discovery workflows, schedule opportunities and record relationship changes. |
+| Learning | Track task estimates and compare effort from retained experience. |
+| Commitments | Plan commitments, settle deliveries and evaluate predictions. |
+
+`ConversationFocus` checks representation levels and checkpoint ordering.
+`UsageAttempt` enforces cumulative reservation limits. `ExchangeLink` checks relationship transitions.
+Application services obtain the current state and coordinate writes.
+Keep the previous prompt in the database's `PromptHistory` instance. Publish changes only after commit.
 
 ### Offline administration
 
