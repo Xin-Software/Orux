@@ -14,9 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 10, last: 15}
-          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 15, last: 20}
-          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 20, last: 25}
+          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 10, last: 11}
+          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 11, last: 13}
+          - {model: gpt-6-luna, batch: shortest_path, profile: full, first: 13, last: 15}
     env:
       MODEL: ${{ matrix.model }}
       BATCH: ${{ matrix.batch }}

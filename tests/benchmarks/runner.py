@@ -189,7 +189,9 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
         probe.check()
         if receipt["state"] != "handled":
             if receipt["state"] != "failed" or not probe.usage:
-                raise RuntimeError("Unsettled turn")
+                if not probe.supplement or receipt["state"] in ("queued", "running"):
+                    raise RuntimeError("Unsettled turn")
+                row["terminalState"] = receipt["state"]
             reason = receipt.get("reason")
             row["failure"] = reason if reason in (
                 "missing_disposition", "invalid_brain_disposition", "invalid_attention",
@@ -214,10 +216,10 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
             answer = probe.chat(dict(messages=messages))["content"]
             probe.check()
     if probe.live:
-        row.update(status=probe.statuses[-1], limit=next((v for v in probe.limits if v), None),
+        row.update(status=probe.statuses[-1] if probe.statuses else "no_response", limit=next((v for v in probe.limits if v), None),
                    inputTokens=sum(u["input_tokens"] for u in probe.usage),
                    outputTokens=sum(u["output_tokens"] for u in probe.usage),
-                   maxCallOutput=max(u["output_tokens"] for u in probe.usage))
+                   maxCallOutput=max((u["output_tokens"] for u in probe.usage), default=0))
     row.update(outputPolicy="automatic", transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
                tokens=sum(u.get("total_tokens", 0) for u in probe.usage), tools=list(probe.tools),
                promptHash=hashlib.sha256(prompt.encode()).hexdigest())
