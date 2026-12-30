@@ -17,6 +17,8 @@ The first two runs used a 768-token output cap. Retain them for historical analy
 
 ## Comparisons
 
+- [Awareness, guidance and provisional forecasts](reasoning-gym/2026-12-30-awareness/README.md) covers 1,688 live Host turns with automatic output length.
+
 - [Callable Decide, harder operational choices and diagnostic replays](reasoning-gym/2026-12-30-callable/README.md) covers 838 new Host trials.
 
 - [Decide and selective routing against dev on Host](reasoning-gym/2026-12-30-decide/README.md) covers 998 new Luna and Sol trials.
