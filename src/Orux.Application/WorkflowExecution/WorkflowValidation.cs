@@ -72,7 +72,7 @@ internal sealed class WorkflowValidation(
         CallableWorkflow target)
     {
         if (
-            invocationData.ReadExistingCallChild(parent, visit, call.Key)
+            invocationData.FindChild(parent, visit, call.Key)
             is string prior
         )
         {
@@ -83,7 +83,7 @@ internal sealed class WorkflowValidation(
                     call.Input,
                     target.Revision,
                     bookmark)
-                || workflowData.ReadExistingCallBlockValues(prior)
+                || workflowData.ReadBlockValue(prior, "call.delegation")
                     != call.Delegation?.GetRawText()
             )
                 throw new InvalidDataException("invocation_conflict");

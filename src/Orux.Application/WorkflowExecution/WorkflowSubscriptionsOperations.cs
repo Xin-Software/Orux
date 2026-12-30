@@ -25,7 +25,7 @@ internal sealed class WorkflowSubscriptions(
     // Both local state changes and routing retries use authoritative run and interaction records.
     internal void NotifySubscribers(string run)
     {
-        if (workflowData.ReadNotifySubscribers(run) == null)
+        if (!workflowData.HasSubscribers(run))
             return;
         int queued = brainData.NotifySubscribers(run, Now());
         if (queued > 0)

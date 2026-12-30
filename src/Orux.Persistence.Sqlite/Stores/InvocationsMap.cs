@@ -176,7 +176,7 @@ internal sealed partial class SqliteInvocationStore
             """,
             new { prior, binding, input, revision, bookmark }) != null;
 
-    public string? ReadExistingCallChild(string parent, string visit, string callKey) =>
+    public string? FindChild(string parent, string visit, string callKey) =>
         db.Scalar<string>(
             """
             SELECT child FROM invocations WHERE parent=@parent AND visit=@visit AND
@@ -259,7 +259,7 @@ internal sealed partial class SqliteInvocationStore
             """,
             new { parent, visit, bookmark }) != null;
 
-    public string? ReadNotifyCaller(string id) =>
+    public string? FindCaller(string id) =>
         db.Scalar<string>(
             "SELECT parent FROM invocations WHERE child=@id AND child<>root",
             new { id });
@@ -295,7 +295,7 @@ internal sealed partial class SqliteInvocationStore
             """,
             new { parent, visit }) != null;
 
-    public bool Ready(string parent, string visit) =>
+    public bool HasPendingChildren(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations JOIN runs ON id=child WHERE parent=@parent AND

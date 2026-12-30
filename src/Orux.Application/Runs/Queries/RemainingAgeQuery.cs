@@ -16,7 +16,7 @@ internal sealed class RunAgeReader(IRunMetadataReader metadata, ExecutionLimits 
     internal TimeSpan Remaining(Run run)
     {
         string created =
-            metadata.ReadRemainingAge(run.RunId) ?? run.CreatedAt;
+            metadata.AgeStart(run.RunId) ?? run.CreatedAt;
         return DateTimeOffset.Parse(created).AddSeconds(limits.RunAgeSeconds) -
             DateTimeOffset.UtcNow;
     }

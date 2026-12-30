@@ -9,7 +9,7 @@ internal sealed partial class SqliteExternalOperationStore
     public string? GetValueByRun(string run) =>
         db.Scalar<string>("SELECT value FROM inbox WHERE run=@run", new { run });
 
-    public string? ReadReceiveEventInbox(string id) =>
+    public string? EventDigest(string id) =>
         db.Scalar<string>(
             """
             SELECT digest FROM inbox WHERE event=@id UNION ALL SELECT digest FROM callbacks

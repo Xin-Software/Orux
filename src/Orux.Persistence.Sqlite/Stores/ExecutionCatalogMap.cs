@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ExecutionCatalog")]
 internal sealed partial class SqliteExternalOperationStore
 {
-    public string? ReadRecordEnvironments() =>
+    public string? EnvironmentSnapshot() =>
         db.Scalar<string>("SELECT resources FROM execution_catalog");
 
     public int RecordEnvironments(string? resources) =>

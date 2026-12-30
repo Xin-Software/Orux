@@ -8,16 +8,12 @@ public interface IWorkflowStateReader
     /// <summary>Returns outstanding work for workflow subscriptions.</summary>
     List<OutstandingWorkProjection> OutstandingWork(string thread);
     /// <summary>Reads workflow subscriptions data for notify subscribers.</summary>
-    string? ReadNotifySubscribers(string run);
+    bool HasSubscribers(string run);
     /// <summary>Returns workflow subscriptions for workflow subscriptions.</summary>
     List<WorkflowSubscriptionsProjection> WorkflowSubscriptions(
         string thread);
-    /// <summary>Reads block values data for assign typed variable.</summary>
-    string? ReadAssignTypedVariable(string run, string? variableKey);
     /// <summary>Reads block values data for block value.</summary>
-    string? ReadBlockValue(string run, string name);
-    /// <summary>Reads block values data for existing call.</summary>
-    string? ReadExistingCallBlockValues(string prior);
+    string? ReadBlockValue(string run, string? name);
     /// <summary>Reads the terminal outcome selected by the workflow.</summary>
     string? ReplyOutcome(string run);
 }

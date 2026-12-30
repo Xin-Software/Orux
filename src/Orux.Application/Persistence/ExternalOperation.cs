@@ -10,9 +10,9 @@ public interface IExternalOperationReader
     /// <summary>Gets value by run.</summary>
     string? GetValueByRun(string run);
     /// <summary>Reads inbox data for receive event.</summary>
-    string? ReadReceiveEventInbox(string id);
+    string? EventDigest(string id);
     /// <summary>Reads execution catalog data for record environments.</summary>
-    string? ReadRecordEnvironments();
+    string? EnvironmentSnapshot();
 }
 
 /// <summary>Persists external operation changes in the command transaction.</summary>

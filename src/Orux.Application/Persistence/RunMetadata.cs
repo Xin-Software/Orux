@@ -21,7 +21,7 @@ public interface IRunMetadataReader
         string? status,
         int pageLimit);
     /// <summary>Returns expire executions for runs.</summary>
-    List<ExpireExecutionsProjection> ExpireExecutionsRuns(string cutoff);
+    List<ExpireExecutionsProjection> ExpiredRuns(string cutoff);
     /// <summary>Gets owner by identifier.</summary>
     string? GetOwnerById(string parent);
     /// <summary>Gets prompt by identifier.</summary>
@@ -41,17 +41,17 @@ public interface IRunMetadataReader
     /// <summary>Returns history for runs.</summary>
     List<HistoryProjection> History(string owner, string workflow, int limit);
     /// <summary>Reads runs data for executions.</summary>
-    long? ReadExecutions(string owner, string after);
+    long? ExecutionCursor(string owner, string after);
     /// <summary>Owns run.</summary>
     bool OwnsRun(string run, string owner);
     /// <summary>Reads runs data for issue.</summary>
-    string? ReadIssue(string run);
+    string? RootWorkflowVersion(string run);
     /// <summary>Reads runs data for objective progress.</summary>
     long? ReadObjectiveProgress(string run);
     /// <summary>Reads runs data for receive event.</summary>
-    string? ReadReceiveEventRuns(string run);
+    string? EventWaitState(string run);
     /// <summary>Reads runs data for remaining age.</summary>
-    string? ReadRemainingAge(string runId);
+    string? AgeStart(string runId);
     /// <summary>Reads runs data for workspace.</summary>
     string? ReadWorkspace(string run);
     /// <summary>Finds source run.</summary>
@@ -77,7 +77,7 @@ public interface IRunMetadataReader
     /// <summary>Gets checkpoint by run.</summary>
     string? GetCheckpointByRun(string id);
     /// <summary>Returns execution pressure for runs.</summary>
-    List<PinnedLimitsProjection> ExecutionPressureRuns(string id);
+    List<PinnedLimitsProjection> PinnedLimits(string id);
 }
 
 /// <summary>Persists run metadata changes in the command transaction.</summary>

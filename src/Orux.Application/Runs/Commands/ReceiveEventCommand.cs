@@ -18,13 +18,13 @@ internal sealed class ReceiveEventHandler(
     public Result<int> Handle(ReceiveEventCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (externalData.ReadReceiveEventInbox(message.Id) is string previous)
+        if (externalData.EventDigest(message.Id) is string previous)
         {
             if (message.Digest != previous)
                 throw new ApiError(409, "event_conflict");
             return Result<int>.Success(0);
         }
-        string? state = metadata.ReadReceiveEventRuns(run);
+        string? state = metadata.EventWaitState(run);
         if (state == null)
             throw new ApiError(404, "unknown_event_target");
         if (state is not ("queued" or "running" or "suspended")

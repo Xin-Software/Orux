@@ -22,7 +22,7 @@ internal sealed class EffortHistoryReader(
             new(limit, used, limit == null ? null : Math.Max(0, limit.Value - used));
         string root = invocationData.BudgetRoot(run);
         PinnedLimitsProjection? pinned =
-            metadata.ExecutionPressureRuns(root).SingleOrDefault();
+            metadata.PinnedLimits(root).SingleOrDefault();
         return new(
             root,
             Gauge(pinned?.Calls, accountingReader.UsageForRun(root, true).Calls),
@@ -30,7 +30,7 @@ internal sealed class EffortHistoryReader(
             Gauge(pinned?.Activities, workflowReader.TreeActivityCharges(root)),
             metadata.GetReasonByRun(run),
             activities.ReadExecutionPressure(run),
-            activities.ExecutionPressureActivityOccurrences(run)
+            activities.Refusals(run)
                 .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
             usageData.ReadExecutionPressure(run),
             usageData.ExecutionPressure(run).Select(r => new ToolProposalSummary(

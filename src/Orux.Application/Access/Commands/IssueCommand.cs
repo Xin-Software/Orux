@@ -13,7 +13,7 @@ internal sealed class IssueHandler(
     public Result<IssuedGrant?> Handle(IssueCommand message, CancellationToken cancellation)
     {
         // A delegated or scoped run must never acquire the operator's authority.
-        string? version = metadata.ReadIssue(message.Run);
+        string? version = metadata.RootWorkflowVersion(message.Run);
         if (version == null ||
             commandGrants.CommandParent(
                 version,

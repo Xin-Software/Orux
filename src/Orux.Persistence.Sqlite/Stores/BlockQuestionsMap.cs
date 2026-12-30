@@ -12,7 +12,7 @@ internal sealed partial class SqliteInteractionStore
             """,
             new { run });
 
-    public List<string> ExpireExecutionsBlockQuestions(string expires) =>
+    public List<string> RunsWithExpiredQuestions(string expires) =>
         db.Query<string>(
             """
             SELECT run FROM block_questions WHERE state='pending' AND expires<=@expires LIMIT 16

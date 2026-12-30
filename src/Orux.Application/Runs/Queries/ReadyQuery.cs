@@ -19,5 +19,5 @@ internal sealed class ReadyHandler(
 internal static class InvocationReadiness
 {
     internal static bool CanConsume(this IInvocationReader reader, string parent, string visit) =>
-        reader.IsWaiting(parent, visit) && !reader.Ready(parent, visit);
+        reader.IsWaiting(parent, visit) && !reader.HasPendingChildren(parent, visit);
 }

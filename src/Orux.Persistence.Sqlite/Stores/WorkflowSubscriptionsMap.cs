@@ -12,13 +12,13 @@ internal sealed partial class SqliteWorkflowStateStore
             """,
             new { thread });
 
-    public string? ReadNotifySubscribers(string run) =>
-        db.Scalar<string>(
+    public bool HasSubscribers(string run) =>
+        db.Scalar<long?>(
             """
-            SELECT s.run,s.thread FROM workflow_subscriptions s
-            JOIN run_tree t ON t.ancestor=s.run WHERE t.child=@run
+            SELECT 1 FROM workflow_subscriptions s
+            JOIN run_tree t ON t.ancestor=s.run WHERE t.child=@run LIMIT 1
             """,
-            new { run });
+            new { run }) != null;
 
     public List<WorkflowSubscriptionsProjection> WorkflowSubscriptions(
         string thread) =>

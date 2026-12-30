@@ -59,7 +59,7 @@ public interface IInvocationReader
         string? revision,
         string bookmark);
     /// <summary>Reads invocations data for existing call child.</summary>
-    string? ReadExistingCallChild(string parent, string visit, string callKey);
+    string? FindChild(string parent, string visit, string callKey);
     /// <summary>Reads invocations data for forecast.</summary>
     bool HasForecastCall(string run, string key);
     /// <summary>Has unsettled children.</summary>
@@ -78,7 +78,7 @@ public interface IInvocationReader
     /// <summary>Has parent bookmark.</summary>
     bool HasParentBookmark(string parent, string visit, string bookmark);
     /// <summary>Reads invocations data for notify caller.</summary>
-    string? ReadNotifyCaller(string id);
+    string? FindCaller(string id);
     /// <summary>Reads invocations data for session run.</summary>
     string? ReadSessionRun(string run);
     /// <summary>Reads invocations data for subscribe workflow.</summary>
@@ -87,8 +87,8 @@ public interface IInvocationReader
     long CountTreeToolAdmissions(string ancestor);
     /// <summary>Is waiting.</summary>
     bool IsWaiting(string parent, string visit);
-    /// <summary>Returns ready for invocations.</summary>
-    bool Ready(string parent, string visit);
+    /// <summary>Checks for unfinished child calls for this visit.</summary>
+    bool HasPendingChildren(string parent, string visit);
     /// <summary>Returns shared call budget changed for invocations.</summary>
     List<string> SharedCallBudgetChanged(string root);
     /// <summary>Returns task interactions for invocations.</summary>

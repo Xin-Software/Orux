@@ -21,7 +21,7 @@ internal sealed class VisitResolutionReader(
     {
         return message.Visits.FirstOrDefault(
             v => invocationData.IsWaiting(message.Run, v)
-                && !invocationData.Ready(message.Run, v) ||
+                && !invocationData.HasPendingChildren(message.Run, v) ||
             questions.ReadResolvedVisit(v, message.Run) != null);
     }
 }

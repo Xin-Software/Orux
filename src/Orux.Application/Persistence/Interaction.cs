@@ -6,7 +6,7 @@ public interface IInteractionReader
     /// <summary>Returns answered for block questions.</summary>
     List<AnsweredProjection> Answered(string run);
     /// <summary>Returns expire executions for block questions.</summary>
-    List<string> ExpireExecutionsBlockQuestions(string expires);
+    List<string> RunsWithExpiredQuestions(string expires);
     /// <summary>Returns questions for block questions.</summary>
     List<QuestionsProjection> Questions(string owner, string? id, string? run);
     /// <summary>Pending question id.</summary>

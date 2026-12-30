@@ -454,9 +454,8 @@ index++)
         store.Commands.Send<RecordDefinitionCommand, int>(
                 new(new("demo", "preview", body, "demo.json"), false)).Require();
         Assert.Equal(
-            new[] { "preview",
-            "v1" }, store.Queries.Get<CallableRevisionsQuery, List<string>>(
-                new()).Require().Order());
+            new[] { "preview", "v1" },
+            store.Queries.Get<CallableRevisionsQuery, List<string>>(new()).Require().Order());
         Assert.True(store.Queries.Get<IsPublishedQuery, bool>(new("demo", "v1")).Require());
         Assert.False(store.Queries.Get<IsPublishedQuery, bool>(new("demo", "preview")).Require());
     }

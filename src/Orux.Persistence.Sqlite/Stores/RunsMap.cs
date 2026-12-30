@@ -85,7 +85,7 @@ internal sealed partial class SqliteRunMetadataStore
             """,
             new { owner, cursor, workflow, status, pageLimit });
 
-    public List<ExpireExecutionsProjection> ExpireExecutionsRuns(string cutoff) =>
+    public List<ExpireExecutionsProjection> ExpiredRuns(string cutoff) =>
         db.Query<ExpireExecutionsProjection>(
             """
             SELECT id,state FROM runs WHERE coalesce((SELECT released FROM operating_holds
@@ -127,7 +127,7 @@ internal sealed partial class SqliteRunMetadataStore
             """,
             new { owner, workflow, limit });
 
-    public long? ReadExecutions(string owner, string after) =>
+    public long? ExecutionCursor(string owner, string after) =>
         db.Scalar<long?>(
             "SELECT rowid FROM runs WHERE owner=@owner AND id=@after",
             new { owner, after });
@@ -137,7 +137,7 @@ internal sealed partial class SqliteRunMetadataStore
             "SELECT 1 FROM runs WHERE id=@run AND owner=@owner",
             new { run, owner }) != null;
 
-    public string? ReadIssue(string run) =>
+    public string? RootWorkflowVersion(string run) =>
         db.Scalar<string>(
             """
             SELECT version FROM runs WHERE id=@run
@@ -153,14 +153,14 @@ internal sealed partial class SqliteRunMetadataStore
             """,
             new { run });
 
-    public string? ReadReceiveEventRuns(string run) =>
+    public string? EventWaitState(string run) =>
         db.Scalar<string>(
             """
             SELECT state FROM runs WHERE id=@run AND version='orux-wait-event-v2'
             """,
             new { run });
 
-    public string? ReadRemainingAge(string runId) =>
+    public string? AgeStart(string runId) =>
         db.Scalar<string>(
             """
             SELECT coalesce(h.released,r.created) FROM runs r
@@ -287,7 +287,7 @@ internal sealed partial class SqliteRunMetadataStore
             "UPDATE runs SET remote_checkpoint=@checkpoint WHERE id=@id",
             new { id, checkpoint });
 
-    public List<PinnedLimitsProjection> ExecutionPressureRuns(string id) =>
+    public List<PinnedLimitsProjection> PinnedLimits(string id) =>
         db.Query<PinnedLimitsProjection>(
             """
             SELECT call_limit AS Calls,tool_limit AS Tools,activity_limit AS Activities

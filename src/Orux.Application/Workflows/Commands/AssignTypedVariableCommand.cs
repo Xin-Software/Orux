@@ -38,7 +38,7 @@ internal sealed class AssignTypedVariableHandler(
                 (
                     scoped
                         ? sessionContexts.ReadContext(context, variable.Key)
-                        : workflowData.ReadAssignTypedVariable(run, variable.Key)
+                        : workflowData.ReadBlockValue(run, variable.Key)
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
             schema.Validate(left, variable.Key);

@@ -3,22 +3,10 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("BlockValues")]
 internal sealed partial class SqliteWorkflowStateStore
 {
-    public string? ReadAssignTypedVariable(string run, string? variableKey) =>
-        db.Scalar<string>(
-            "SELECT value FROM block_values WHERE run=@run AND name=@variableKey",
-            new { run, variableKey });
-
-    public string? ReadBlockValue(string run, string name) =>
+    public string? ReadBlockValue(string run, string? name) =>
         db.Scalar<string>(
             "SELECT value FROM block_values WHERE run=@run AND name=@name",
             new { run, name });
-
-    public string? ReadExistingCallBlockValues(string prior) =>
-        db.Scalar<string>(
-            """
-            SELECT value FROM block_values WHERE run=@prior AND name='call.delegation'
-            """,
-            new { prior });
 
     public string? ReplyOutcome(string run) =>
         db.Scalar<string>(

@@ -55,7 +55,7 @@ internal sealed class ExecutionLifecycle(
 
     private void NotifyCaller(string id, string state)
     {
-        if (invocationData.ReadNotifyCaller(id) is string parent)
+        if (invocationData.FindCaller(id) is string parent)
         {
             string? parentState =
                 metadata.GetStateById(parent);

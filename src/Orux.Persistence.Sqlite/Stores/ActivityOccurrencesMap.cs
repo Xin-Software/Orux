@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ActivityOccurrences")]
 internal sealed partial class SqliteActivityStore
 {
-    public List<string> ExecutionPressureActivityOccurrences(string run) =>
+    public List<string> Refusals(string run) =>
         db.Query<string>(
             """
             SELECT json_extract(provenance,'$.refusal') AS Value FROM activity_occurrences
@@ -20,7 +20,7 @@ internal sealed partial class SqliteActivityStore
     public string? GetRunByVisit(string visit) =>
         db.Scalar<string>("SELECT run FROM activity_occurrences WHERE visit=@visit", new { visit });
 
-    public List<string> ObjectiveProgressActivityOccurrences(string run) =>
+    public List<string> ModelWindows(string run) =>
         db.Query<string>(
             """
             SELECT json_extract(provenance,'$.modelWindow') AS Value FROM activity_occurrences

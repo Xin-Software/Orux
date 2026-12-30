@@ -4,13 +4,13 @@ namespace Orux.Application.Persistence;
 public interface IActivityReader
 {
     /// <summary>Returns execution pressure for activity occurrences.</summary>
-    List<string> ExecutionPressureActivityOccurrences(string run);
+    List<string> Refusals(string run);
     /// <summary>Gets number by visit.</summary>
     long? GetNumberByVisit(string visit);
     /// <summary>Gets run by visit.</summary>
     string? GetRunByVisit(string visit);
     /// <summary>Returns objective progress for activity occurrences.</summary>
-    List<string> ObjectiveProgressActivityOccurrences(string run);
+    List<string> ModelWindows(string run);
     /// <summary>Returns occurrence for activity occurrences.</summary>
     List<OccurrenceProjection> Occurrence(string run, string id);
     /// <summary>Returns occurrences for activity occurrences.</summary>

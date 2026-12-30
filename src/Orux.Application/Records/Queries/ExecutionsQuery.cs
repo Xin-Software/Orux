@@ -38,7 +38,7 @@ internal sealed class ExecutionsHandler(
         long cursor = after == null
             ? long.MaxValue
             : Convert.ToInt64(
-                metadata.ReadExecutions(owner, after)
+                metadata.ExecutionCursor(owner, after)
                     ?? throw new ApiError(422, "invalid_record_cursor"));
         List<(string Id, long Bytes)> ids = metadata.Executions(
                             owner,

@@ -35,7 +35,7 @@ internal sealed class ObjectiveProgressHandler(
             environment =
                 sessionReader.ReadObjectiveProgress(run) ?? "none",
             context =
-                activities.ObjectiveProgressActivityOccurrences(run)
+                activities.ModelWindows(run)
                     .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
             usage = accounting.UsageForRun(run, true),
             cumulative = ledger.CumulativeProgress(item, discovery),

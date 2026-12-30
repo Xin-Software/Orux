@@ -31,7 +31,7 @@ public sealed partial class GrantAuthority
     // last catalog with current revisions so any other policy change still fails closed.
     internal int RecordEnvironments(ExecutionResources next, string revision)
     {
-        if (executionData.ReadRecordEnvironments() is string json)
+        if (executionData.EnvironmentSnapshot() is string json)
         {
             HashSet<string> prior = JsonSerializer.Deserialize<HashSet<string>>(json)!;
             if (prior.Count < next.Restricted.Count && prior.IsSubsetOf(next.Restricted))
