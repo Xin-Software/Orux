@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Reflection;
 using Orux.Application;
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Hosting;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -15,7 +14,7 @@ public sealed class DatabaseCompositionTests
     [Fact]
     public void OptionalCapabilitiesFollowTheirRuntimeContracts()
     {
-        using var database = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime database = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(database);
         Assert.Same(
             services.GetRequiredService<ICommandRequests>(),
@@ -34,7 +33,7 @@ public sealed class DatabaseCompositionTests
     [Fact]
     public void HostDoesNotOwnTheConnection()
     {
-        using var database = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime database = SqliteDatabase.Open(":memory:");
         var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
         Run run = database.Commands.Send<AdmitRun, Run>(new("owner", input)).Require();
         var query = new GetRunQuery("owner", run.RunId);
@@ -71,7 +70,7 @@ public sealed class DatabaseCompositionTests
     [Fact]
     public void AdmissionAndDispatchShareOneLedger()
     {
-        using var database = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime database = SqliteDatabase.Open(":memory:");
         var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
         Run run = database.Admit("owner", input);
         Assert.Equal(run.RunId, database.Admit("owner", input).RunId);
@@ -86,10 +85,10 @@ public sealed class DatabaseCompositionTests
     [Fact]
     public void HostResolvesTheDatabaseHandlers()
     {
-        using var database = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime database = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(database);
         using ServiceProvider secondHost = Register(database);
-        using var other = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime other = SqliteDatabase.Open(":memory:");
         using ServiceProvider separate = Register(other);
         Assert.NotEmpty(RuntimeRegistration.Shared);
         foreach (ServiceDescriptor registration in RuntimeRegistration.Shared)
@@ -135,8 +134,8 @@ public sealed class DatabaseCompositionTests
     [Fact]
     public void HostRegistrationsKeepSeparateLedgers()
     {
-        using var first = SqliteDatabase.Open(":memory:");
-        using var second = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime first = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime second = SqliteDatabase.Open(":memory:");
         using ServiceProvider other = Register(second);
         first.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
         Assert.Null(other.GetRequiredService<IRunDispatch>().Next());

@@ -24,7 +24,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void FailedEvidenceCannotBecomeThePreviousPrompt()
     {
-        using var store = SqliteDatabase.Open(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         string run = Admit(store);
         string Reserve() => store.Accounting.Reserve(run, 20, 10, prompt: [new("user", "hello")]);
         string first = Reserve();
@@ -52,7 +52,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void IdenticalSearchesRequireIndependentDelivery()
     {
-        using var store = SqliteDatabase.Open(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         string run = Admit(store);
         string child = store.Admit(
             "owner",
@@ -102,7 +102,8 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void ActivityChargesSurviveEvidenceDeletionAndChargeResumptions()
     {
-        using var store = SqliteDatabase.Open(Path, new ExecutionLimits(Activities: 2));
+        using ApplicationRuntime store =
+            SqliteDatabase.Open(Path, new ExecutionLimits(Activities: 2));
         string run = Admit(store);
         store.Records.RecordActivity(run, "activity", "same-occurrence", "activity.started");
         DeleteEvidence();
@@ -123,7 +124,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public async Task ConcurrentFailedToolAdmissionsConsumeBudgetWithoutJournal()
     {
-        using var store = SqliteDatabase.Open(Path, new ExecutionLimits(Tools: 3));
+        using ApplicationRuntime store = SqliteDatabase.Open(Path, new ExecutionLimits(Tools: 3));
         string run = Admit(store);
         int admitted = 0;
         await Task.WhenAll(
@@ -160,7 +161,7 @@ public sealed class ExecutionAccountingTests : IDisposable
             "session",
             JsonSerializer.SerializeToElement(
             new { type = "integer" }));
-        using (var store = SqliteDatabase.Open(Path))
+        using (ApplicationRuntime store = SqliteDatabase.Open(Path))
         {
             run = Admit(store);
             store.Blocks.PutBlockValue(run, variable.Key, "0");
@@ -175,7 +176,7 @@ public sealed class ExecutionAccountingTests : IDisposable
                 true));
             DeleteEvidence();
         }
-        using var recovered = SqliteDatabase.Open(Path);
+        using ApplicationRuntime recovered = SqliteDatabase.Open(Path);
         Assert.Equal(
             "1",
             recovered.Blocks.AssignTypedVariable(
@@ -192,7 +193,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void ServiceToolReceiptSurvivesEvidenceRemoval()
     {
-        using var store = SqliteDatabase.Open(Path, new ExecutionLimits(Tools: 1));
+        using ApplicationRuntime store = SqliteDatabase.Open(Path, new ExecutionLimits(Tools: 1));
         string run = Admit(store);
         Assert.Equal("orux", store.Tools.ServiceName(run));
         DeleteEvidence();
@@ -208,7 +209,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void ConcurrentModelCorrelationDoesNotRequirePrompts()
     {
-        using var store = SqliteDatabase.Open(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         string run = Admit(store);
         using var first = new OperationScope(run, "first", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-a", "first");

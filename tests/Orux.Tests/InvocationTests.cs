@@ -59,7 +59,7 @@ public sealed class InvocationTests : IDisposable
         };
         catalog.RegisterCallable(childTarget);
         catalog.AddResource(new("provider", "first", 1, "v1", ""));
-        using var ledger = SqliteDatabase.Open(
+        using ApplicationRuntime ledger = SqliteDatabase.Open(
             Path.Combine(directory.FullName, "providers.db"),
             catalog: catalog);
         ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));

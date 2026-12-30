@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Persistence.Sqlite;
 using Orux.Tools;
@@ -234,7 +235,7 @@ public sealed class ExecutableToolTests
             catalog.Access.Configure(
                 "owner",
                 new HashSet<string> { "tool/literal", "environment/dev" });
-            using var store =
+            using ApplicationRuntime store =
                 SqliteDatabase.Open(Path.Combine(root.FullName, "store"), catalog: catalog);
             RunSession session =
                 store.Sessions.CreateSession("owner", "echo", environmentId: "dev");

@@ -20,7 +20,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public async Task SharedBusesPreserveResults()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
@@ -40,7 +40,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void ConcurrentRetriesProduceOneEvent()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
         using ServiceProvider services = Register(db, probe);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
@@ -56,7 +56,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void RejectedCommandDoesNotReserveTheKey()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
         using ServiceProvider services = Register(db, probe);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
@@ -77,7 +77,7 @@ public sealed class CommandPipelineTests
     [InlineData("cancel")]
     public async Task FailedEventLeavesNoRun(string mode)
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using var cancellation = new CancellationTokenSource();
         var probe = new Probe { Mode = mode, Cancel = cancellation.Cancel };
         using ServiceProvider services = Register(db, probe);
@@ -123,7 +123,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerHandlersReturnExpectedFailures()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
@@ -144,7 +144,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerCommandRollsBackOnMiddlewareFailure()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         var registrations = new ServiceCollection();
         registrations.AddSingleton(db);
         registrations.AddOruxApplication();
@@ -180,7 +180,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerRequestsResolveOnce()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         using IServiceScope scope = services.CreateScope();
         using ServiceProvider offline = AdministrationScope.Open(null, () => { });

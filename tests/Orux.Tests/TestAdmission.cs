@@ -1,7 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Hosting;
-using Orux.Persistence.Sqlite;
 
 namespace Orux.Tests;
 

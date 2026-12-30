@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
 using Orux.Domain;
-using Orux.Hosting;
 using Orux.Persistence.Sqlite;
 using Xunit;
 using Aggregate = Orux.Domain.Runs.Run;
@@ -55,7 +54,7 @@ public sealed class RunPortTests
     [Fact]
     public void SqliteRoundTrip()
     {
-        using var db = SqliteDatabase.Open(":memory:");
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication()
             .BuildServiceProvider();
