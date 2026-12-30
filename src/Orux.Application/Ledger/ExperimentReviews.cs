@@ -1,8 +1,7 @@
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
-using static Orux.Application.Ledger.DiscoveryCycle;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -10,10 +9,9 @@ internal sealed class ExperimentReviews(
     IBrainStore brainData,
     IDiscoveryStore discoveryData,
     IPromiseReader promiseData,
-    ILedgerSynchronization synchronization,
     Catalog Catalog,
     PromiseLedger PromiseLedger,
-    DiscoveryQueue discoveryQueue) : IExperimentReviewsProjection
+    DiscoveryQueue discoveryQueue)
 {
     // Pin the review policy to the coordinator that created the experiment.
     internal bool BackgroundExperiment(string version, string? kind) =>
@@ -24,15 +22,6 @@ internal sealed class ExperimentReviews(
 
     internal bool CanReviewExperiments(BrainRevision revision) =>
         Catalog.DesignFor(revision.Version)?.Rows.Any(r => r.Kind == "Route experiment") == true;
-
-    /// <inheritdoc />
-    public string? ExperimentReference(BrainReceipt item)
-    {
-        if (!IsDiscovery(item.EventId))
-            return null;
-        lock (synchronization.Sync)
-            return discoveryData.ReadExperimentReference(item.RunId);
-    }
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
@@ -88,21 +77,5 @@ internal sealed class ExperimentReviews(
             PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
         brainData.CloseExperiment(reference, verdict.Reply, verdict.Reason);
         discoveryQueue.OfferReview(review, verdict);
-    }
-
-    /// <inheritdoc />
-    public object[] ActivePredictions(BrainReceipt item, string? subject)
-    {
-        if (!IsOperatorEvent(item.EventId))
-            return [];
-        lock (synchronization.Sync)
-            return promiseData.ActivePredictions(
-                       item.EventId,
-                       item.ConversationId,
-                       subject).Select(row => (object)new
-                       {
-                           id = row.Id,
-                           forecast = JsonSerializer.Deserialize<JsonElement>(row.Proposal),
-                       }).ToList().ToArray();
     }
 }

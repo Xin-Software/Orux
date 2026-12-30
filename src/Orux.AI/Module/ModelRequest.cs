@@ -20,7 +20,7 @@ public abstract partial class CallableModelActivity
         using GuardedClient client = model.OpenClient(row, run, c);
         List<AITool> tools = ModelTools.Bind(row, c, catalog, resources, model, run);
         ModelTools.AddSkills(tools, c);
-        if (row.Kind == "Managed Agent" && resources is IBrainGuidance brain)
+        if (row.Kind == "Managed Agent" && c.GetService<IBrainGuidance>() is { } brain)
         {
             client.CompactTools = brain.InstructionsFor(run) != null;
             client.PrepareTools = (options, history) =>
@@ -108,7 +108,7 @@ internal static class ModelTools
     internal static RegisteredFunction? Shell(ActivityExecutionContext c, WorkflowRow row)
     {
         if (row is { Kind: "Managed Agent" or "Custom Agent", BrainShell: true }
-            && c.GetRequiredService<IResourceUse>() is IBrainGuidance brain
+            && c.GetService<IBrainGuidance>() is { } brain
             && !brain.RestrictedIntegration(c.ExecutionRunId())
             && brain.ShellFor(c.ExecutionRunId()) is { } shell)
             return new RegisteredFunction(shell, c);
@@ -127,7 +127,7 @@ internal static class ModelTools
         WorkflowModel model,
         string run)
     {
-        var access = resources as IBrainGuidance;
+        var access = c.GetService<IBrainGuidance>();
         var tools = new List<AITool>();
         if (access?.RestrictedIntegration(run) == true)
             return tools;

@@ -1,9 +1,10 @@
-using static Orux.Application.Ledger.LedgerExecutionRecords;
+using static Orux.Application.Ledger.ExecutionRecords;
 using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record OccurrenceQuery(
+/// <summary>Reads occurrence.</summary>
+public sealed record OccurrenceQuery(
     string Owner,
     string Run,
     string Id)

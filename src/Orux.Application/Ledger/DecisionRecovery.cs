@@ -5,16 +5,17 @@ namespace Orux.Application.Ledger;
 internal sealed class DecisionRecovery(
     IUsageReader usageData,
     Catalog Catalog,
-    LedgerSessions Sessions,
+    ICommandBus commands,
     ExecutionRecovery ExecutionRecovery,
-    ProcedureAuthority Procedures,
-    DecisionJournal decisionJournal)
+    DecisionJournal decisionJournal,
+    SessionManagement sessionManagement,
+    ProcedureAuthorityReader authorityReader)
 {
     private bool CanRecoverDecision(Run run)
     {
         if (ExecutionRecovery.AmbiguousEffects(run.RunId))
             return false;
-        if (run.State == "completed" && Procedures.ProcedureCommitted(run.RunId))
+        if (run.State == "completed" && authorityReader.ProcedureCommitted(run.RunId))
             return true;
         if (run.State is "failed" or "interrupted")
             return true;
@@ -26,8 +27,9 @@ internal sealed class DecisionRecovery(
         if (blocks is not [string block] || Catalog.DesignFor(run.WorkflowVersion)?
             .Rows.SingleOrDefault(r => r.Id == block)?.Kind != "Managed Inference")
             return false;
-        if (Sessions.BlockingRun("local", run.SessionId) == run.RunId)
-            Sessions.ContinueSession("local", run.SessionId, run.RunId);
+        if (sessionManagement.BlockingRun("local", run.SessionId) == run.RunId)
+            _ = commands.Send<ContinueSessionCommand, Run>(
+                new("local", run.SessionId, run.RunId)).Require();
         return true;
     }
 

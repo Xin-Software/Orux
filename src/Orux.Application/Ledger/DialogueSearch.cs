@@ -36,7 +36,7 @@ public sealed partial class ConversationAttention
     {
         if (limit == 0 || !IsOperatorEvent(item.EventId))
             return [];
-        string? route = Conversation.Route(item.EventId);
+        string? route = conversationReader.Route(item.EventId);
         string thread = item.ConversationId;
         bool exact = query.StartsWith("event:", StringComparison.Ordinal);
         List<Exchange> matches = DialogueSeeds(thread, route, query, limit, exact);

@@ -1,6 +1,7 @@
 namespace Orux.Application.RunQueries;
 
-internal sealed record ListRunsQuery(string Owner) : IQuery<List<Run>>;
+/// <summary>Lists runs for an owner.</summary>
+public sealed record ListRunsQuery(string Owner) : IQuery<List<Run>>;
 
 internal sealed class ListRunsHandler(IRunReader reader)
     : ISyncQueryHandler<ListRunsQuery, List<Run>>

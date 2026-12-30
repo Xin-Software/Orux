@@ -9,7 +9,7 @@ internal sealed record StageWorkflowPublicationCommand(
     : ICommand<int>;
 
 internal sealed class StageWorkflowPublicationHandler(
-    LedgerWorkflowDefinitions ledger)
+    PublicationJournal publicationJournal)
     : ISyncCommandHandler<StageWorkflowPublicationCommand, int>
 {
     /// <inheritdoc />
@@ -18,6 +18,6 @@ internal sealed class StageWorkflowPublicationHandler(
         CancellationToken cancellation)
     {
         return Result<int>.Success(
-            ledger.StagePublication(message.File, message.Draft, message.Publication));
+            publicationJournal.StagePublication(message.File, message.Draft, message.Publication));
     }
 }

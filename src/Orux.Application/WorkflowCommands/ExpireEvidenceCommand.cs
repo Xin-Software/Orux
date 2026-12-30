@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowCommands;
 
-internal sealed record ExpireEvidenceCommand(string Owner, string Run)
+/// <summary>Expires stored evidence.</summary>
+public sealed record ExpireEvidenceCommand(string Owner, string Run)
     : ICommand<int>;
 
 internal sealed class ExpireEvidenceHandler(

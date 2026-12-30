@@ -6,7 +6,7 @@ internal sealed record AllowsDelegationQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class AllowsDelegationHandler(
-    IWorkflowCallsProjection Calls)
+    WorkflowPolicyReader Calls)
     : ISyncQueryHandler<AllowsDelegationQuery, bool>
 {
     /// <inheritdoc />

@@ -22,7 +22,7 @@ internal sealed record Executable(string Path, params string[] Arguments) : Proc
     {
         if (!IsShell)
             return null;
-        CommandCredential? credential = (ledger as ICommandCredentials)?.Issue(run, access);
+        CommandCredential? credential = ledger.Credentials?.Issue(run, access);
         Variables.Token = credential?.Token;
         return credential;
     }

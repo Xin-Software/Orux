@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 
 namespace Orux.Application.Ledger;
 
@@ -12,11 +12,13 @@ internal sealed class ChildAdmission(
     BrainProfiles Profiles,
     BudgetPolicy Budget,
     Catalog Catalog,
-    LedgerSessions Sessions,
     ISessionStateStore checkouts,
     RunSignals runSignals,
     SessionDelegation sessionDelegation,
-    WorkflowSubscriptions workflowSubscriptions)
+    WorkflowSubscriptions workflowSubscriptions,
+    SessionsReader sessionsReader,
+    SessionContexts sessionContexts,
+    SessionManagement sessionManagement)
 {
     private void StartTask(string parent, string child, TaskPermit permit)
     {
@@ -82,14 +84,14 @@ internal sealed class ChildAdmission(
                 selection.Resolve(call.Delegation));
         else if (independent)
         {
-            string session = Sessions.NewSession(owner, "", null, null, null).SessionId;
+            string session = sessionManagement.NewSession(owner, "", null, null, null).SessionId;
             executionData.AssignSession(root, session);
             checkouts.RequestCheckout(root, session);
         }
         else if (contextData.HasId(parent))
         {
-            Sessions.Derive(child.RunId, Sessions.ContextId(parent));
-            Sessions.Declare(child.RunId);
+            sessionContexts.Derive(child.RunId, sessionsReader.ContextId(parent));
+            sessionContexts.Declare(child.RunId);
         }
     }
 

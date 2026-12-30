@@ -1,5 +1,4 @@
 using Orux.Core;
-using static Orux.Application.Ledger.ConversationAttention;
 using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
@@ -7,42 +6,6 @@ namespace Orux.Application.Ledger;
 public sealed partial class DiscoveryCycle
 {
     internal sealed record LinkTurn(long Seq, string Event, string Message, string? Reply);
-
-    // A background run can inspect only this slice of the originating operator route.
-    internal List<LinkTurn> LinkTurns(BrainReceipt item)
-    {
-        if (!IsDiscovery(item.EventId))
-            throw new ApiError(403, "discovery_required");
-        int limit = Math.Min(8, brainData.RequireBrain().Settings.HistoryLimit);
-        var scope = discoveryData.LinkTurns(item.RunId).Select(r => new
-        {
-            Thread = r.Thread,
-            Route = r.Route,
-            Seq = r.Seq,
-            Message = r.Message,
-        }).SingleOrDefault();
-        if (scope == null || limit < 2)
-            return [];
-        DialogueMatch? related = Attention.ActivateDialogue(
-            scope.Thread,
-            scope.Route,
-            scope.Message,
-            scope.Seq,
-            limit - 1);
-        List<LinkTurn> turns = conversationData.LinkTurns(
-                                scope.Thread,
-                                scope.Route,
-                                scope.Seq,
-                                limit,
-                                related?.Seq)
-                                    .Select(r => new LinkTurn(r.Seq, r.Event, r.Message, r.Reply))
-                                        .ToList();
-        return turns.FirstOrDefault()?.Seq == scope.Seq ? turns : [];
-    }
-
-    internal List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) =>
-        relationshipData.PairLinks(newer.Seq, older.Seq)
-            .Select(r => new Relationship(newer.Event, r.Kind, older.Event, r.Origin)).ToList();
 
     internal object ChangeLink(
         BrainReceipt item,
@@ -69,10 +32,4 @@ public sealed partial class DiscoveryCycle
             Memory.SaveAssessment(item.Text, a, b, review);
         return new { recorded = kind, revision = Memory.LatestReview(a, b), replay = false };
     }
-
-    List<LinkTurn> IDiscoveryCycleProjection.LinkTurns(BrainReceipt item) =>
-        LinkTurns(item);
-
-    List<Relationship> IDiscoveryCycleProjection.PairLinks(LinkTurn newer, LinkTurn older) =>
-        PairLinks(newer, older);
 }

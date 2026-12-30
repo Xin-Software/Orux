@@ -9,7 +9,7 @@ internal sealed record SessionBoundaryCommand(
 internal sealed class SessionBoundaryHandler(
     IContextStore contextStore,
     IExecutionStore executionStore,
-    LedgerSessions ledger)
+    SessionContexts sessionContexts)
     : ISyncCommandHandler<SessionBoundaryCommand, string?>
 {
     /// <inheritdoc />
@@ -26,6 +26,6 @@ internal sealed class SessionBoundaryHandler(
         if (contextStore.Load(run)?.Error is string error)
             return Result<string?>.Success(error);
         return Result<string?>.Success(
-            ledger.ReconcileBranches(run, message.Block, message.Winner));
+            sessionContexts.ReconcileBranches(run, message.Block, message.Winner));
     }
 }

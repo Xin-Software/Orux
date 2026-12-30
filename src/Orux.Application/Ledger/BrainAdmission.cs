@@ -12,9 +12,9 @@ internal sealed class BrainAdmission(
     ExecutionLimits Limits,
     LedgerAccounting accounting,
     ReviewQueue Reviews,
-    BrainStimulus Stimuli,
-    LedgerRunLifecycle Runs,
-    DiscoveryAssignments assignments)
+    IRunAdmission Runs,
+    DiscoveryAssignments assignments,
+    BrainStimulusReader brainStimulusReader)
 {
     internal Submission PrepareActivation(BrainConfig config, BrainReceipt next)
     {
@@ -29,7 +29,7 @@ internal sealed class BrainAdmission(
                 workflow = active.Workflow,
                 workflowVersion = active.Version,
                 idempotencyKey = Guid.NewGuid().ToString("N"),
-                input = new { value = Stimuli.Stimulus(next, null, []) },
+                input = new { value = brainStimulusReader.Stimulus(next, null, []) },
             });
         return Submission.Parse(request, null, null, Runs, "local") with
         {

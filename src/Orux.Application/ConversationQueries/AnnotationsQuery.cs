@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record AnnotationsQuery(string Owner, string Run)
+/// <summary>Reads annotations.</summary>
+public sealed record AnnotationsQuery(string Owner, string Run)
     : IQuery<List<Annotation>>;
 
 internal sealed class AnnotationsHandler(

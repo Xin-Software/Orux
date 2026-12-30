@@ -1,9 +1,10 @@
-using static Orux.Application.Ledger.LedgerExecutionRecords;
+using static Orux.Application.Ledger.ExecutionRecords;
 using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record ToolInvocationsQuery(
+/// <summary>Reads tool invocations.</summary>
+public sealed record ToolInvocationsQuery(
     string Owner,
     string Run,
     string? After,

@@ -14,11 +14,9 @@ internal static class DiscoveryRegistration
         services.AddSingleton(sp => new DiscoveryCycle(
             sp.GetRequiredService<IBrainStore>(),
             sp.GetRequiredService<ICommandBus>(),
-            sp.GetRequiredService<IConversationReader>(),
             sp.GetRequiredService<IDiscoveryStore>(),
             sp.GetRequiredService<IQueryBus>(),
             sp.GetRequiredService<IRelationshipStore>(),
-            sp.GetRequiredService<ConversationAttention>(),
             sp.GetRequiredService<BrainConfiguration>(),
             sp.GetRequiredService<Catalog>(),
             sp.GetRequiredService<MemoryRecallIndex>(),

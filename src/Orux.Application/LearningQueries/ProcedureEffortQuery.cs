@@ -19,7 +19,7 @@ internal sealed class ProcedureEffortReader(
     IDiscoveryReader discovery,
     IBrainReader brain,
     IDocumentReader documentReader,
-    IEffortHistoryProjection ledger)
+    EffortHistoryReader ledger)
 {
     internal object[] Read(ProcedureEffortQuery message)
     {

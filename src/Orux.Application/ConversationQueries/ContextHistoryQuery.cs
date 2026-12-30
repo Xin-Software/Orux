@@ -15,7 +15,7 @@ public sealed record ContextHistoryQuery(
 
 internal sealed class ContextHistoryHandler(
     IConversationReader conversationReader,
-    IConversationAttentionProjection ledger)
+    ConversationAttentionReader ledger)
     : ISyncQueryHandler<ContextHistoryQuery, HistoryPage>
 {
     /// <inheritdoc />

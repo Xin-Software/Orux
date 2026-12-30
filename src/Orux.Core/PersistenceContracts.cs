@@ -153,21 +153,6 @@ public interface IResourceAccounting
         bool estimatedInput = false);
 }
 
-/// <summary>Queries and resolves human decisions requested by workflows.</summary>
-public interface IHumanInteractions
-{
-    /// <summary>Lists decisions matching the supplied owner, identifier, and run filters.</summary>
-    List<Decision> Interactions(string owner, string? id = null, string? run = null);
-
-    /// <summary>Records the response for a specific decision revision.</summary>
-    Decision Respond(
-        string owner,
-        string id,
-        string response,
-        long revision,
-        string key);
-}
-
 /// <summary>Reads published definitions and saved workflow drafts.</summary>
 public interface IWorkflowQueries
 {
@@ -388,6 +373,10 @@ public interface IResourceUse
 /// <summary>Supports approval, workspace access, and evidence for tool calls.</summary>
 public interface IToolOperations : IResourceUse
 {
+    /// <summary>Gets the optional shell request endpoint.</summary>
+    ICommandRequests? Requests => null;
+    /// <summary>Gets the optional credential issuer for local commands.</summary>
+    ICommandCredentials? Credentials => null;
     /// <summary>Gets the workspace path for a run.</summary>
     string Workspace(string run);
     /// <summary>Lists the tool contracts available to the run.</summary>

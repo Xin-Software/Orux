@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
     /// <summary>Gets the current record revision and state for a run owned by the caller.</summary>
     public ExecutionRecordChange RecordChange(string owner, string run) =>
@@ -45,11 +45,13 @@ public sealed partial class LedgerExecutionRecords
         string run,
         string occurrence,
         string direction,
-        string port) => executionEvidence.EvidenceValue(owner, run, occurrence, direction, port);
+        string port) => queries.Get<EvidenceValueQuery, ValueEvidence>(
+            new(owner, run, occurrence, direction, port)).Require();
 
     RecordPage<Invocation> IExecutionRecords.ChildInvocations(
         string owner,
         string parent,
         string? after,
-        int limit) => invocationHistory.ChildInvocations(owner, parent, after, limit);
+        int limit) => queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
+            new(owner, parent, after, limit)).Require();
 }

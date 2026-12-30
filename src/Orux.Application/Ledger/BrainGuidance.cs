@@ -7,7 +7,7 @@ internal sealed class BrainGuidance(
     IQueryBus queries,
     ILedgerSynchronization synchronization,
     ExecutionLimits Limits,
-    WorkflowPolicy workflowPolicy) : IBrainGuidance
+    WorkflowPolicyReader workflowReader) : IBrainGuidance
 {
     bool IBrainGuidance.ToolBudgetSpent(string run) =>
         queries.Get<ToolBudgetSpentQuery, bool>(
@@ -19,7 +19,7 @@ internal sealed class BrainGuidance(
     {
         lock (synchronization.Sync)
         {
-            long remaining = Math.Max(0, Limits.Tools - workflowPolicy.TreeToolAdmissions(run));
+            long remaining = Math.Max(0, Limits.Tools - workflowReader.TreeToolAdmissions(run));
             if (count <= remaining)
                 return;
             _ = commands.Send<RecordRefusalCommand, int>(

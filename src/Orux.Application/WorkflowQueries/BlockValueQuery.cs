@@ -10,7 +10,7 @@ internal sealed class BlockValueHandler(
     IContextReader contextReader,
     IExecutionReader executionReader,
     Catalog Catalog,
-    ISessionsProjection Sessions)
+    SessionsReader Sessions)
     : ISyncQueryHandler<BlockValueQuery, string?>
 {
     /// <inheritdoc />

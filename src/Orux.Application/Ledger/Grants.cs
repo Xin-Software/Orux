@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -9,12 +9,10 @@ public sealed partial class GrantAuthority
     internal Grant VisibleGrant(string? caller, string? target)
     {
         if (caller != null)
-            ActiveGrant(caller);
+            grantAccessReader.ActiveGrant(caller);
         return grantData.FindVisible(caller, target)
                 ?? throw new ApiError(404, "unknown_grant");
     }
-
-    internal Grant ActiveGrant(string id) => grantData.RequireActive(id);
 
     internal void Audit(string? caller, string operation, string? target) =>
         grantData.Audit(Now(), caller, operation, target);
@@ -40,7 +38,7 @@ public sealed partial class GrantAuthority
     // the final input still entitles that event to dispatch.
     internal void CheckBrainGrant(string id, string thread, BrainConfig config, bool reserve)
     {
-        Grant grant = ActiveGrant(id);
+        Grant grant = grantAccessReader.ActiveGrant(id);
         GrantScope scope = new("brain/send", thread[(id.Length + 2)..]);
         for (Grant? current = grant;
             current != null;
@@ -55,7 +53,7 @@ public sealed partial class GrantAuthority
     }
 
     private Grant? ParentGrant(Grant grant) =>
-        grant.ParentId is { } parent ? ActiveGrant(parent) : null;
+        grant.ParentId is { } parent ? grantAccessReader.ActiveGrant(parent) : null;
 
     internal void CheckBrainRevision(Grant grant, BrainConfig config)
     {
@@ -70,12 +68,9 @@ public sealed partial class GrantAuthority
             throw new ApiError(422, "incompatible_integration");
     }
 
-    internal bool RunGrantCurrent(string run) =>
-        grantData.Current(grantData.GrantForRun(run));
-
     internal void BindGrant(Submission input, string run)
     {
-        Grant grant = ActiveGrant(input.GrantId!);
+        Grant grant = grantAccessReader.ActiveGrant(input.GrantId!);
         if (input.BrainEvent == null)
         {
             if (input.SessionId != null || !Authority(grant).Allows("run/submit", input.Version))

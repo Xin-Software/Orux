@@ -1,6 +1,6 @@
 using Orux.Core;
 using static Orux.Application.Ledger.DiscoveryCycle;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -10,9 +10,9 @@ internal sealed class DiscoveryAssignments(
     IRunReader runReader,
     ConversationAttention Attention,
     BudgetPolicy Budget,
-    LedgerSessions Sessions,
     SessionRelease sessionRelease,
-    DiscoveryQueue discoveryQueue)
+    DiscoveryQueue discoveryQueue,
+    SessionManagement sessionManagement)
 {
     // Admission commits the claim and its protected execution together.
     internal void ClaimDiscovery(Submission input, string run)
@@ -30,7 +30,7 @@ internal sealed class DiscoveryAssignments(
         if (discoveryData.ReadReleaseDiscovery(id) is not string run)
             return;
         if (runReader.RequireRun("local", run).SessionId is string session
-            && Sessions.BlockingRun("local", session) == run)
+            && sessionManagement.BlockingRun("local", session) == run)
             sessionRelease.ReleaseBlocker("local", session, run);
     }
 

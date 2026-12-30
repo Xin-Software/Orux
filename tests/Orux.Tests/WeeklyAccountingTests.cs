@@ -33,7 +33,7 @@ public sealed class WeeklyAccountingTests : IDisposable
         string run = store.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", key, null, key)).RunId;
-        store.Runs.Next();
+        store.Dispatch.Next();
         store.Blocks.BeginVisit(run, key, new("think", "Think", "Managed Agent", "", []));
         store.Blocks.BlockEvent(
             run,
@@ -139,8 +139,8 @@ public sealed class WeeklyAccountingTests : IDisposable
             Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.Equal(16, Budget(store).GetProperty("usedTokens").GetInt64());
-            store.Runs.Observe(
-                store.Runs.Get("owner", run),
+            store.Dispatch.Observe(
+                store.Admission.Get("owner", run),
                 "completed",
                 JsonSerializer.SerializeToElement("done"));
         }
@@ -244,7 +244,7 @@ index++)
             string run = Admit(store, "interrupt");
             attempt = Reserve(store, run, "interrupt").Attempt;
             Assert.Throws<ApiError>(() => store.Budget.VerifyUsage(attempt, 0, 0));
-            store.Runs.Observe(store.Runs.Get("owner", run), "interrupted");
+            store.Dispatch.Observe(store.Admission.Get("owner", run), "interrupted");
         }
         using SqliteDatabase recovered = Open();
         Assert.Equal(1, Budget(recovered).GetProperty("uncertain").GetInt64());

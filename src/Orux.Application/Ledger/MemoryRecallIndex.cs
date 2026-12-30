@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
+public sealed partial class MemoryRecallIndex
 {
     private readonly ICommandBus commands;
     private readonly IConversationReader conversationData;
@@ -12,11 +12,9 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
     private readonly IRelationshipStore relationshipData;
     private readonly ILedgerSynchronization synchronization;
     private readonly BrainProfiles Profiles;
-    private readonly MemoryRecall RecallQueries;
     private readonly Catalog Catalog;
-    private readonly DocumentLibrary Documents;
-    private readonly BeliefRevision Beliefs;
     private readonly DiscoveryQueue discoveryQueue;
+    private readonly RecallIndexReader indexReader;
 
     internal MemoryRecallIndex(
         ICommandBus commands,
@@ -27,11 +25,9 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
         IRelationshipStore relationshipData,
         ILedgerSynchronization synchronization,
         BrainProfiles Profiles,
-        MemoryRecall RecallQueries,
         Catalog Catalog,
-        DocumentLibrary Documents,
-        BeliefRevision Beliefs,
-        DiscoveryQueue discoveryQueue)
+        DiscoveryQueue discoveryQueue,
+        RecallIndexReader indexReader)
     {
         this.commands = commands;
         this.conversationData = conversationData;
@@ -41,10 +37,8 @@ public sealed partial class MemoryRecallIndex : IMemoryRecallIndexProjection
         this.relationshipData = relationshipData;
         this.synchronization = synchronization;
         this.Profiles = Profiles;
-        this.RecallQueries = RecallQueries;
         this.Catalog = Catalog;
-        this.Documents = Documents;
-        this.Beliefs = Beliefs;
         this.discoveryQueue = discoveryQueue;
+        this.indexReader = indexReader;
     }
 }

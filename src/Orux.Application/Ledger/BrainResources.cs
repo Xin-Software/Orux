@@ -9,8 +9,8 @@ internal sealed class BrainResourceReader(
     IDispatchReader dispatch,
     BudgetReader budget,
     ModelInvocationsReader models,
-    IAccountingProjection accounting,
-    IEffortHistoryProjection Effort)
+    AccountingReader accounting,
+    EffortHistoryReader Effort)
 {
     internal object BrainResources(JsonElement request)
     {
@@ -78,16 +78,10 @@ internal sealed class BrainResourceReader(
 
 internal sealed partial class LedgerAccounting
 {
-    // Count reservations including interrupted calls. A replayed settlement never adds a charge.
-    /// <inheritdoc />
-    public long RecentDiscoveryRequests() =>
-        (long)usageData.ReadRecentDiscoveryRequests(
-                                DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))!;
-
     private void CheckDiscoveryBudget(string root)
     {
         if (discoveryData.DiscoveryLimit(root)
-            is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
+            is long limit and >= 0 && accountingReader.RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }
 }

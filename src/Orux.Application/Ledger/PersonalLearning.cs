@@ -11,19 +11,22 @@ public sealed class PersonalLearning
     private readonly ReferenceCollection ResearchQueries;
     private readonly LearningReads learningReads;
     private readonly DiscoveryQueue discoveryQueue;
+    private readonly DocumentRevisionReader revisions;
 
     internal PersonalLearning(
         DocumentLibrary Documents,
         EffortHistory Effort,
         ReferenceCollection ResearchQueries,
         LearningReads learningReads,
-        DiscoveryQueue discoveryQueue)
+        DiscoveryQueue discoveryQueue,
+        DocumentRevisionReader revisions)
     {
         this.Documents = Documents;
         this.Effort = Effort;
         this.ResearchQueries = ResearchQueries;
         this.learningReads = learningReads;
         this.discoveryQueue = discoveryQueue;
+        this.revisions = revisions;
     }
 
     /// <summary>Identifies finding type.</summary>
@@ -48,7 +51,7 @@ public sealed class PersonalLearning
 
     // Retaining existing relationships adds no evidence. An explicit empty array clears them.
     private DocumentLink[] SurvivingLinks(StoredDocument prior) => prior.Links.Where(
-        link => Documents.CurrentDocument(new("local", true), link.Id) != null).ToArray();
+        link => revisions.CurrentDocument(new("local", true), link.Id) != null).ToArray();
 
     internal StoredDocument CheckLearningRevision(BrainReceipt item, string id, long expected)
     {

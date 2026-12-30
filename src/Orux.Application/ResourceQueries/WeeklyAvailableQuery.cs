@@ -14,7 +14,7 @@ internal sealed class WeeklyAvailableHandler(WeeklyAvailabilityReader reader)
 }
 
 internal sealed class WeeklyAvailabilityReader(
-    IAccountingProjection ledger)
+    AccountingReader ledger)
 {
     internal bool Read(WeeklyAvailableQuery message)
     {

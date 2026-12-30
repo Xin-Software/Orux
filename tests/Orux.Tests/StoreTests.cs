@@ -11,6 +11,10 @@ public sealed class StoreTests : IDisposable
 {
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory();
     private readonly SqliteDatabase store;
+    private static List<Decision> Decisions(SqliteDatabase database) =>
+        database.Queries.Get<InteractionsQuery, List<Decision>>(
+            new("owner", null, null)).Require();
+
     /// <summary>Creates an isolated SQLite store for the test.</summary>
     public StoreTests() => store = new SqliteDatabase(Path.Combine(dir.FullName, "store.db"));
     /// <inheritdoc/>
@@ -193,16 +197,16 @@ public sealed class StoreTests : IDisposable
     public void OperationReceiptsPreserveTheFirstResult()
     {
         Admit();
-        Run run = store.Runs.Next()!.Value.Run;
+        Run run = store.Dispatch.Next()!.Value.Run;
         ICheckpoints checkpoints = store.Checkpoints;
         checkpoints.Complete(run.RunId, "first", "1");
-        Assert.Equal("running", store.Runs.Get("owner", run.RunId).State);
+        Assert.Equal("running", store.Admission.Get("owner", run.RunId).State);
         store.Blocks.WaitQuestions(run, []);
         checkpoints.Complete(run.RunId, "first", "2");
         Assert.Equal("1", checkpoints.Receipt(run.RunId, "first"));
-        Assert.Equal("suspended", store.Runs.Get("owner", run.RunId).State);
+        Assert.Equal("suspended", store.Admission.Get("owner", run.RunId).State);
         checkpoints.Complete(run.RunId, "second", "3");
-        Assert.Equal("resuming", store.Runs.Get("owner", run.RunId).State);
+        Assert.Equal("resuming", store.Admission.Get("owner", run.RunId).State);
     }
 
     /// <summary>One faulty observer cannot undo or interrupt cancellation.</summary>
@@ -213,14 +217,14 @@ public sealed class StoreTests : IDisposable
         using var ledger =
             new SqliteDatabase(Path.Combine(dir.FullName, "cancel.db"), active: active);
         Run run = ledger.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
-        ledger.Runs.Next();
+        ledger.Dispatch.Next();
         using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
         using ActiveRunRegistry.Lease other = active.RegisterOperation(run.RunId, "next", default);
         using CancellationTokenRegistration callback = first.Token.Register(
             () => throw new InvalidOperationException());
-        Assert.Equal("cancelling", ledger.Runs.Cancel("owner", run.RunId).State);
+        Assert.Equal("cancelling", ledger.Admission.Cancel("owner", run.RunId).State);
         Assert.True(other.Token.IsCancellationRequested);
-        Assert.Equal("cancelling", ledger.Runs.Get("owner", run.RunId).State);
+        Assert.Equal("cancelling", ledger.Admission.Get("owner", run.RunId).State);
     }
 
     /// <summary>Checks approval isolation across operations of one occurrence.</summary>
@@ -228,7 +232,7 @@ public sealed class StoreTests : IDisposable
     public void RepeatedToolApprovalsBelongToDistinctOperationsOfOneOccurrence()
     {
         Run run = Admit();
-        run = store.Runs.Next()!.Value.Run;
+        run = store.Dispatch.Next()!.Value.Run;
         JsonElement schema = JsonSerializer.Deserialize<JsonElement>("{\"type\":\"object\"}");
         var tool = new Resource("tool", "approved", 1, "v1", "")
         {
@@ -262,14 +266,14 @@ index++)
                     tool,
                     arguments,
                     question);
-                store.Blocks.WaitQuestions(store.Runs.Get("owner", run.RunId), ["visit"]);
+                store.Blocks.WaitQuestions(store.Admission.Get("owner", run.RunId), ["visit"]);
                 Assert.Equal(
                     question,
                     Assert.Single(
-                    store.Runs.Interactions(
-                    "owner"),
+                    Decisions(store),
                     i => i.State == "pending").InteractionId);
-                store.Runs.Respond("owner", question, "approve", 1, "answer-" + index);
+                store.Commands.Send<RespondToInteractionCommand, Decision>(
+                    new("owner", question, "approve", 1, "answer-" + index)).Require();
                 Assert.Equal("visit", store.Blocks.ResolvedVisit(run.RunId, ["visit"]));
                 using var operation = new OperationScope(
                     run.RunId,
@@ -293,7 +297,7 @@ index++)
                 store.Tools.EndLocalCall(run.RunId, call, true);
                 Assert.Null(store.Blocks.ResolvedVisit(run.RunId, ["visit"]));
             }
-            Assert.Equal(2, store.Runs.Interactions("owner").Count);
+            Assert.Equal(2, Decisions(store).Count);
         }
         finally
         {
@@ -306,8 +310,8 @@ index++)
     public void SuspendedWorkRequiresAnOperationCapabilityAndStillEnforcesBudget()
     {
         Run run = Admit();
-        run = store.Runs.Next()!.Value.Run;
-        store.Runs.Observe(run, "suspended");
+        run = store.Dispatch.Next()!.Value.Run;
+        store.Dispatch.Observe(run, "suspended");
         Assert.Throws<InvalidOperationException>(() => store.Records.Reserve(run.RunId, 2, 2));
         Assert.Throws<InvalidOperationException>(() => store.Tools.BeginLocalCall(run.RunId));
         using (new OperationScope(run.RunId, "visit", CancellationToken.None))
@@ -349,7 +353,7 @@ index++)
     public void ModelPromptsPreserveTextAndEnforceRunOwnership()
     {
         string run = Admit().RunId;
-        store.Runs.Next();
+        store.Dispatch.Next();
         store.Catalog.Secrets.Register("private-key");
         store.Catalog.Secrets.Register("key-with-\"-quote");
         const string prompt = "\nRead <example> & respond.\n  Keep whitespace.";
@@ -443,7 +447,7 @@ index++)
         string id = store
             .Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))
             .RunId;
-        store.Runs.Next();
+        store.Dispatch.Next();
         int[] calls = await Task.WhenAll(
             Enumerable.Range(0, 32).Select(
             _ => Task.Run(
@@ -473,7 +477,7 @@ index++)
     public void SettlementRetriesKeepOneReceipt()
     {
         Run run = Admit();
-        store.Runs.Next();
+        store.Dispatch.Next();
         string attempt = store.Records.Reserve(run.RunId, 20, 10);
         Assert.True(store.Records.Settle(run.RunId, attempt, 12, 3));
         Assert.True(store.Records.Settle(run.RunId, attempt, 12, 3));
@@ -500,7 +504,7 @@ index++)
         string id = db.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", "test", null, "test")).RunId;
-        db.Runs.Next();
+        db.Dispatch.Next();
         string attempt = db.Records.Reserve(id, 80, 10);
         Assert.True(db.Records.Settle(id, attempt, 400, 1, estimatedInput: true));
         Assert.True(db.Records.Settle(id, attempt, 400, 1, estimatedInput: true));
@@ -522,7 +526,7 @@ index++)
     public void DefaultsReuseOnlyConfirmedCapacityAcrossRepeatedTurns()
     {
         string run = Admit().RunId;
-        store.Runs.Next();
+        store.Dispatch.Next();
         for (int i = 0;
 i < 12;
 i++)
@@ -542,7 +546,7 @@ i++)
     public void OvershootBlocksSubsequentProviderAttempts()
     {
         string id = Admit().RunId;
-        store.Runs.Next();
+        store.Dispatch.Next();
         string attempt = store.Records.Reserve(id, 50, 15);
         Assert.False(store.Records.Settle(id, attempt, 51, 14));
         Assert.Throws<InvalidOperationException>(() => store.Records.Reserve(id, 50, 15));
@@ -556,11 +560,12 @@ i++)
         store.Sessions.SetDefault("owner", "echo");
         using JsonDocument doc = JsonDocument.Parse(
             """{"input":{"prompt":"test"},"idempotencyKey":"abc"}""");
-        Submission Parse() => Submission.Parse(doc.RootElement, null, null, store.Runs, "owner");
+        Submission Parse() =>
+            Submission.Parse(doc.RootElement, null, null, store.Admission, "owner");
         Run run = store.Admit("owner", Parse());
         store.Sessions.SetDefault("owner", "confirm");
         Assert.Equal(run.RunId, store.Admit("owner", Parse()).RunId);
-        Assert.Throws<ApiError>(() => store.Runs.Get("another", run.RunId));
+        Assert.Throws<ApiError>(() => store.Admission.Get("another", run.RunId));
     }
 
     /// <summary>Checks occurrence pagination without replaying events.</summary>
@@ -587,7 +592,7 @@ i++)
     public void DecisionAndCancelHaveOneWinner()
     {
         string id = Admit().RunId;
-        Run run = store.Runs.Next()!.Value.Run;
+        Run run = store.Dispatch.Next()!.Value.Run;
         store.Blocks.StageQuestion(
             id,
             "question",
@@ -597,16 +602,12 @@ i++)
             "Approve?",
             ["approve", "reject"]);
         store.Blocks.WaitQuestions(run, ["question"]);
-        Decision i = store.Runs.Interactions("owner").Single();
-        store.Runs.Cancel("owner", id);
+        Decision i = Decisions(store).Single();
+        store.Admission.Cancel("owner", id);
         Assert.Throws<ApiError>(
-            () => store.Runs.Respond(
-            "owner",
-            i.InteractionId,
-            "approve",
-            1,
-            "decision"));
-        Assert.Equal("cancelled", store.Runs.Interactions("owner").Single().State);
+            () => store.Commands.Send<RespondToInteractionCommand, Decision>(
+                      new("owner", i.InteractionId, "approve", 1, "decision")).Require());
+        Assert.Equal("cancelled", Decisions(store).Single().State);
     }
 
     /// <summary>Checks admission rollback on a record update failure.</summary>
@@ -623,7 +624,7 @@ i++)
             "ON runs BEGIN SELECT RAISE(ABORT,'fault'); END;";
         command.ExecuteNonQuery();
         Assert.Throws<SqliteException>(() => Admit());
-        Assert.Empty(store.Runs.List("owner"));
+        Assert.Empty(store.Admission.List("owner"));
         command.CommandText = "DROP TRIGGER record_fault";
         command.ExecuteNonQuery();
         Assert.Equal("queued", Admit().State);
@@ -668,12 +669,14 @@ admitted++)
             }
             catch (SqliteException error) when (error.SqliteErrorCode == 13)
             {
-                Assert.Null(bounded.Runs.Prior("owner", key, key));
+                Assert.Null(bounded.Admission.Prior("owner", key, key));
                 break;
             }
         }
         Assert.InRange(admitted, 1, 255);
-        Assert.Equal(first!.RunId, bounded.Runs.Prior("owner", "request-0", "request-0")!.RunId);
+        Assert.Equal(
+            first!.RunId,
+            bounded.Admission.Prior("owner", "request-0", "request-0")!.RunId);
         Assert.Equal("queued", bounded.Records.Execution("owner", first.RunId).Status);
     }
 
@@ -689,7 +692,7 @@ admitted++)
         catalog.Access.Configure("local", null);
         Assert.Throws<InvalidDataException>(() => new SqliteDatabase(path, catalog: catalog));
         using var original = new SqliteDatabase(path);
-        Assert.Equal("queued", original.Runs.List("previous").Single().State);
+        Assert.Equal("queued", original.Admission.List("previous").Single().State);
     }
 
     /// <summary>Checks recovery of queued work before dispatch.</summary>
@@ -709,8 +712,8 @@ admitted++)
             initial = first.Admit("owner", submitted);
         using var recovered = new SqliteDatabase(path);
         Assert.Equal(initial.RunId, recovered.Admit("owner", submitted).RunId);
-        Assert.Equal(initial.RunId, recovered.Runs.Next()!.Value.Run.RunId);
-        Assert.Null(recovered.Runs.Next());
+        Assert.Equal(initial.RunId, recovered.Dispatch.Next()!.Value.Run.RunId);
+        Assert.Null(recovered.Dispatch.Next());
     }
 
     /// <summary>New providers do not change the available connections of an existing run.</summary>
@@ -731,7 +734,7 @@ admitted++)
         nextCatalog.AddResource(new("provider", "second", 1, "v1", ""));
         nextCatalog.SealPolicy(null, new());
         using var recovered = new SqliteDatabase(path, catalog: nextCatalog);
-        Assert.True(recovered.Runs.PolicyCurrent(run));
+        Assert.True(recovered.Dispatch.PolicyCurrent(run));
         recovered.Tools.DemandResource(run.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
             () => recovered.Tools.DemandResource(run.RunId, "provider", "second"));
@@ -758,7 +761,7 @@ admitted++)
         changedCatalog.AddResource(new("provider", "first", 1, "v2", ""));
         changedCatalog.SealPolicy(null, new());
         using var recovered = new SqliteDatabase(path, catalog: changedCatalog);
-        Assert.False(recovered.Runs.PolicyCurrent(run));
+        Assert.False(recovered.Dispatch.PolicyCurrent(run));
         Assert.Throws<InvalidOperationException>(
             () => recovered.Tools.DemandResource(run.RunId, "provider", "first"));
     }
@@ -802,7 +805,7 @@ admitted++)
         changedCatalog.AddResource(new("tool", "first", 1, "v2", ""));
         changedCatalog.SealPolicy(null, new());
         using var changed = new SqliteDatabase(path, catalog: changedCatalog);
-        Assert.False(changed.Runs.PolicyCurrent(run));
+        Assert.False(changed.Dispatch.PolicyCurrent(run));
     }
 
     /// <summary>Restart never invents missing provider permissions.</summary>
@@ -832,12 +835,12 @@ admitted++)
         changedCatalog.SealPolicy(null, new());
         using (var changed = new SqliteDatabase(path, catalog: changedCatalog))
         {
-            Assert.False(changed.Runs.PolicyCurrent(run));
+            Assert.False(changed.Dispatch.PolicyCurrent(run));
             Assert.Throws<InvalidOperationException>(
                 () => changed.Tools.DemandResource(run.RunId, "provider", "second"));
         }
         using (var unchanged = new SqliteDatabase(path, catalog: originalCatalog))
-            Assert.False(unchanged.Runs.PolicyCurrent(run));
+            Assert.False(unchanged.Dispatch.PolicyCurrent(run));
     }
 
     /// <summary>Checks that an obsolete database requires a reset.</summary>
@@ -876,7 +879,7 @@ admitted++)
             Tools: 1));
         Run run =
             db.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
-        db.Runs.Next();
+        db.Dispatch.Next();
         string call = db.Tools.BeginLocalCall(run.RunId);
         db.Tools.EndLocalCall(run.RunId, call, true);
         Assert.Throws<InvalidOperationException>(() => db.Tools.BeginLocalCall(run.RunId));
@@ -896,7 +899,7 @@ admitted++)
             "Confirm",
             "Approve?",
             ["approve", "reject"]);
-        store.Blocks.WaitQuestions(store.Runs.Next()!.Value.Run, ["question"]);
+        store.Blocks.WaitQuestions(store.Dispatch.Next()!.Value.Run, ["question"]);
         using var connection = new SqliteConnection(
             "Data Source=" + Path.Combine(
             dir.FullName,
@@ -906,17 +909,13 @@ admitted++)
         command.CommandText =
             "UPDATE block_questions SET expires='2000-01-01T00:00:00.0000000+00:00'";
         command.ExecuteNonQuery();
-        Decision i = store.Runs.Interactions("owner").Single();
+        Decision i = Decisions(store).Single();
         Assert.Throws<ApiError>(
-            () => store.Runs.Respond(
-            "owner",
-            i.InteractionId,
-            "approve",
-            1,
-            "late"));
-        store.Runs.Release(id);
-        Assert.Equal("cancelling", store.Runs.Next()!.Value.Run.State);
-        Assert.Equal("expired", store.Runs.Interactions("owner").Single().State);
+            () => store.Commands.Send<RespondToInteractionCommand, Decision>(
+                      new("owner", i.InteractionId, "approve", 1, "late")).Require());
+        store.Dispatch.Release(id);
+        Assert.Equal("cancelling", store.Dispatch.Next()!.Value.Run.State);
+        Assert.Equal("expired", Decisions(store).Single().State);
     }
 
     /// <summary>Checks resource and redaction isolation between hosts.</summary>
@@ -930,14 +929,14 @@ admitted++)
         using JsonDocument doc = JsonDocument.Parse(
             """{"workflow":"echo","input":{"prompt":"first-host-secret"},"idempotencyKey":"k"}""");
         Assert.Throws<ApiError>(
-            () => Submission.Parse(doc.RootElement, null, null, store.Runs, "same"));
+            () => Submission.Parse(doc.RootElement, null, null, store.Admission, "same"));
         Assert.Equal(
             "first-host-secret",
             Submission.Parse(
             doc.RootElement,
             null,
             null,
-            other.Runs,
+            other.Admission,
             "same").Prompt);
     }
 
@@ -955,7 +954,7 @@ admitted++)
             "key",
             session.SessionId,
             "fp"));
-        Run run = store.Runs.Next()!.Value.Run;
+        Run run = store.Dispatch.Next()!.Value.Run;
         store.Sessions.StageCheckpoint(run.RunId, "agent", "binding", "saved");
         using var connection = new SqliteConnection(
             "Data Source=" + Path.Combine(
@@ -967,7 +966,8 @@ admitted++)
             "ON runs WHEN NEW.state='completed' BEGIN SELECT RAISE(ABORT,'fault'); END;";
         command.ExecuteNonQuery();
         Assert.Throws<SqliteException>(
-            () => store.Runs.Observe(run, "completed", JsonSerializer.SerializeToElement("hello")));
+            () => store.Dispatch.Observe(run, "completed", JsonSerializer.SerializeToElement(
+                "hello")));
         Assert.Equal(0, store.Sessions.Session("owner", session.SessionId).Revision);
         Assert.Equal(
             "saved",
@@ -982,19 +982,19 @@ admitted++)
         Assert.Equal(DBNull.Value, command.ExecuteScalar());
         command.CommandText = "DROP TRIGGER terminal_fault";
         command.ExecuteNonQuery();
-        store.Runs.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
+        store.Dispatch.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
 
         Assert.Equal(1, store.Sessions.Session("owner", session.SessionId).Revision);
         Assert.Equal("saved", store.Sessions.Checkpoint(run.RunId, "agent", "binding"));
-        store.Runs.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
-        store.Runs.Release(run.RunId);
-        store.Runs.Release(run.RunId);
+        store.Dispatch.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
+        store.Dispatch.Release(run.RunId);
+        store.Dispatch.Release(run.RunId);
         Assert.Equal(1, store.Sessions.Session("owner", session.SessionId).Revision);
         // Released snapshots are reclaimed. Verify publication through a fresh checkout.
         store.Admit(
             "owner",
             new("echo", session.WorkflowVersion!, "hello", "next", session.SessionId, "next"));
-        Run next = store.Runs.Next()!.Value.Run;
+        Run next = store.Dispatch.Next()!.Value.Run;
         Assert.Equal("saved", store.Sessions.Checkpoint(next.RunId, "agent", "binding"));
     }
 
@@ -1003,15 +1003,15 @@ admitted++)
     public void NativeCompletionWakeupSurvivesAnOlderDispatcherSuspension()
     {
         Admit();
-        Run run = store.Runs.Next()!.Value.Run;
-        store.Runs.ResumeOperation(run.RunId);
+        Run run = store.Dispatch.Next()!.Value.Run;
+        store.Dispatch.ResumeOperation(run.RunId);
         store.Blocks.WaitQuestions(run, []);
-        Assert.Equal("resuming", store.Runs.Get("owner", run.RunId).State);
-        store.Runs.Release(run.RunId);
-        Run resumed = store.Runs.Next()!.Value.Run;
-        store.Runs.Observe(resumed, "completed", JsonSerializer.SerializeToElement("done"));
-        store.Runs.ResumeOperation(run.RunId);
-        Assert.Equal("completed", store.Runs.Get("owner", run.RunId).State);
+        Assert.Equal("resuming", store.Admission.Get("owner", run.RunId).State);
+        store.Dispatch.Release(run.RunId);
+        Run resumed = store.Dispatch.Next()!.Value.Run;
+        store.Dispatch.Observe(resumed, "completed", JsonSerializer.SerializeToElement("done"));
+        store.Dispatch.ResumeOperation(run.RunId);
+        Assert.Equal("completed", store.Admission.Get("owner", run.RunId).State);
     }
 
     /// <summary>Checks that agent checkpoints remain distinct and commit together.</summary>
@@ -1028,7 +1028,7 @@ admitted++)
             "first",
             session.SessionId,
             "fp"));
-        Run run = store.Runs.Next()!.Value.Run;
+        Run run = store.Dispatch.Next()!.Value.Run;
         Parallel.Invoke(
             () => store.Sessions.StageCheckpoint(run.RunId, "agent-a", "provider-a", "first"),
             () => store.Sessions.StageCheckpoint(run.RunId, "agent-b", "provider-b", "second"));
@@ -1039,8 +1039,8 @@ admitted++)
             run.RunId,
             "agent-a",
             "changed"));
-        store.Runs.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
-        store.Runs.Release(run.RunId);
+        store.Dispatch.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
+        store.Dispatch.Release(run.RunId);
         Run next = store.Admit(
             "owner",
             new(
@@ -1050,7 +1050,7 @@ admitted++)
             "second",
             session.SessionId,
             "fp"));
-        Assert.Equal(next.RunId, store.Runs.Next()!.Value.Run.RunId);
+        Assert.Equal(next.RunId, store.Dispatch.Next()!.Value.Run.RunId);
         Assert.Equal("first", store.Sessions.Checkpoint(next.RunId, "agent-a", "provider-a"));
         Assert.Equal("second", store.Sessions.Checkpoint(next.RunId, "agent-b", "provider-b"));
         Assert.Null(store.Sessions.Checkpoint(next.RunId, "another-agent", "provider-a"));

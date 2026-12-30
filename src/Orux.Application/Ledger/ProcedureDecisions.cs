@@ -6,14 +6,9 @@ using static Orux.Application.Ledger.BrainInbox;
 namespace Orux.Application.Ledger;
 
 internal sealed partial class ProcedureAuthority(
-    IBrainReader brainData,
-    IGrantReader grantData,
     IQueryBus queries,
-    ISessionStateReader sessionData,
     ITransactionPreview preview,
     IWorkflowStore workflowData,
-    GrantAuthority Access,
-    Catalog Catalog,
     DecisionJournal Journal)
 {
     internal static string Fingerprint(string proposal) =>
@@ -22,10 +17,6 @@ internal sealed partial class ProcedureAuthority(
     // File replacement may precede the audit transaction. Let the library reconcile first.
     internal bool PublishingProcedure(string run) =>
         workflowData.IsPublishingProcedure(run);
-
-    /// <inheritdoc />
-    public bool ProcedureCommitted(string run) =>
-        workflowData.IsProcedureCommitted(run);
 
     // Exercise the actual settlement rules without making contingent commitments visible.
     internal void ValidateProcedure(string run, string decision)

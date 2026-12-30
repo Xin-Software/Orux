@@ -11,7 +11,7 @@ internal sealed class WaitQuestionsHandler(
     ExecutionLifecycle lifecycle,
     IExecutionStore executionStore,
     IExecutionChanges changes,
-    LedgerBlockState ledger)
+    VisitResolutionReader reader)
     : ISyncCommandHandler<WaitQuestionsCommand, int>
 {
     /// <inheritdoc />
@@ -39,7 +39,7 @@ internal sealed class WaitQuestionsHandler(
                 changes.DescendantProjectionChanged(run.RunId);
         lifecycle.Change(
             run.RunId,
-            ledger.ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
+            reader.Read(new(run.RunId, visits)) == null ? "suspended" : "resuming");
         return Result<int>.Success(0);
     }
 }

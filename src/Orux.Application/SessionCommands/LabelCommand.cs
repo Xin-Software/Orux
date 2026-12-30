@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.SessionCommands;
 
-internal sealed record LabelCommand(
+/// <summary>Updates the session title and archive state.</summary>
+public sealed record LabelCommand(
     string Owner,
     string Id,
     string? Title,

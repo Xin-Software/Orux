@@ -95,7 +95,7 @@ internal sealed class OrientationRecords(
     {
         int turns = settings.HistoryLimit;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        if (queries.Get<DialogueAttentionQuery, object?>(
+        if (queries.Get<DialogueAttentionQuery, DialogueCue?>(
             new DialogueAttentionQuery(item, settings)).Require() is { } cue
             && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
             view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);

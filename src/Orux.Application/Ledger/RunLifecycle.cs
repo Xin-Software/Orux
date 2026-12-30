@@ -3,22 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerRunLifecycle
+internal sealed partial class RunDispatch
 {
-    /// <summary>Lists decisions that match the supplied filters.</summary>
-    public List<Decision> Interactions(string owner, string? id = null, string? run = null) =>
-        queries.Get<InteractionsQuery, List<Decision>>(
-            new InteractionsQuery(owner, id, run)).Require();
-
-    /// <summary>Records a response to a pending decision.</summary>
-    public Decision Respond(
-        string owner,
-        string id,
-        string response,
-        long revision,
-        string key) => commands.Send<RespondToInteractionCommand, Decision>(
-            new RespondToInteractionCommand(owner, id, response, revision, key)).Require();
-
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
     public (Run Run, string Prompt)? Next() => commands.Send<ClaimCommand, (Run, string)?>(
         new ClaimCommand(false, Discovery: null)).Require();
@@ -26,18 +12,6 @@ public sealed partial class LedgerRunLifecycle
     /// <inheritdoc/>
     public (Run Run, string Prompt)? NextForeground() =>
         commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Require();
-
-    Task IDiscoveryDispatch.WaitForDiscovery(CancellationToken token)
-    {
-        lock (synchronization.Sync)
-            if (discoveryQueue.DiscoveryRevision() != null)
-                runSignals.SignalDiscovery();
-        return runSignals.WaitForDiscovery(token);
-    }
-
-    (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
-        commands.Send<ClaimCommand, (Run, string)?>(
-            new ClaimCommand(false, discovery)).Require();
 
     /// <summary>Waits until work is available for dispatch.</summary>
     public Task WaitForWork(
@@ -97,13 +71,23 @@ public sealed partial class LedgerRunLifecycle
         _ = commands.Send<ResumeOperationCommand, int>(
             new ResumeOperationCommand(run)).Require();
 
-    Catalog IRunAdmission.Catalog => Catalog;
-    RunSession IRunAdmission.Session(string owner, string id) => Sessions.Session(owner, id);
-    string? IRunAdmission.Default(string owner) => Sessions.Default(owner);
-    InvocationOrigin IRunDispatch.TraceParent(string run) => invocationHistory.TraceParent(run);
-    bool IRunDispatch.HasAttempts(string run) => Records.HasAttempts(run);
-    bool IRunDispatch.HasOpenAttempt(string run) => Records.HasOpenAttempt(run);
-    bool IRunDispatch.HasExternalIntent(string run) => Events.HasExternalIntent(run);
-    bool IRunDispatch.LocalUncertain(string run) => Tools.LocalUncertain(run);
-    string IRunDispatch.CancellationOutcome(string run) => Events.CancellationOutcome(run);
+    /// <summary>Indicates whether the run still matches the current execution policy.</summary>
+    public bool PolicyCurrent(Run run) =>
+        queries.Get<PolicyCurrentQuery, bool>(
+            new PolicyCurrentQuery(run)).Require();
+
+    InvocationOrigin IRunDispatch.TraceParent(string run) =>
+        queries.Get<TraceParentQuery, InvocationOrigin>(
+        new(run)).Require();
+    bool IRunDispatch.HasAttempts(string run) => queries.Get<HasAttemptsQuery, bool>(
+        new(run)).Require();
+    bool IRunDispatch.HasOpenAttempt(string run) => queries.Get<HasOpenAttemptQuery, bool>(
+        new(run)).Require();
+    bool IRunDispatch.HasExternalIntent(string run) => queries.Get<HasExternalIntentQuery, bool>(
+        new(run)).Require();
+    bool IRunDispatch.LocalUncertain(string run) => queries.Get<LocalUncertainQuery, bool>(
+        new(run)).Require();
+    string IRunDispatch.CancellationOutcome(string run) =>
+        queries.Get<CancellationOutcomeQuery, string>(
+        new(run)).Require();
 }

@@ -6,7 +6,7 @@ internal sealed record FinishWorkflowPublicationCommand(
 
 internal sealed class FinishWorkflowPublicationHandler(
     IWorkflowStore workflowStore,
-    LedgerWorkflowDefinitions ledger)
+    PublicationJournal publicationJournal)
     : ISyncCommandHandler<FinishWorkflowPublicationCommand, WorkflowDraft>
 {
     /// <inheritdoc />
@@ -16,6 +16,6 @@ internal sealed class FinishWorkflowPublicationHandler(
     {
         DefinitionFile file = message.File;
         workflowStore.WriteDefinition(file, true);
-        return Result<WorkflowDraft>.Success(ledger.CompletePublication(file)!);
+        return Result<WorkflowDraft>.Success(publicationJournal.CompletePublication(file)!);
     }
 }

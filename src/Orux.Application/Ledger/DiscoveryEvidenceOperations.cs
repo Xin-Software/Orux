@@ -15,8 +15,10 @@ internal sealed class DiscoveryEvidence(
     PromiseLedger PromiseLedger,
     Catalog Catalog,
     DocumentLibrary Documents,
-    EffortHistory Effort,
-    LearningReads learningReads)
+    LearningReads learningReads,
+    EffortHistoryReader effortReader,
+    DiscoveryCycleReader discoveryReader,
+    DocumentRevisionReader revisions)
 {
     internal object DiscoveryView(BrainReceipt item, ReflectionEvidence evidence)
     {
@@ -45,9 +47,9 @@ internal sealed class DiscoveryEvidence(
                 itemId = source.Id,
                 activation = item.EventId,
                 progress = DiscoveryProgress(source.Id),
-                assessments = Assessments(""),
+                assessments = discoveryReader.Assessments(""),
                 source.Origin,
-                originEffort = Effort.ExperienceEffort(source.Origin),
+                originEffort = effortReader.ExperienceEffort(source.Origin),
                 priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
                 related = discoveryData.DiscoveryViewDiscoveryMembers(
@@ -100,7 +102,7 @@ internal sealed class DiscoveryEvidence(
 
     internal object? FindingCue(BrainReceipt item, string id, long revision)
     {
-        if (Documents.CurrentDocument(new("local", true), id) != revision)
+        if (revisions.CurrentDocument(new("local", true), id) != revision)
             return null;
         StoredDocument current = Documents.ReadDocument("local", id);
         if (current.EvidenceEvents == null)
@@ -139,18 +141,6 @@ internal sealed class DiscoveryEvidence(
             throw new ApiError(409, "interest_cycle");
     }
 
-    internal object Assessments(string query) =>
-        discoveryData.Assessments(query).Select(r => new
-        {
-            opportunity = r.Topic,
-            motivation = r.Motivation,
-            priority = r.Priority ?? "normal",
-            origins = r.Origins,
-            latestOrigin = r.Origin,
-            decision = r.Decision,
-            lastEffort = Effort.ExperienceEffort(r.Origin),
-        }).ToList();
-
     // The current event owns admission and spending. Earlier cues supply context only.
     // Never grant access to an older transcript or tool invocation through a cue.
     internal void AttachOpportunities(string id, string run) =>
@@ -167,16 +157,6 @@ internal sealed class DiscoveryEvidence(
         cue.Subject,
         cue.Reason,
         cue.Review,
-        effort = Effort.ExperienceEffort(cue.Origin),
+        effort = effortReader.ExperienceEffort(cue.Origin),
     };
-
-    internal object InvestigationCosts() =>
-        discoveryData.InvestigationCosts().Select(r => new
-        {
-            topic = r.Topic,
-            tokens = r.Tokens,
-            unsettled = r.Unsettled,
-            inputTokens = r.InputTokens,
-            outputTokens = r.OutputTokens,
-        }).ToList();
 }

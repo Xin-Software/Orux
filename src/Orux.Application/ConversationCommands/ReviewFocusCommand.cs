@@ -6,7 +6,8 @@ namespace Orux.Application.ConversationCommands;
 public sealed record ReviewFocusCommand(Replacement Replacement)
     : ICommand<List<Focus>>;
 
-internal sealed class ReviewFocusHandler(ConversationAttention ledger)
+internal sealed class ReviewFocusHandler(ConversationAttentionReader attentionReader,
+    ConversationAttention ledger)
     : ISyncCommandHandler<ReviewFocusCommand, List<Focus>>
 {
     /// <inheritdoc />
@@ -14,6 +15,6 @@ internal sealed class ReviewFocusHandler(ConversationAttention ledger)
     {
         Replacement replacement = message.Replacement;
         ledger.ReplaceFocus(replacement);
-        return Result<List<Focus>>.Success(ledger.WorkingContexts());
+        return Result<List<Focus>>.Success(attentionReader.WorkingContexts());
     }
 }

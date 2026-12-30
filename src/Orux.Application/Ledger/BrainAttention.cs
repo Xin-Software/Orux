@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -8,7 +8,6 @@ public sealed partial class ConversationAttention
 {
     /// <summary>Carries attention limit data.</summary>
     public sealed record AttentionLimit(long Contexts, long DetailBytes);
-    private sealed record Episode(string EventId, string Message, string Reply);
     /// <summary>Carries access point data.</summary>
     public sealed record AccessPoint(long Seq, string EventId, string? At);
     /// <summary>Carries focus data.</summary>
@@ -28,69 +27,6 @@ public sealed partial class ConversationAttention
 
     // Orientation needs a few cues. Avoid per-subject access and obligation queries here.
     internal const int RecentSubjects = 12;
-
-    // Surface older work outside the recent page. Age is a cue, never a retirement decision.
-    internal object OlderSubjects(string? previous) =>
-        conversationData.OlderSubjects(
-                                previous,
-                                RecentSubjects).Select(r => new
-                                {
-                                    id = r.Id,
-                                    revision = r.Revision,
-                                    level = r.Level,
-                                    visits = r.Visits,
-                                    lastUse = r.LastUse,
-                                    pending = r.Pending,
-                                    hasObligations = r.HasObligations,
-                                }).ToList();
-
-    internal List<Focus> WorkingContexts(
-        long offset = 0,
-        long limit = 64,
-        string? previous = null)
-    {
-        if (offset < 0 || limit is < 1 or > 64)
-            throw new ApiError(422, "invalid_context_page");
-        lock (synchronization.Sync)
-            return conversationData.WorkingContexts(limit, offset, previous)
-                .Select(r => new Focus(
-                    r.Id,
-                    r.Objective,
-                    r.Revision,
-                    r.Level,
-                    r.Size,
-                    r.Cue,
-                    r.Visits,
-                    r.LastUse,
-                    r.Intervening,
-                    r.Pending,
-                    Accesses(r.Id),
-                    Responsibilities(r.Id))).ToList();
-    }
-
-    internal object FindSubjects(string query, long offset)
-    {
-        if (query.Length > 256 || offset < 0)
-            throw new ApiError(422, "invalid_context_search");
-        lock (synchronization.Sync)
-        {
-            var rows = conversationData.FindSubjects(query, offset).Select(r => new
-            {
-                id = r.Id,
-                objective = r.Objective,
-                revision = r.Revision,
-                cue = r.Cue,
-            }).ToList();
-            return new { contexts = rows.Take(12), more = rows.Count > 12 };
-        }
-    }
-
-    private List<AccessPoint> Accesses(string id) =>
-        conversationData.Accesses(id)
-            .Select(r => new AccessPoint(r.Seq, r.Event, r.Accessed)).ToList();
-
-    private List<string> Responsibilities(string id) =>
-        promiseData.Responsibilities(id);
 
     /// <summary>Selects the conversation in focus.</summary>
     public object FocusConversation(string thread, string id, string objective)
@@ -133,17 +69,6 @@ public sealed partial class ConversationAttention
     internal static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
-    object IConversationAttentionProjection.ReadAttention(BrainReceipt item, int limit)
-    {
-        (string id, string objective) = conversationData.Focus(item);
-        string cue = limit == 0 ? "" : conversationData.ReadAttentionWorkingMemory(id)
-            ?? "";
-        IEnumerable<Episode> history =
-            conversationData.ReadAttentionFocusEpisodes(id, limit)
-                .Select(r => new Episode(r.Event, r.Message, r.Reply));
-        return new { id, objective, cue, turns = RecentTurns(history) };
-    }
-
     internal static T[] RecentTurns<T>(IEnumerable<T> history)
     {
         int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 3;
@@ -155,7 +80,7 @@ public sealed partial class ConversationAttention
 
     internal void RecordEpisode(BrainReceipt item, string reply, bool emergency)
     {
-        if (!HasSubject(item.EventId))
+        if (!attentionReader.HasSubject(item.EventId))
             return;
         (string id, string objective) = conversationData.Focus(item);
         // Allocate in settlement order. Arrival order can differ after a deferral.
@@ -227,16 +152,4 @@ public sealed partial class ConversationAttention
         excerpts.Reverse();
         return string.Join("\n", excerpts);
     }
-
-    object IConversationAttentionProjection.OlderSubjects(string? previous) =>
-        OlderSubjects(previous);
-
-    List<Focus> IConversationAttentionProjection.WorkingContexts(
-        long offset,
-        long limit,
-        string? previous) =>
-        WorkingContexts(offset, limit, previous);
-
-    object IConversationAttentionProjection.FindSubjects(string query, long offset) =>
-        FindSubjects(query, offset);
 }

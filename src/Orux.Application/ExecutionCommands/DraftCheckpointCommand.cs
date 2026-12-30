@@ -1,21 +1,30 @@
+using Orux.Core;
+
 namespace Orux.Application.ExecutionCommands;
 
-internal sealed record DraftCheckpointCommand(
+/// <summary>Stages a checkpoint for the current operator event.</summary>
+public sealed record DraftCheckpointCommand(
     BrainReceipt Item,
     string Body,
     long Expected)
     : ICommand<object>;
 
 internal sealed class DraftCheckpointHandler(
+    Catalog catalog,
     IConversationStore conversationStore,
-    LedgerConversation ledger)
+    ConversationReader conversationReader)
     : ISyncCommandHandler<DraftCheckpointCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(DraftCheckpointCommand message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        if (message.Expected != (ledger.CurrentCheckpoint(item)?.Revision ?? 0))
+        if (!BrainInbox.IsOperatorEvent(item.EventId))
+            throw new ApiError(403, "operator_required");
+        if (message.Body.Length > 2048)
+            throw new ApiError(422, "checkpoint_too_long");
+        catalog.Secrets.Reject(message.Body);
+        if (message.Expected != (conversationReader.CurrentCheckpoint(item)?.Revision ?? 0))
             return Result<object>.Success((object)new { staged = false, conflict = true });
         int changed = conversationStore.DraftCheckpoint(
                         item.RunId,

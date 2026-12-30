@@ -33,7 +33,4 @@ public sealed partial class DiscoveryCycle
         return commands.Send<SignalCommand, object>(
             new SignalCommand(item, request, id, relevance)).Require();
     }
-
-    object IDiscoveryCycleProjection.Assessments(string query) =>
-        discoveryEvidence.Assessments(query);
 }

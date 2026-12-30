@@ -63,7 +63,7 @@ public static class HostApplication
             LiveProviders.Configure(app, catalog, modules);
         ServiceRoutes.Map(app, modules, ingress);
         ServiceRoutes.MapResources(app, catalog, types);
-        ServiceRoutes.MapMetrics(app);
+        MetricRoutes.MapMetrics(app);
         ServiceRoutes.MapSessions(app, fallback, catalog);
         ExecutionRoutes.MapRecords(app);
         ExecutionRoutes.MapRuns(app, fallback);
@@ -555,85 +555,36 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, LedgerToolOperations db) => db.Resolved(Protocol.Owner, id));
+            (string id, IQueryBus queries) => queries.Get<ResolvedQuery, List<object>>(
+                new(Protocol.Owner, id)).Require());
         app.MapGet(
             "/v1/capabilities",
             () => Protocol.Capabilities(catalog));
-    }
-
-    internal static void MapMetrics(WebApplication app)
-    {
-        app.MapGet(
-            "/v1/runs/{id}/metrics",
-            (LedgerExecutionRecords db, string id) => db.Metrics(Protocol.Owner, id));
-        app.MapPost(
-            "/v1/runs/{id}/metrics",
-            async (HttpContext ctx, LedgerExecutionRecords db, string id) =>
-            {
-                using JsonDocument document = await JsonDocument.ParseAsync(
-                    ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted);
-                JsonElement data = document.RootElement;
-                Fields.Object(data, "name", "value");
-                if (
-                    !data.TryGetProperty("value", out JsonElement v)
-                    || v.ValueKind != JsonValueKind.Number
-                    || !v.TryGetDouble(out double value)
-                )
-                    throw new ApiError(422, "invalid_metric");
-                return db.RecordMetric(
-                    Protocol.Owner,
-                    id,
-                    Fields.Text(data, "name", 48) ?? "",
-                    value);
-            });
-        app.MapGet(
-            "/v1/history",
-            (LedgerExecutionRecords db, string workflow, int? limit) =>
-                db.History(Protocol.Owner, workflow, limit ?? 16));
-        app.MapGet(
-            "/v1/runs/{id}/annotations",
-            (LedgerExecutionRecords db, string id) => db.Annotations(Protocol.Owner, id));
-        app.MapPost(
-            "/v1/runs/{id}/annotations",
-            async (HttpContext ctx, LedgerExecutionRecords db, string id) =>
-            {
-                using JsonDocument body = await JsonDocument.ParseAsync(
-                    ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted);
-                Fields.Object(body.RootElement, "note");
-                return db.Annotate(
-                    Protocol.Owner,
-                    id,
-                    Fields.Text(body.RootElement, "note", 512)
-                        ?? throw new ApiError(422, "missing_note"));
-            });
-        app.MapGet(
-            "/v1/executions/{id}/children",
-            (string id, IExecutionRecords db, string? after, int? limit) =>
-                db.ChildInvocations(Protocol.Owner, id, after, limit ?? 50));
-        app.MapGet(
-            "/v1/runs/{id}/usage",
-            (string id, bool? inclusive, IResourceAccounting db) =>
-                db.GetUsage(Protocol.Owner, id, inclusive ?? true));
     }
 
     internal static void MapSessions(WebApplication app, string? fallback, Catalog catalog)
     {
         app.MapGet(
             "/v1/sessions",
-            (ISessionQueries db) => db.Sessions(Protocol.Owner));
+            (IQueryBus queries) => queries.Get<ListSessionsQuery, List<RunSession>>(
+                new(Protocol.Owner, false)).Require());
         app.MapGet(
             "/v1/sessions/{id}",
-            (string id, ISessionQueries db) => db.Session(Protocol.Owner, id));
+            (string id, IQueryBus queries) => queries.Get<GetSessionQuery, RunSession>(
+                new(Protocol.Owner, id)).Require());
         app.MapPost(
             "/v1/sessions",
-            async (HttpContext ctx, ISessionStore db) =>
+            async (HttpContext ctx, IQueryBus queries, ICommandBus commands) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted);
-                return Protocol.CreateSession(db, Protocol.Owner, body.RootElement, fallback);
+                return Protocol.CreateSession(
+                    queries,
+                    commands,
+                    Protocol.Owner,
+                    body.RootElement,
+                    fallback);
             });
         app.MapPost(
             "/v1/workflows/manage/{action}",
@@ -673,7 +624,7 @@ internal static class ExecutionRoutes
         RouteGroupBuilder group = app.MapGroup("/v1/executions");
         void Read(string route, string action) => group.MapGet(
             route,
-            (HttpRequest request, IExecutionRecords db) => Record(request, db, action));
+            (HttpRequest request, IQueryBus db) => Record(request, db, action));
         Read("", "list");
         Read("/{executionId}", "detail");
         Read("/{executionId}/occurrences", "occurrences");
@@ -687,10 +638,10 @@ internal static class ExecutionRoutes
         Read("/{executionId}/tools/{invocationId}/evidence", "tool-evidence");
         group.MapPost(
             "/{executionId}/expire-evidence",
-            (HttpRequest request, IExecutionRecords db) => Record(request, db, "expire-evidence"));
+            (HttpRequest request, IQueryBus db) => Record(request, db, "expire-evidence"));
     }
 
-    private static object? Record(HttpRequest request, IExecutionRecords db, string action)
+    private static object? Record(HttpRequest request, IQueryBus db, string action)
     {
         var fields = new Dictionary<string, object?>(request.RouteValues);
         foreach (string name in new[] { "after", "workflow", "status" })
@@ -699,19 +650,21 @@ internal static class ExecutionRoutes
         if (request.Query.TryGetValue("limit", out StringValues limit))
             fields["limit"] = int.TryParse(limit, out int count)
                 ? count : throw new ApiError(422, "invalid_record_page");
-        return Protocol.ExecutionRecord(
+        return ExecutionRecordPages.ExecutionRecord(
             db,
-            request.HttpContext.RequestServices.GetRequiredService<LedgerBlockState>(),
+            request.HttpContext.RequestServices.GetRequiredService<ICommandBus>(),
             "execution/" + action,
             JsonSerializer.SerializeToElement(fields));
     }
 
     internal static void MapRuns(WebApplication app, string? fallback)
     {
-        app.MapGet("/v1/runs", (IRunAdmission db) => db.List(Protocol.Owner));
+        app.MapGet("/v1/runs", (IQueryBus queries) => queries.Get<ListRunsQuery, List<Run>>(
+            new(Protocol.Owner)).Require());
         app.MapGet(
             "/v1/runs/{id}",
-            (string id, IRunAdmission db) => db.Get(Protocol.Owner, id));
+            (string id, IQueryBus queries) => queries.Get<GetRunQuery, Run>(
+                new(Protocol.Owner, id)).Require());
         app.MapPost(
             "/v1/runs",
             async (HttpContext ctx, ICommandBus commands, IRunAdmission db) =>
@@ -730,25 +683,28 @@ internal static class ExecutionRoutes
             });
         app.MapPost(
             "/v1/runs/{id}/cancel",
-            (string id, IRunAdmission db) => db.Cancel(Protocol.Owner, id));
+            (string id, ICommandBus commands) => commands.Send<CancelRunCommand, Run>(
+                new(Protocol.Owner, id)).Require());
         app.MapGet("/v1/executions/{id}/changes", ExecutionChanges.Stream);
         app.MapGet(
             "/v1/interactions",
-            (string? runId, IHumanInteractions db) =>
-                db.Interactions(Protocol.Owner, run: runId));
+            (string? runId, IQueryBus queries) =>
+                queries.Get<InteractionsQuery, List<Decision>>(
+                    new(Protocol.Owner, null, runId)).Require());
         app.MapGet(
             "/v1/interactions/{id}",
-            (string id, IHumanInteractions db) =>
-                Protocol.Interaction(db, Protocol.Owner, id));
+            (string id, IQueryBus queries) =>
+                Protocol.Interaction(queries, Protocol.Owner, id));
         app.MapPost(
             "/v1/interactions/{id}/respond",
-            async (HttpContext ctx, string id, IHumanInteractions db) =>
+            async (HttpContext ctx, string id, IQueryBus queries, ICommandBus commands) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted);
                 return Protocol.Respond(
-                    db,
+                    queries,
+                    commands,
                     id,
                     body.RootElement,
                     Protocol.Owner);
@@ -775,5 +731,72 @@ file sealed class BrainWorker(
             log.LogError("Brain delivery failed with {Type}", error.GetType().Name);
         }
         return Task.CompletedTask;
+    }
+}
+
+internal static class MetricRoutes
+{
+    internal static void MapMetrics(WebApplication app)
+    {
+        app.MapGet(
+            "/v1/runs/{id}/metrics",
+            (IQueryBus queries, string id) => queries.Get<MetricsQuery, List<Orux.Core.Metric>>(
+                new(Protocol.Owner, id)).Require());
+        app.MapPost(
+            "/v1/runs/{id}/metrics",
+            async (HttpContext ctx, ICommandBus commands, string id) =>
+            {
+                using JsonDocument document = await JsonDocument.ParseAsync(
+                    ctx.Request.Body,
+                    cancellationToken: ctx.RequestAborted);
+                JsonElement data = document.RootElement;
+                Fields.Object(data, "name", "value");
+                if (
+                    !data.TryGetProperty("value", out JsonElement v)
+                    || v.ValueKind != JsonValueKind.Number
+                    || !v.TryGetDouble(out double value)
+                )
+                    throw new ApiError(422, "invalid_metric");
+                return commands.Send<RecordMetricCommand, Orux.Core.Metric>(
+                    new(
+                        Protocol.Owner,
+                        id,
+                        Fields.Text(data, "name", 48) ?? "",
+                        value)).Require();
+            });
+        app.MapGet(
+            "/v1/history",
+            (IQueryBus queries, string workflow, int? limit) =>
+                queries.Get<HistoryQuery, object>(
+                    new(Protocol.Owner, workflow, limit ?? 16)).Require());
+        app.MapGet(
+            "/v1/runs/{id}/annotations",
+            (IQueryBus queries, string id) => queries.Get<AnnotationsQuery, List<Annotation>>(
+                new(Protocol.Owner, id)).Require());
+        app.MapPost(
+            "/v1/runs/{id}/annotations",
+            async (HttpContext ctx, ICommandBus commands, string id) =>
+            {
+                using JsonDocument body = await JsonDocument.ParseAsync(
+                    ctx.Request.Body,
+                    cancellationToken: ctx.RequestAborted);
+                Fields.Object(body.RootElement, "note");
+                return commands.Send<AnnotateCommand, Annotation>(
+                    new(
+                        Protocol.Owner,
+                        id,
+                        Fields.Text(body.RootElement, "note", 512)
+                            ?? throw new ApiError(422, "missing_note"))).Require();
+            });
+        app.MapGet(
+            "/v1/executions/{id}/children",
+            (string id, IQueryBus queries, string? after, int? limit) =>
+                queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
+                    new(Protocol.Owner, id, after, limit ?? 50)).Require());
+        app.MapGet(
+            "/v1/runs/{id}/usage",
+            (string id, bool? inclusive, IQueryBus queries) =>
+                queries.Get<GetUsageQuery, Usage>(
+                    new(Protocol.Owner, id, inclusive ?? true)).Require());
     }
 }

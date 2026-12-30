@@ -3,7 +3,7 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides ledger execution records operations.</summary>
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
     /// <summary>Returns execution evidence and the remaining call budget for a run.</summary>
     public Evidence Snapshot(string run) =>

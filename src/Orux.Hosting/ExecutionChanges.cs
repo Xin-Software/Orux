@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core;
 using System.Text.Json;
 
@@ -10,12 +11,11 @@ public static class ExecutionChanges
     public static async Task Stream(
         HttpContext ctx,
         string id,
-        IRunAdmission runs,
-        IExecutionRecords records,
+        IQueryBus queries,
         Catalog catalog)
     {
         string owner = Protocol.Owner;
-        runs.Get(owner, id);
+        _ = queries.Get<GetRunQuery, Run>(new(owner, id)).Require();
         ctx.Response.ContentType = "text/event-stream";
         ctx.Response.Headers.CacheControl = "no-store";
         await ctx.Response.StartAsync(ctx.RequestAborted);
@@ -25,7 +25,9 @@ public static class ExecutionChanges
         {
             while (!ctx.RequestAborted.IsCancellationRequested)
             {
-                ExecutionRecordChange change = records.RecordChange(owner, id);
+                ExecutionRecordChange change =
+                    queries.Get<RecordChangeQuery, ExecutionRecordChange>(
+                        new(owner, id)).Require();
                 if (revision != change.Revision)
                 {
                     await Send("records", change);

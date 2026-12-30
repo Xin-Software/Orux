@@ -11,7 +11,7 @@ public sealed record CandidatesQuery(
     : IQuery<object>;
 
 internal sealed class CandidatesHandler(
-    IMemoryRecallIndexProjection ledger)
+    RecallIndexReader ledger)
     : ISyncQueryHandler<CandidatesQuery, object>
 {
     /// <inheritdoc />

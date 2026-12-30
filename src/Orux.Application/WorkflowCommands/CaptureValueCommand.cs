@@ -16,7 +16,7 @@ internal sealed class CaptureValueHandler(
     IExecutionChanges changes,
     EvidencePolicy evidencePolicy,
     Catalog Catalog,
-    LedgerBlockState ledger)
+    BlockMutations blockMutations)
     : ISyncCommandHandler<CaptureValueCommand, int>
 {
     /// <inheritdoc />
@@ -29,7 +29,7 @@ internal sealed class CaptureValueHandler(
             Catalog.Secrets,
             JsonSerializer.Deserialize<JsonElement>(
                 message.Value));
-        return Result<int>.Success(ledger.WriteEvidence(
+        return Result<int>.Success(blockMutations.WriteEvidence(
             message.Visit,
             message.Direction,
             message.Port,

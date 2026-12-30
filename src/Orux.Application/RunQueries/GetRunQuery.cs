@@ -1,6 +1,7 @@
 namespace Orux.Application.RunQueries;
 
-internal sealed record GetRunQuery(string Owner, string Id) : IQuery<Run>;
+/// <summary>Looks up a run by owner and identifier.</summary>
+public sealed record GetRunQuery(string Owner, string Id) : IQuery<Run>;
 
 internal sealed class GetRunHandler(IRunReader reader) : ISyncQueryHandler<GetRunQuery, Run>
 {

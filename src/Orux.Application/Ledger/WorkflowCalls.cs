@@ -7,9 +7,6 @@ internal sealed partial class WorkflowCalls(
     IExecutionStore executionData,
     IQueryBus queries,
     IResourceAccounting accounting,
-    InvocationHistory invocationHistory,
-    WorkflowPolicy workflowPolicy,
-    WorkflowSubscriptions workflowSubscriptions) : IWorkflowCallsProjection,
-    IWorkflowInvocations
+    WorkflowPolicyReader workflowReader) : IWorkflowInvocations
 {
 }

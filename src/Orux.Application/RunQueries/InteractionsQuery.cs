@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record InteractionsQuery(
+/// <summary>Reads interactions.</summary>
+public sealed record InteractionsQuery(
     string Owner,
     string? Id,
     string? Run)

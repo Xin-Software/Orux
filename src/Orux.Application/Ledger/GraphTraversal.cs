@@ -22,7 +22,7 @@ public sealed partial class MemoryRecallIndex
         var priority = new List<Exchange>();
         foreach (Exchange seed in seeds)
         {
-            List<Neighbour> next = Neighbours(thread, route, seed.Sequence);
+            List<Neighbour> next = indexReader.Neighbours(thread, route, seed.Sequence);
             foreach (Neighbour n in next)
             {
                 adjacent.Add(n.Turn);
@@ -48,7 +48,7 @@ public sealed partial class MemoryRecallIndex
             depth < 3;
             depth++)
         {
-            Neighbour? next = Neighbours(thread, route, turn.Sequence)
+            Neighbour? next = indexReader.Neighbours(thread, route, turn.Sequence)
                 .FirstOrDefault(n => n.Kind == "supersedes" && n.Turn.Sequence > turn.Sequence);
             if (next == null)
                 break;
@@ -56,10 +56,6 @@ public sealed partial class MemoryRecallIndex
         }
         return turn;
     }
-
-    internal List<Neighbour> Neighbours(string thread, string? route, long seq) =>
-        conversationData.Neighbours(thread, route, seq)
-            .Select(r => new Neighbour(ReadExchange(r), r.Kind, r.Origin)).ToList();
 
     internal List<Relationship> ExchangeEdges(Exchange[] turns)
     {

@@ -2,6 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
+/// <summary>Applies the resource allowance to objectives and work admission.</summary>
 public sealed partial class BudgetPolicy : IObjectiveQueue
 {
     private readonly IBrainReader brainData;
@@ -12,6 +13,7 @@ public sealed partial class BudgetPolicy : IObjectiveQueue
     private readonly Catalog Catalog;
     private readonly ExecutionLimits Limits;
     private readonly LedgerAccounting accounting;
+    private readonly AccountingReader accountingReader;
 
     internal BudgetPolicy(
         IBrainReader brainData,
@@ -21,7 +23,8 @@ public sealed partial class BudgetPolicy : IObjectiveQueue
         IUsageStore usageData,
         Catalog Catalog,
         ExecutionLimits Limits,
-        LedgerAccounting accounting)
+        LedgerAccounting accounting,
+        AccountingReader accountingReader)
     {
         this.brainData = brainData;
         this.executionChanges = executionChanges;
@@ -31,5 +34,6 @@ public sealed partial class BudgetPolicy : IObjectiveQueue
         this.Catalog = Catalog;
         this.Limits = Limits;
         this.accounting = accounting;
+        this.accountingReader = accountingReader;
     }
 }

@@ -157,6 +157,10 @@ public sealed class ActivityExecutionContext
     /// <summary>Gets the token for this dispatch.</summary>
     public CancellationToken CancellationToken => WorkflowExecutionContext.Token;
     /// <summary>Resolves a service for this dispatch.</summary>
+    public T? GetService<T>() where T : class =>
+        WorkflowExecutionContext.Services.GetService<T>();
+
+    /// <summary>Resolves a required activity service.</summary>
     public T GetRequiredService<T>() where T : notnull =>
         WorkflowExecutionContext.Services.GetRequiredService<T>();
     /// <summary>Gets the registrations for a service.</summary>

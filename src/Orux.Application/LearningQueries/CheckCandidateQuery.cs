@@ -4,7 +4,7 @@ namespace Orux.Application.LearningQueries;
 public sealed record CheckCandidateQuery(string Id, string Reply) : IQuery<string>;
 
 internal sealed class CheckCandidateHandler(
-    IBeliefRevisionProjection ledger) : ISyncQueryHandler<CheckCandidateQuery, string>
+    BeliefRevisionReader ledger) : ISyncQueryHandler<CheckCandidateQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(CheckCandidateQuery request, CancellationToken cancellation) =>

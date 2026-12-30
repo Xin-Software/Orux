@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerToolOperations
+internal sealed partial class ToolOperations
 {
     /// <summary>Gets the active execution preview store.</summary>
     public ExecutionPreviews Previews => Catalog.Previews;
@@ -14,7 +14,8 @@ public sealed partial class LedgerToolOperations
 
     /// <summary>Returns the selected workspace after checking access and revision.</summary>
     public string SelectedWorkspace(string run, bool write) =>
-        resourceAccess.SelectedWorkspace(run, write);
+        queries.Get<SelectedWorkspaceQuery, string>(
+            new(run, write)).Require();
 
     /// <summary>Admits a local tool call for a run.</summary>
     public string BeginLocalCall(string run, string? toolName = null) =>
@@ -47,14 +48,7 @@ public sealed partial class LedgerToolOperations
         queries.Get<LocalUncertainQuery, bool>(
             new LocalUncertainQuery(run)).Require();
 
-    string? IToolOperations.WorkspaceDirectory(string run) => Sessions.WorkspaceDirectory(run);
-
-    string? IBrainGuidance.InstructionsFor(string run) => Guidance.InstructionsFor(run);
-    IRegisteredTool? IBrainGuidance.ShellFor(string run) => Guidance.ShellFor(run);
-    string? IBrainGuidance.EffortFor(string run) => Guidance.EffortFor(run);
-    bool IBrainGuidance.ToolBudgetSpent(string run) => Guidance.ToolBudgetSpent(run);
-    void IBrainGuidance.RequireToolCapacity(string run, int count) =>
-        Guidance.RequireToolCapacity(run, count);
-    bool IBrainGuidance.RestrictedIntegration(string run) => Guidance.RestrictedIntegration(run);
-    bool IBrainGuidance.AllowsDelegation(string run) => Guidance.AllowsDelegation(run);
+    string? IToolOperations.WorkspaceDirectory(string run) =>
+        queries.Get<WorkspaceDirectoryQuery, string?>(
+        new(run)).Require();
 }

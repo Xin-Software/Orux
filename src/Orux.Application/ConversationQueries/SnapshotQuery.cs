@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record SnapshotQuery(string Run)
+/// <summary>Reads snapshot.</summary>
+public sealed record SnapshotQuery(string Run)
     : IQuery<Evidence>;
 
 internal sealed class SnapshotHandler(SnapshotReader reader)
@@ -18,7 +19,7 @@ internal sealed class SnapshotHandler(SnapshotReader reader)
 internal sealed class SnapshotReader(
     IDispatchReader dispatchReader,
     IExecutionReader executionReader,
-    IAccountingProjection accounting,
+    AccountingReader accounting,
     ExecutionLimits Limits)
 {
     internal Evidence Read(SnapshotQuery message)

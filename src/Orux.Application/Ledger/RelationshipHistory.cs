@@ -64,43 +64,6 @@ public sealed partial class MemoryRecallIndex
         string? Basis,
         string[]? Evidence);
 
-    List<LinkReview> IMemoryRecallIndexProjection.RecentReviews(
-        LinkTurn newer,
-        LinkTurn older,
-        List<LinkTurn> turns) =>
-        ReadReviews(newer, older, id => turns.Exists(t => t.Event == id), long.MaxValue, 3);
-
-    internal List<LinkReview> ReadReviews(
-        LinkTurn newer,
-        LinkTurn older,
-        Func<string, bool> visible,
-        long before,
-        int limit)
-    {
-        List<LinkReview> reviews = relationshipData.ReadReviews(
-                                newer.Seq,
-                                older.Seq,
-                                before,
-                                limit).Select(r => new LinkReview(
-                                    newer.Event,
-                                    older.Event,
-                                    r.Revision,
-                                    r.Previous,
-                                    r.Kind,
-                                    r.Confidence,
-                                    r.Basis,
-r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).ToList();
-        return reviews.Select(
-            review => review.Evidence?.All(visible) == true
-                ? review : review with
-                {
-                    Basis = null,
-                    Confidence = null,
-                    Evidence =
-                     null
-                }).ToList();
-    }
-
     internal long? ReplayLink(
         string item,
         long newer,
@@ -127,12 +90,4 @@ r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).
             throw new ApiError(409, "relationship_conflict");
         return prior.Revision;
     }
-
-    List<LinkReview> IMemoryRecallIndexProjection.ReadReviews(
-        LinkTurn newer,
-        LinkTurn older,
-        Func<string, bool> visible,
-        long before,
-        int limit) =>
-        ReadReviews(newer, older, visible, before, limit);
 }

@@ -11,6 +11,7 @@ public sealed partial class GrantAuthority
     private readonly ILedgerSynchronization synchronization;
     private readonly BrainPolicy Policy;
     private readonly Catalog Catalog;
+    private readonly GrantAccessReader grantAccessReader;
 
     internal GrantAuthority(
         ICommandBus commands,
@@ -18,7 +19,8 @@ public sealed partial class GrantAuthority
         IGrantStore grantData,
         ILedgerSynchronization synchronization,
         BrainPolicy Policy,
-        Catalog Catalog)
+        Catalog Catalog,
+        GrantAccessReader grantAccessReader)
     {
         this.commands = commands;
         this.executionData = executionData;
@@ -26,5 +28,6 @@ public sealed partial class GrantAuthority
         this.synchronization = synchronization;
         this.Policy = Policy;
         this.Catalog = Catalog;
+        this.grantAccessReader = grantAccessReader;
     }
 }

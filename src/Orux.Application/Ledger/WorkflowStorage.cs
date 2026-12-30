@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerBlockState
+internal sealed partial class BlockState
 {
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
     public int BeginVisit(string run, string visit, WorkflowRow row) =>
@@ -24,24 +24,6 @@ public sealed partial class LedgerBlockState
         string port = "result",
         string resultCase = "success") => _ = commands.Send<CaptureValueCommand, int>(
             new CaptureValueCommand(visit, "output", port, output, resultCase)).Require();
-
-    internal int WriteEvidence(
-        string visit,
-        string direction,
-        string port,
-        CapturedEvidence evidence,
-        string resultCase)
-    {
-        long? payload = Records.EvidencePayload(visit, evidence.Body);
-        return executionData.WriteEvidence(
-                   visit,
-                   direction,
-                   port,
-                   evidence.Availability,
-                   payload == null ? evidence.Body : null,
-                   resultCase,
-                   payload);
-    }
 
     /// <inheritdoc/>
     public void RouteVisit(
@@ -66,7 +48,8 @@ public sealed partial class LedgerBlockState
         string occurrence,
         string direction,
         string port) =>
-        executionEvidence.EvidenceValue(owner, run, occurrence, direction, port);
+        queries.Get<EvidenceValueQuery, ValueEvidence>(
+            new(owner, run, occurrence, direction, port)).Require();
 
     /// <summary>Expires captured evidence for a run owned by the caller.</summary>
     public void ExpireEvidence(string owner, string run) =>

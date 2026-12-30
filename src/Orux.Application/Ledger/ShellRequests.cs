@@ -1,34 +1,25 @@
 using Orux.Core;
 using static Orux.Application.Ledger.ConversationAttention;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 using static Orux.Application.Ledger.WorkflowCalls;
 
 namespace Orux.Application.Ledger;
 
 internal sealed class ShellRequests(
-    IBrainReader brainData,
+    ShellAccess access,
     ICommandBus commands,
-    IDispatchStore dispatchData,
     IExecutionStore executionData,
     IQueryBus queries,
     ILedgerSynchronization synchronization,
-    BrainProfiles Profiles,
     DocumentLibrary Documents,
-    DelegatedTasks DelegatedTasks,
-    LocalCallAdmission localCallAdmission,
-    ResourceAccess resourceAccess)
+    DelegatedTasks DelegatedTasks) : ICommandRequests
 {
-    internal object Request(ShellCaller caller, IShellRequest request)
+    public object Request(ShellCaller caller, IShellRequest request)
     {
         lock (synchronization.Sync)
         {
-            BrainConfig config = brainData.RequireBrain();
+            BrainConfig config = access.RequireAccess(caller);
             (string run, string call) = caller;
-            if (!config.Enabled || !localCallAdmission.OperationAdmitted(run)
-                || Profiles.CommandProfile(run) == null
-                || !dispatchData.HasShellIntent(run, call, config.Active.SessionId))
-                throw Denied();
-            resourceAccess.DemandResource(run, "tool", BuiltInTools.Shell);
             // Materialize shell results under the live call guard.
             return request switch
             {
@@ -92,4 +83,27 @@ internal sealed class ShellRequests(
                 r.ParentSession,
                 r.Version),
         }).ToList();
+    bool ICommandRequests.CanConnect(string run) =>
+        queries.Get<CanConnectQuery, bool>(
+            new CanConnectQuery(run)).Require();
+}
+
+internal sealed class ShellAccess(
+    IBrainReader brainData,
+    IDispatchReader dispatchData,
+    BrainProfiles profiles,
+    LocalCallAdmission localCallAdmission,
+    ResourceAccessReader resources)
+{
+    internal BrainConfig RequireAccess(ShellCaller caller)
+    {
+        BrainConfig config = brainData.RequireBrain();
+        (string run, string call) = caller;
+        if (!config.Enabled || !localCallAdmission.OperationAdmitted(run)
+            || profiles.CommandProfile(run) == null
+            || !dispatchData.HasShellIntent(run, call, config.Active.SessionId))
+            throw Denied();
+        resources.Read(new(run, "tool", BuiltInTools.Shell));
+        return config;
+    }
 }

@@ -4,12 +4,13 @@ internal sealed class AllowanceWait(
     ICommandBus commands,
     IExecutionStore executionData,
     BudgetPolicy Budget,
-    RunStatus runStatus)
+    IQueryBus queries)
 {
     // A provider refusal before dispatch is safe to reconsider. An ambiguous effect is not.
     internal bool AwaitAllowance(BrainReceipt pending, Run run)
     {
-        if (runStatus.Ambiguous(run.RunId)
+        if (queries.Get<AmbiguousQuery, bool>(
+            new(run.RunId)).Require()
             || !executionData.HasExhaustedBudget(run.RunId))
             return false;
         long reset = Budget.WeeklyReset();

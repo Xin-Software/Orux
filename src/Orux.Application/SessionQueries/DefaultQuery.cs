@@ -1,6 +1,7 @@
 namespace Orux.Application.SessionQueries;
 
-internal sealed record DefaultQuery(string Owner)
+/// <summary>Reads the default session.</summary>
+public sealed record DefaultQuery(string Owner)
     : IQuery<string?>;
 
 internal sealed class DefaultHandler(

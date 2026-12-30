@@ -9,7 +9,7 @@ public sealed record AttentionCuesQuery(string? Previous)
 internal sealed class AttentionCuesHandler(
     LimitsForAttentionReader limitsForAttentionReader,
     IConversationReader conversationReader,
-    IConversationAttentionProjection ledger)
+    ConversationAttentionReader ledger)
     : ISyncQueryHandler<AttentionCuesQuery, object>
 {
     /// <inheritdoc />

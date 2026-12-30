@@ -7,7 +7,7 @@ internal sealed record ReadToolArtifactQuery(
     : IQuery<string>;
 
 internal sealed class ReadToolArtifactHandler(
-    IToolOperationsProjection ledger)
+    ToolOperationsReader ledger)
     : ISyncQueryHandler<ReadToolArtifactQuery, string>
 {
     /// <inheritdoc />

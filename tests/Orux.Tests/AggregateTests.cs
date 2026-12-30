@@ -107,7 +107,8 @@ public sealed class AggregateTests
 
         Type[] services =
         [
-            typeof(IStorageStatistics), typeof(IProjectionScope), typeof(Catalog),
+            typeof(ILedgerSynchronization), typeof(IStorageStatistics), typeof(IProjectionScope),
+                typeof(Catalog),
             typeof(TimeProvider), typeof(ExecutionLimits), typeof(EvidencePolicy),
         ];
         var pending = new Stack<Type>(handlers);
@@ -121,9 +122,8 @@ public sealed class AggregateTests
             {
                 Type type = parameter.ParameterType;
                 bool reader = IsReader(type);
-                bool projection = IsProjection(type);
                 Assert.True(
-                    reader || projection || services.Contains(type),
+                    reader || services.Contains(type),
                     $"{handler.Name} requests {type.Name}");
                 if (reader && type.IsClass)
                     pending.Push(type);
@@ -135,9 +135,6 @@ public sealed class AggregateTests
         type.Name.EndsWith("Reader", StringComparison.Ordinal)
         || type == typeof(ActivationContext) || type == typeof(ReflectionEvidence)
         || type == typeof(ExecutionRecovery);
-
-    private static bool IsProjection(Type type) =>
-        type.IsInterface && type.Name.EndsWith("Projection", StringComparison.Ordinal);
 
     /// <summary>Releases nested reads on failure and permits the next write.</summary>
     [Fact]

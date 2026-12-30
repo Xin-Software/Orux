@@ -11,7 +11,7 @@ internal sealed class RecordResourceHandler(
     IExecutionStore executionStore,
     ISessionStateStore sessionStore,
     EnvironmentSelection environmentSelection,
-    ResourceAccess resourceAccess)
+    ResourceAccessReader reader)
     : ISyncCommandHandler<RecordResourceCommand, int>
 {
     /// <inheritdoc />
@@ -19,7 +19,7 @@ internal sealed class RecordResourceHandler(
     {
         string run = message.Run;
         Resource resource = message.Resource;
-        resourceAccess.DemandResource(run, resource.Type, resource.Id);
+        _ = reader.Read(new(run, resource.Type, resource.Id));
         if (resource.Type == "provider" && resource.Capabilities != null &&
             executionStore.GetSessionById(run) is string session)
         {

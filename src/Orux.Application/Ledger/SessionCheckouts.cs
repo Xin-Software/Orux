@@ -1,33 +1,37 @@
+using Orux.Core;
+
 namespace Orux.Application.Ledger;
 
 internal sealed class SessionCheckouts(
     ICommitActions commits,
     IExecutionChanges executionChanges,
     IExecutionStore executionData,
-    LedgerSessions Sessions,
     ISessionStateStore checkouts,
-    InvocationHistory invocationHistory,
-    RunStatus runStatus,
-    RunSignals runSignals)
+    IQueryBus queries,
+    RunSignals runSignals,
+    SessionContexts sessionContexts,
+    SessionManagement sessionManagement)
 {
     // Part of Next's write transaction. No partial checkout survives a conflict.
     internal void Acquire(string run, bool dispatch = true)
     {
-        string root = invocationHistory.TraceParent(run).Root;
+        string root = queries.Get<TraceParentQuery, InvocationOrigin>(
+            new(run)).Require().Root;
         if (dispatch)
             executionData.ClearQuiet(run);
         if (checkouts.AcquireCheckout(root))
         {
-            Sessions.AcquireContext(root);
-            foreach (string child in Sessions.OutstandingDelegates(root))
-                Sessions.AcquireContext(child);
+            sessionContexts.AcquireContext(root);
+            foreach (string child in sessionManagement.OutstandingDelegates(root))
+                sessionContexts.AcquireContext(child);
         }
     }
 
     private bool HoldsCheckout((string Id, string State, bool Quiet, bool Busy) member)
     {
         return Checkout.RequiresOwnership(member.State, member.Quiet, member.Busy)
-            || runStatus.Ambiguous(member.Id);
+            || queries.Get<AmbiguousQuery, bool>(
+                new(member.Id)).Require();
     }
 
     internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
@@ -46,13 +50,13 @@ internal sealed class SessionCheckouts(
         if (tree.Any(HoldsCheckout))
             return;
         if (tree.Single(m => m.Id == root).State is "completed" or "suspended")
-            Sessions.PublishContext(root);
-        foreach (string child in Sessions.OutstandingDelegates(root))
+            sessionContexts.PublishContext(root);
+        foreach (string child in sessionManagement.OutstandingDelegates(root))
             if (tree.Single(m => m.Id == child).State == "suspended")
-                Sessions.PublishContext(child);
+                sessionContexts.PublishContext(child);
         ReleaseCheckout(root);
         if (tree.Single(m => m.Id == root).State is "completed" or "failed" or "cancelled")
-            Sessions.RetireContexts(root);
+            sessionContexts.RetireContexts(root);
     }
 
     internal void ReleaseCheckout(string root)

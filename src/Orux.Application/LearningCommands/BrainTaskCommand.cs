@@ -8,7 +8,8 @@ internal sealed record BrainTaskCommand(
     JsonObject Request)
     : ICommand<object>;
 
-internal sealed class BrainTaskHandler(EffortHistory ledger)
+internal sealed class BrainTaskHandler(EffortHistoryReader effortReader,
+    EffortHistory ledger)
     : ISyncCommandHandler<BrainTaskCommand, object>
 {
     /// <inheritdoc />
@@ -16,7 +17,7 @@ internal sealed class BrainTaskHandler(EffortHistory ledger)
     {
         BrainReceipt item = message.Item;
         JsonObject request = message.Request;
-        if (!ledger.CanCompareEffort(item))
+        if (!effortReader.CanCompareEffort(item))
             throw new ApiError(409, "brain_changed");
         string? id = (string?)request["id"];
         if (id == null)

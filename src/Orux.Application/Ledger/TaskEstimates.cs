@@ -49,6 +49,6 @@ public sealed partial class EffortHistory
                         at = r.Created,
                         estimate = JsonNode.Parse(r.Record),
                     }).ToList(),
-                    effort = ExperienceEffort(null, t.Id),
+                    effort = effortReader.ExperienceEffort(null, t.Id),
                 }).ToArray();
 }

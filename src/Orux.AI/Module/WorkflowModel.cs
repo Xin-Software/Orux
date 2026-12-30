@@ -160,7 +160,10 @@ internal sealed partial class WorkflowModel(
         ModelMessages.ValidateResult(catalog, row, result);
 }
 
-internal sealed class ModelMessages(IResourceUse resources, Skills skills)
+internal sealed class ModelMessages(
+    IResourceUse resources,
+    Skills skills,
+    IBrainGuidance? optionalGuidance = null)
 {
     internal async Task<List<ChatMessage>> Messages(
         WorkflowRow row,
@@ -177,7 +180,7 @@ internal sealed class ModelMessages(IResourceUse resources, Skills skills)
                 "\nReturn a JSON object with these field types: "
                 + JsonSerializer.Serialize(row.Schema);
         var messages = new List<ChatMessage>();
-        if (resources is IBrainGuidance brain && brain.InstructionsFor(run) is { } identity)
+        if (optionalGuidance is { } brain && brain.InstructionsFor(run) is { } identity)
             messages.Add(new(ChatRole.System, identity));
         if (files.Remove("AGENTS.md", out string? guidance))
             messages.Add(new(ChatRole.System, guidance));

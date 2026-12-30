@@ -7,9 +7,9 @@ internal sealed record PolicyCurrentQuery(Run Run)
 
 internal sealed class PolicyCurrentHandler(
     IExecutionReader executionReader,
-    IWorkflowCallsProjection Calls,
+    WorkflowPolicyReader Calls,
     Catalog Catalog,
-    IToolOperationsProjection Tools)
+    ToolOperationsReader Tools)
     : ISyncQueryHandler<PolicyCurrentQuery, bool>
 {
     /// <inheritdoc />

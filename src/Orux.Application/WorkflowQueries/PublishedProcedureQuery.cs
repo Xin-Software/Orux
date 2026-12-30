@@ -11,7 +11,7 @@ public sealed record PublishedProcedureQuery(
 
 internal sealed class PublishedProcedureHandler(
     IWorkflowReader workflowReader,
-    IProcedureAuthorityProjection ledger)
+    ProcedureAuthorityReader ledger)
     : ISyncQueryHandler<PublishedProcedureQuery, bool>
 {
     /// <inheritdoc />

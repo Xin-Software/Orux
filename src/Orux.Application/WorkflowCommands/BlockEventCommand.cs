@@ -8,14 +8,14 @@ internal sealed record BlockEventCommand(
     : ICommand<int>;
 
 internal sealed class BlockEventHandler(
-    LedgerExecutionRecords records,
+    OccurrenceRecords occurrenceRecords,
     IExecutionChanges changes)
     : ISyncCommandHandler<BlockEventCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(BlockEventCommand message, CancellationToken cancellation)
     {
-        records.RecordOccurrenceSemantics(
+        occurrenceRecords.RecordOccurrenceSemantics(
             message.Run,
             message.Visit,
             message.Type,

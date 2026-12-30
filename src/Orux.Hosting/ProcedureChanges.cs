@@ -9,10 +9,10 @@ namespace Orux.Hosting;
 internal sealed class ProcedureChanges(
     ICommandBus commands,
     IQueryBus queries,
-    IRunAdmission runs,
     WorkflowLibrary library)
 {
-    internal object Available(BrainReceipt item) => queries.Get<AvailableProceduresQuery, object>(
+    internal object Available(BrainReceipt item) =>
+        queries.Get<AvailableProceduresQuery, List<ProcedureOffer>>(
         new AvailableProceduresQuery(item.RunId!)).Require();
 
     internal async Task Revise(
@@ -120,7 +120,8 @@ i < trials.Count;
 i++)
             Check(trials[i], proposal.Tests[i]!.AsObject(), i);
         string grant = PrepareDecision(run, input, proposal);
-        proposal.Design["testedVersion"] = runs.Get(Protocol.Owner, trials[0].Child)
+        proposal.Design["testedVersion"] = queries.Get<GetRunQuery, Run>(
+            new(Protocol.Owner, trials[0].Child)).Require()
             .WorkflowVersion;
         string evidence = Fields.Text(proposal.Request, "evidence", 1024)!;
         proposal.Design["evidence"] = JsonSerializer.Serialize(

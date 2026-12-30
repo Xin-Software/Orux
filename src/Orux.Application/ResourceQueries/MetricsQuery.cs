@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record MetricsQuery(string Owner, string Run)
+/// <summary>Reads metrics.</summary>
+public sealed record MetricsQuery(string Owner, string Run)
     : IQuery<List<Metric>>;
 
 internal sealed class MetricsHandler(MetricsReader reader)

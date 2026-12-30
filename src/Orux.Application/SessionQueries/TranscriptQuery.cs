@@ -1,17 +1,18 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.SessionQueries;
 
-internal sealed record TranscriptQuery(string Owner, string Id)
+/// <summary>Reads transcript.</summary>
+public sealed record TranscriptQuery(string Owner, string Id)
     : IQuery<object>;
 
 internal sealed class TranscriptHandler(
     Catalog catalog,
     ISessionStateReader sessions,
     IDispatchReader dispatchReader,
-    ISessionsProjection ledger)
+    SessionsReader ledger)
     : ISyncQueryHandler<TranscriptQuery, object>
 {
     /// <inheritdoc />

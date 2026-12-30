@@ -11,10 +11,10 @@ internal sealed record RouteVisitCommand(
     : ICommand<int>;
 
 internal sealed class RouteVisitHandler(
-    LedgerExecutionRecords records,
+    OccurrenceRecords occurrenceRecords,
     ResourceGrants resourceGrants,
     IExecutionChanges changes,
-    LedgerBlockState ledger)
+    BlockMutations blockMutations)
     : ISyncCommandHandler<RouteVisitCommand, int>
 {
     /// <inheritdoc />
@@ -24,12 +24,12 @@ internal sealed class RouteVisitHandler(
         string visit = message.Visit;
         foreach (WorkflowRoute route in message.Routes)
         {
-            ledger.WriteEvidence(visit, "output", route.Id, message.Evidence, "success");
+            blockMutations.WriteEvidence(visit, "output", route.Id, message.Evidence, "success");
             if (route.To == "$finish")
-                ledger.SetReplyCore(run, visit, message.Row.Outcome);
+                blockMutations.SetReplyCore(run, visit, message.Row.Outcome);
             else
                 resourceGrants.RouteGrants(run, message.Row.Id, route.To!, route.Grants);
-            records.RecordOccurrenceSemantics(
+            occurrenceRecords.RecordOccurrenceSemantics(
                 run,
                 visit,
                 "block.routed",

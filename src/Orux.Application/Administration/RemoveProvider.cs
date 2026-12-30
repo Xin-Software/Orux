@@ -6,7 +6,7 @@ namespace Orux.Application.Administration;
 /// <summary>Reports a protected provider and its command-line exit code.</summary>
 public sealed class ProviderConflict(int exitCode, string message) : Exception(message)
 {
-    /// <summary>Gets the conflict code for the caller.</summary>
+    /// <summary>Reads remove provider.</summary>
     public int ExitCode => exitCode;
 }
 

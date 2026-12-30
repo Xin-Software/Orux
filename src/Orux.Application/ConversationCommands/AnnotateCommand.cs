@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationCommands;
 
-internal sealed record AnnotateCommand(
+/// <summary>Adds a note to a run.</summary>
+public sealed record AnnotateCommand(
     string Owner,
     string Run,
     string Note)
@@ -12,7 +13,8 @@ internal sealed class AnnotateHandler(
     Catalog Catalog,
     IExecutionStore executionStore,
     IExecutionChanges changes,
-    LedgerExecutionRecords ledger)
+    IRunReader runs,
+    IExecutionReader executionReader)
     : ISyncCommandHandler<AnnotateCommand, Annotation>
 {
     /// <inheritdoc />
@@ -22,8 +24,8 @@ internal sealed class AnnotateHandler(
         string run = message.Run;
         string note = message.Note;
         Catalog.Secrets.Reject(note);
-        List<Annotation> prior = ledger.Annotations(owner, run);
-        if (prior.Count == 32)
+        runs.RequireRun(owner, run);
+        if (executionReader.Annotations(run).Count() == 32)
             throw new ApiError(429, "annotation_capacity");
         changes.Changed(run);
         long sequence = Convert.ToInt64(

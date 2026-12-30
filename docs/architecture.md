@@ -122,7 +122,9 @@ Local workflow evidence, usage accounting and recovery records remain available.
 
 Domain and Contracts are independent projects. Neither project depends on other Orux assemblies.
 Application defines reader and store interfaces. SQLite implements both on the same connection.
-Query handlers request readers or read-only projections. SQLite synchronizes compound reads through `IProjectionScope`.
+Query handlers request read-only ports or focused application readers.
+SQLite maps rows to contracts. Application readers combine projections when a request needs policy or several sources.
+Share these readers directly with commands that need the same checks. SQLite synchronizes compound reads through `IProjectionScope`.
 Document search releases the lock between vector pages. It checks revisions again before returning matches.
 Use `IStorageStatistics` to read page counts and storage limits.
 A reader can project directly into a response contract or return typed inputs for application policy.
@@ -170,8 +172,10 @@ Keep the connection, storage container and service provider in startup code.
 Use `ILedgerSynchronization` for operations that must serialize several calls, including commands.
 Use `ITransactionPreview` for validation that checks tentative changes inside a command.
 Routes and activities receive buses and the runtime contracts they need.
-Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
-Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
+Embedded callers can use `SqliteDatabase.Commands` and `SqliteDatabase.Queries` directly.
+Disposing a host provider must leave the database connection available to embedded callers.
+Register discovery dispatch, brain guidance, shell requests, credentials and managed publications independently.
+Keep scheduling and workflow execution contracts separate from client requests.
 Dispose the database after its handlers finish.
 
 ### Offline administration

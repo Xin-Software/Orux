@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 
 namespace Orux.Application.Ledger;
 

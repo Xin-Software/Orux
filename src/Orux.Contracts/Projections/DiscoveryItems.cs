@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Orux.Contracts.Projections;
 
 /// <summary>Projects discovery block data from discovery items.</summary>
@@ -115,14 +117,19 @@ public sealed class DiscoveryStatusProjection
 public sealed class InvestigationCostsProjection
 {
     /// <summary>Gets the topic.</summary>
+    [JsonPropertyName("topic")]
     public string Topic { get; init; } = null!;
     /// <summary>Gets the tokens.</summary>
+    [JsonPropertyName("tokens")]
     public long Tokens { get; init; }
     /// <summary>Gets the unsettled.</summary>
+    [JsonPropertyName("unsettled")]
     public long Unsettled { get; init; }
     /// <summary>Gets the input tokens.</summary>
+    [JsonPropertyName("inputTokens")]
     public long InputTokens { get; init; }
     /// <summary>Gets the output tokens.</summary>
+    [JsonPropertyName("outputTokens")]
     public long OutputTokens { get; init; }
 }
 

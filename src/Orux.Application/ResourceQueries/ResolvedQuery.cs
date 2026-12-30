@@ -1,6 +1,7 @@
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record ResolvedQuery(string Owner, string Run)
+/// <summary>Checks whether the interaction has a response.</summary>
+public sealed record ResolvedQuery(string Owner, string Run)
     : IQuery<List<object>>;
 
 internal sealed class ResolvedHandler(

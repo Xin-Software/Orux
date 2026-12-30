@@ -1,3 +1,8 @@
+using System.Text.Json;
+using Xin.Libs.Framework;
+using Orux.Application.RunCommands;
+using Orux.Application.RunQueries;
+using Orux.Contracts;
 using System.Reflection;
 using Orux.Application;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,12 +21,55 @@ public sealed class DatabaseCompositionTests
     public void OptionalCapabilitiesFollowTheirRuntimeContracts()
     {
         using var database = new SqliteDatabase(":memory:");
-        Assert.IsAssignableFrom<IDiscoveryDispatch>(database.Dispatch);
-        Assert.IsAssignableFrom<ICommandRequests>(database.ToolOperations);
-        Assert.IsAssignableFrom<ICommandCredentials>(database.ToolOperations);
-        Assert.IsAssignableFrom<IBrainGuidance>(database.ToolOperations);
+        using ServiceProvider services = Register(database);
+        Assert.Same(
+            services.GetRequiredService<ICommandRequests>(),
+            database.ToolOperations.Requests);
+        Assert.Same(
+            services.GetRequiredService<ICommandCredentials>(),
+            database.ToolOperations.Credentials);
+        Assert.NotNull(services.GetRequiredService<IBrainGuidance>());
+        Assert.NotNull(services.GetRequiredService<IDiscoveryDispatch>());
+        Assert.IsNotAssignableFrom<IDiscoveryDispatch>(database.Dispatch);
         Assert.IsNotAssignableFrom<IRunAdmission>(database);
         Assert.IsNotAssignableFrom<IToolOperations>(database);
+    }
+
+    /// <summary>The database remains open after a host releases its readers.</summary>
+    [Fact]
+    public void HostDoesNotOwnTheConnection()
+    {
+        using var database = new SqliteDatabase(":memory:");
+        var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
+        Run run = database.Commands.Send<AdmitRun, Run>(new("owner", input)).Require();
+        var query = new GetRunQuery("owner", run.RunId);
+        using (ServiceProvider host = Register(database))
+        {
+            IQueryBus queries = host.GetRequiredService<IQueryBus>();
+            Assert.Equal(run.RunId, queries.Get<GetRunQuery, Run>(query).Require().RunId);
+            _ = host.GetRequiredService<IStorageStatistics>().Read();
+        }
+        Assert.NotNull(database.Dispatch.Next());
+        Assert.Equal("running", database.Queries.Get<GetRunQuery, Run>(query).Require().State);
+        database.Dispatch.Release(run.RunId);
+    }
+
+    /// <summary>Preserves field names for embedded and hosted readers.</summary>
+    [Theory]
+    [InlineData(JsonSerializerDefaults.General)]
+    [InlineData(JsonSerializerDefaults.Web)]
+    public void ReaderResultsKeepTheirWireNames(JsonSerializerDefaults defaults)
+    {
+        var options = new JsonSerializerOptions(defaults);
+        JsonElement page = JsonSerializer.SerializeToElement(new SubjectPage([], true), options);
+        Assert.True(page.GetProperty("more").GetBoolean());
+        Assert.Equal(0, page.GetProperty("contexts").GetArrayLength());
+        var slice = new ArtifactSlice("id", 3, "abc", 6, false);
+        JsonElement result = JsonSerializer.SerializeToElement(slice, options);
+        Assert.Equal("abc", result.GetProperty("text").GetString());
+        Assert.Equal(6, result.GetProperty("characters").GetInt32());
+        Assert.Equal(3, result.GetProperty("offset").GetInt32());
+        Assert.False(result.GetProperty("more").GetBoolean());
     }
 
     /// <summary>Observes a single committed admission through separate contracts.</summary>
@@ -59,8 +107,8 @@ public sealed class DatabaseCompositionTests
         }
         Assert.Null(services.GetService<Func<DiscoveryCycle>>());
         Assert.Same(database.Access, services.GetRequiredService<GrantAuthority>());
-        Assert.Same(database.Sessions, services.GetRequiredService<LedgerSessions>());
-        Assert.Same(database.Admission, services.GetRequiredService<LedgerRunLifecycle>());
+        Assert.Same(database.Sessions, services.GetRequiredService<ISessionStore>());
+        Assert.Same(database.Admission, services.GetRequiredService<IRunAdmission>());
     }
 
     /// <summary>Limits database and provider access to startup code.</summary>
@@ -96,7 +144,7 @@ public sealed class DatabaseCompositionTests
         using var second = new SqliteDatabase(":memory:");
         using ServiceProvider other = Register(second);
         first.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
-        Assert.Null(other.GetRequiredService<LedgerRunLifecycle>().Next());
+        Assert.Null(other.GetRequiredService<IRunDispatch>().Next());
         Assert.NotNull(first.Dispatch.Next());
     }
 

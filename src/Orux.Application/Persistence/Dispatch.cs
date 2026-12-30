@@ -55,7 +55,7 @@ public interface IDispatchReader
     /// <summary>Reads resource scopes data for scope.</summary>
     string? ReadScope(string run, string block);
     /// <summary>Returns artifact page for tool artifacts.</summary>
-    List<ArtifactPageProjection> ArtifactPage(
+    ArtifactSlice? ArtifactPage(
         string run,
         string id,
         long expires,

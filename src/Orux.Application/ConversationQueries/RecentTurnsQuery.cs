@@ -11,7 +11,7 @@ public sealed record RecentTurnsQuery(
 
 internal sealed class RecentTurnsHandler(
     IConversationReader conversationReader,
-    IConversationProjection ledger)
+    ConversationReader ledger)
     : ISyncQueryHandler<RecentTurnsQuery, object[]>
 {
     /// <inheritdoc />

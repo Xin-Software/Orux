@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.SessionCommands;
 
-internal sealed record SetDefaultCommand(string Owner, string? Workflow)
+/// <summary>Selects the default session.</summary>
+public sealed record SetDefaultCommand(string Owner, string? Workflow)
     : ICommand<string?>;
 
 internal sealed class SetDefaultHandler(

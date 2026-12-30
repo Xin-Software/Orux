@@ -13,7 +13,7 @@ internal sealed class CommitDispositionHandler(
     IBrainStore brainStore,
     ConversationAttention Attention,
     LedgerConversation Conversation,
-    ProcedureAuthority Procedures,
+    ProcedureAuthorityReader authorityReader,
     DecisionJournal Journal,
     DiscoveryQueue discoveryQueue,
     BrainDispositionStore ledger)
@@ -38,7 +38,7 @@ internal sealed class CommitDispositionHandler(
             && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
             Attention.RecordDialogue(pending, run.WorkflowVersion);
         Conversation.CommitCheckpoint(pending);
-        if (!Procedures.ProcedureCommitted(run.RunId))
+        if (!authorityReader.ProcedureCommitted(run.RunId))
             Journal.ApplyCommitments(pending, disposition);
         if (disposition.State == "deferred")
             Attention.CheckOperatingLease(run.RunId);

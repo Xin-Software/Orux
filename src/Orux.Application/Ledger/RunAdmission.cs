@@ -1,11 +1,17 @@
+using Orux.Core;
+
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerRunLifecycle
+internal sealed class RunAdmission(
+    ICommandBus commands,
+    IQueryBus queries,
+    Catalog catalog) : IRunAdmission
 {
-    /// <summary>Indicates whether the run still matches the current execution policy.</summary>
-    public bool PolicyCurrent(Run run) =>
-        queries.Get<PolicyCurrentQuery, bool>(
-            new PolicyCurrentQuery(run)).Require();
+    Catalog IRunAdmission.Catalog => catalog;
+    RunSession IRunAdmission.Session(string owner, string id) =>
+        queries.Get<GetSessionQuery, RunSession>(new(owner, id)).Require();
+    string? IRunAdmission.Default(string owner) =>
+        queries.Get<DefaultQuery, string?>(new(owner)).Require();
 
     /// <inheritdoc />
     public Run? Prior(string owner, string key, string fingerprint) =>

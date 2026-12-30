@@ -8,7 +8,6 @@ namespace Orux.Hosting;
 internal sealed class AttentionRecords(
     ICommandBus commands,
     IQueryBus queries,
-    LedgerConversation conversation,
     ExperienceRecords experience)
 {
     internal string Attend(BrainReceipt item, BrainSettings settings, JsonObject request)
@@ -21,13 +20,14 @@ internal sealed class AttentionRecords(
             if (request.Count != (revision.HasValue ? 2 : 1))
                 throw new ApiError(422, "checkpoint_requires_separate_call");
             return RecordJson.Encode(
-                conversation.DraftCheckpoint(item, note.GetValue<string>(), revision ?? 0));
+                commands.Send<DraftCheckpointCommand, object>(
+                    new(item, note.GetValue<string>(), revision ?? 0)).Require());
         }
         if (request.ContainsKey("expectedRevision"))
             throw new ApiError(422, "checkpoint_required");
         if (request["search"] is { } search)
             return RecordJson.Encode(
-                queries.Get<FindSubjectsQuery, object>(new FindSubjectsQuery(
+                queries.Get<FindSubjectsQuery, SubjectPage>(new FindSubjectsQuery(
                     search.GetValue<string>(),
                     (long?)request["offset"] ?? 0)).Require());
         if (request["consult"] is { } consult)

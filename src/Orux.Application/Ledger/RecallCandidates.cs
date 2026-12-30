@@ -11,23 +11,6 @@ public sealed partial class MemoryRecallIndex
         BrainEvidence Source,
         object Content);
 
-    internal Candidate[] RankedEvidence(string query, DocumentMatches matches, int limit)
-    {
-        if (limit == 0)
-            return [];
-        IEnumerable<Candidate> notes = RecallQueries.Recall(query, limit).Select(
-            (m, i) => new Candidate("note", i + 1, new(m.RunId, m.Revision), m));
-        IEnumerable<Candidate> documents = matches.Items
-            .DistinctBy(d => (d.Id, d.Revision))
-            .Where(d => Documents.CurrentDocument(new("local", true), d.Id) == d.Revision)
-            .Take(limit)
-            .Select(
-                (d, i) => new Candidate("document", i + 1, new(d.RunId, d.Revision, d.Id), d));
-        IEnumerable<Candidate> beliefs = Beliefs.RecallBeliefs(query, limit).Select(
-            (b, i) => new Candidate("belief", i + 1, new(b.Run, 1, BeliefId: b.Id), b));
-        return notes.Concat(documents).Concat(beliefs).ToArray();
-    }
-
     internal static Candidate[] SelectEvidence(Candidate[] candidates, int limit, string order)
     {
         if (order.Length == 0)
@@ -62,10 +45,4 @@ public sealed partial class MemoryRecallIndex
         }
         return result.ToArray();
     }
-
-    Candidate[] IMemoryRecallIndexProjection.RankedEvidence(
-        string query,
-        DocumentMatches matches,
-        int limit) =>
-        RankedEvidence(query, matches, limit);
 }

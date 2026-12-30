@@ -61,7 +61,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
             sp.GetRequiredService<EventIngressStore>(),
-            sp.GetRequiredService<LedgerRunLifecycle>(),
+            sp.GetRequiredService<IRunDispatch>(),
             sp.GetRequiredService<Catalog>().Secrets,
             endpoint,
             sp.GetRequiredService<ILogger<DelegationModule>>()));
@@ -120,7 +120,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
 
     private sealed class ExternalPolling(
         EventIngressStore events,
-        LedgerRunLifecycle runs,
+        IRunDispatch runs,
         ProtectedValues secrets,
         Delegation? endpoint,
         ILogger logger) : IExecutionMaintenance

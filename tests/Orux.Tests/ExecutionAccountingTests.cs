@@ -17,7 +17,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     {
         Run run =
             store.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
-        store.Runs.Next();
+        store.Dispatch.Next();
         return run.RunId;
     }
     /// <summary>Checks retained tool identity after prompt reduction.</summary>
@@ -189,8 +189,8 @@ public sealed class ExecutionAccountingTests : IDisposable
         using var second = new OperationScope(run, "second", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-b", "second");
         string other = store.Accounting.Reserve(run, 10, 10);
-        Assert.True(store.Runs.OperationUncertain(run, "first"));
-        Assert.False(store.Runs.OperationUncertain(run, "unrelated"));
+        Assert.True(store.Dispatch.OperationUncertain(run, "first"));
+        Assert.False(store.Dispatch.OperationUncertain(run, "unrelated"));
         Assert.True(store.Records.Settle(run, attempt, 1, 1));
         Assert.True(store.Records.Settle(run, other, 1, 1));
     }

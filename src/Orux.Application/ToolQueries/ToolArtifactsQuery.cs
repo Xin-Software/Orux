@@ -1,6 +1,7 @@
 namespace Orux.Application.ToolQueries;
 
-internal sealed record ToolArtifactsQuery(string Owner, string Run)
+/// <summary>Reads tool artifacts.</summary>
+public sealed record ToolArtifactsQuery(string Owner, string Run)
     : IQuery<object>;
 
 internal sealed class ToolArtifactsHandler(

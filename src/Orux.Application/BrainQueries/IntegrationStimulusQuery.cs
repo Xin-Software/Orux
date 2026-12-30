@@ -10,7 +10,7 @@ public sealed record IntegrationStimulusQuery(
 
 internal sealed class IntegrationStimulusHandler(
     IBrainReader brainReader,
-    IBrainStimulusProjection ledger)
+    BrainStimulusReader ledger)
     : ISyncQueryHandler<IntegrationStimulusQuery, string>
 {
     /// <inheritdoc />

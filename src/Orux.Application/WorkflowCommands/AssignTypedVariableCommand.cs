@@ -12,11 +12,12 @@ internal sealed record AssignTypedVariableCommand(
     : ICommand<string>;
 
 internal sealed class AssignTypedVariableHandler(
-    LedgerSessions Sessions,
+    SessionsReader sessionsReader,
+    SessionContexts sessionContexts,
     IContextStore contextStore,
     IExecutionStore executionStore,
     Catalog Catalog,
-    LedgerBlockState ledger)
+    BlockMutations blockMutations)
     : ISyncCommandHandler<AssignTypedVariableCommand, string>
 {
     /// <inheritdoc />
@@ -25,9 +26,9 @@ internal sealed class AssignTypedVariableHandler(
         string run = message.Run;
         WorkflowVariable variable = message.Variable;
         JsonElement operand = message.Operand;
-        if (ledger.PriorMutation(run, message.Visit, variable.Key) is string prior)
+        if (blockMutations.PriorMutation(run, message.Visit, variable.Key) is string prior)
             return Result<string>.Success(prior);
-        string context = Sessions.ContextId(run);
+        string context = sessionsReader.ContextId(run);
         bool scoped =
         variable.Scope == "session"
         && contextStore.HasId(context);
@@ -37,7 +38,7 @@ internal sealed class AssignTypedVariableHandler(
             string current =
                 (
                     scoped
-                        ? Sessions.ReadContext(context, variable.Key)
+                        ? sessionContexts.ReadContext(context, variable.Key)
                         : executionStore.ReadAssignTypedVariable(run, variable.Key)
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
@@ -48,7 +49,7 @@ internal sealed class AssignTypedVariableHandler(
         string output = operand.GetRawText();
         Catalog.Secrets.Reject(output);
         if (scoped)
-            Sessions.WriteContext(
+            sessionContexts.WriteContext(
                 context,
                 variable.Key,
                 JsonSerializer.Serialize(variable.Schema),

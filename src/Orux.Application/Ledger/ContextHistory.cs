@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -27,18 +27,6 @@ public sealed partial class ConversationAttention
         Observation[] Turns,
         bool More);
 
-    HistoryPage IConversationAttentionProjection.NewSubject(string id, BrainReceipt? item)
-    {
-        if (item == null || !SelectedSubject(item, id))
-            throw new ApiError(404, "unknown_context");
-        long revision = conversationData.GetRevisionById(id) ?? 0;
-        string objective = conversationData.Focus(item).Objective;
-        return new(id, objective, revision, "new", "", [], false);
-    }
-
-    internal bool SelectedSubject(BrainReceipt item, string id) =>
-        conversationData.IsSelectedSubject(item.EventId, id, item.RunId);
-
     /// <summary>Updates the current focus.</summary>
     public object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
     {
@@ -63,7 +51,7 @@ public sealed partial class ConversationAttention
         bool includesCurrent = active != null && events.LastOrDefault() == active.EventId;
         if (includesCurrent)
             CheckpointExperience(active!, id);
-        else if (active != null && SelectedSubject(active, id))
+        else if (active != null && attentionReader.SelectedSubject(active, id))
             EnsureSubject(active, id);
         VerifyReplacement(id, expected, active?.EventId);
         ValidateRepresentation(level, summary);
@@ -95,9 +83,9 @@ public sealed partial class ConversationAttention
     // Carry the checkpoint across recovery without recording a proposal as a settled reply.
     private void CheckpointExperience(BrainReceipt item, string id)
     {
-        if (!SelectedSubject(item, id) || Journal.Decision(item) == null)
+        if (!attentionReader.SelectedSubject(item, id) || Journal.Decision(item) == null)
             throw new ApiError(409, "invalid_checkpoint");
-        if (!Procedures.ProcedureCommitted(item.RunId!))
+        if (!authorityReader.ProcedureCommitted(item.RunId!))
         {
             preview.Preview(() =>
             Journal.ApplyCommitments(item, BrainDisposition.Read(Journal.Decision(item)!)));
@@ -130,7 +118,4 @@ public sealed partial class ConversationAttention
         if (conversationData.HasFocusPin(id, activeEvent))
             throw new ApiError(409, "context_active");
     }
-
-    bool IConversationAttentionProjection.SelectedSubject(BrainReceipt item, string id) =>
-        SelectedSubject(item, id);
 }

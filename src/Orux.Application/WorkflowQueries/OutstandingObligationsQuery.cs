@@ -21,18 +21,6 @@ internal sealed class OutstandingObligationsReader(
 {
     internal object Read(OutstandingObligationsQuery message)
     {
-        return promiseReader.OutstandingObligations(
-            message.Thread,
-            message.Limit)
-            .Select(row => new
-            {
-                id = row.Id,
-                objective = row.Objective,
-                reviewAt = row.ReviewAt,
-                kind = row.Kind,
-                conversationId = row.Thread,
-                sourceEventId = row.Event,
-                contextId = row.Focus,
-            }).ToList();
+        return promiseReader.OutstandingObligations(message.Thread, message.Limit);
     }
 }

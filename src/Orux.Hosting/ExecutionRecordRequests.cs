@@ -5,10 +5,8 @@ using static Orux.Hosting.Protocol;
 namespace Orux.Hosting;
 
 internal sealed class ExecutionRecordRequests(
-    IRunAdmission runs,
-    LedgerExecutionRecords records,
-    LedgerBlockState blocks,
-    LedgerToolOperations tools,
+    IQueryBus queries,
+    ICommandBus commands,
     Catalog catalog)
 {
     internal object? Handle(string method, JsonElement p)
@@ -19,17 +17,23 @@ internal sealed class ExecutionRecordRequests(
                 long limit = Fields.Number(p, "limit", 16);
                 if (limit > 32)
                     throw new ApiError(422, "history_limit");
-                return records.History(Owner, Id(p, "workflow"), (int)limit);
+                return queries.Get<HistoryQuery, object>(
+                    new(Owner, Id(p, "workflow"), (int)limit)).Require();
             case "execution/metrics":
-                Run current = runs.Get(Owner, Id(p, "runId"));
-                return records.Snapshot(current.RunId);
+                Run current = queries.Get<GetRunQuery, Run>(
+                    new(Owner, Id(p, "runId"))).Require();
+                return queries.Get<SnapshotQuery, Evidence>(
+                    new(current.RunId)).Require();
             case "execution/annotate":
-                return records.Annotate(
-                    Owner,
-                    Id(p, "runId"),
-                    Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note"));
+                return commands.Send<AnnotateCommand, Annotation>(
+                    new(
+                        Owner,
+                        Id(p, "runId"),
+                        Fields.Text(p, "note", 512)
+                            ?? throw new ApiError(422, "missing_note"))).Require();
             case "execution/topology":
-                Run pinned = runs.Get(Owner, Id(p, "runId"));
+                Run pinned = queries.Get<GetRunQuery, Run>(
+                    new(Owner, Id(p, "runId"))).Require();
                 WorkflowDesign? design = catalog.DesignFor(pinned.WorkflowVersion);
                 return new
                 {
@@ -56,15 +60,17 @@ internal sealed class ExecutionRecordRequests(
                         },
                 };
             case "execution/artifacts":
-                return tools.ToolArtifacts(Owner, Id(p, "runId"));
+                return queries.Get<ToolArtifactsQuery, object>(
+                    new(Owner, Id(p, "runId"))).Require();
             case "execution/artifact":
-                return tools.ToolArtifact(
-                    Owner,
-                    Id(p, "runId"),
-                    Id(p, "artifactId"),
-                    Fields.Number(p, "offset", 0));
+                return queries.Get<ToolArtifactQuery, ArtifactSlice>(
+                    new(
+                        Owner,
+                        Id(p, "runId"),
+                        Id(p, "artifactId"),
+                        Fields.Number(p, "offset", 0))).Require();
             default:
-                return ExecutionRecord(records, blocks, method, p);
+                return ExecutionRecordPages.ExecutionRecord(queries, commands, method, p);
         }
     }
 }

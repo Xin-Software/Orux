@@ -1,16 +1,18 @@
 using Orux.Core;
+using static Orux.Application.Ledger.WorkflowCalls;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class WorkflowPolicy(
-    IExecutionStore executionData,
-    GrantAuthority Access,
+internal sealed class WorkflowPolicyReader(
+    IBrainReader brainData,
+    IExecutionReader executionData,
     Catalog Catalog,
-    ProcedureAuthority Procedures)
+    GrantAccessReader grantAccessReader,
+    ProcedureAuthorityReader procedureAuthorityReader)
 {
     internal bool InvocationPolicyCurrent(string run)
     {
-        if (!Access.RunGrantCurrent(run))
+        if (!grantAccessReader.RunGrantCurrent(run))
             return false;
         List<(string Binding, string Revision, string Owner, string Parent)> bindings =
             executionData.InvocationPolicyCurrent(run).Select(r => (
@@ -21,7 +23,7 @@ internal sealed class WorkflowPolicy(
         return bindings.All(
             b =>
             Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && Procedures.CallableAvailable(b.Parent, target)
+            && procedureAuthorityReader.CallableAvailable(b.Parent, target)
             && b.Revision == target.Revision
             && Catalog.Permits(b.Owner, "workflow/" + target.Name));
     }
@@ -33,4 +35,8 @@ internal sealed class WorkflowPolicy(
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     internal long TreeToolAdmissions(string run) => Convert.ToInt64(
         executionData.CountTreeToolAdmissions(executionData.BudgetRoot(run)));
+
+    internal Initiator? FindInitiator(string run) =>
+        brainData.FindInitiator(run)
+            .Select(row => new Initiator(row.Event, row.Run)).SingleOrDefault();
 }

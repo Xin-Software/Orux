@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
     /// <summary>Pages through recorded model calls for the run.</summary>
     public RecordPage<ModelInvocationRecord> ModelInvocations(

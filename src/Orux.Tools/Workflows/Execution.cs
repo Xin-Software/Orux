@@ -19,7 +19,8 @@ public sealed partial class Execution(
     ILogger<Execution> log,
     ExecutionConcurrency concurrency,
     IEnumerable<IExecutionMaintenance> maintenance,
-    IEnumerable<ResumeInput> inputs) : BackgroundService
+    IEnumerable<ResumeInput> inputs,
+    IDiscoveryDispatch? discovery = null) : BackgroundService
 {
 
     private readonly Dictionary<string, ResumeInput> resumeInputs = inputs.ToDictionary(
@@ -36,7 +37,7 @@ public sealed partial class Execution(
         }
         int slots = concurrency.Slots;
         Ready = true;
-        if (slots == 1 && store is IDiscoveryDispatch dispatch)
+        if (slots == 1 && discovery is { } dispatch)
         {
             await Task.WhenAll(
                 Work(true, () => dispatch.NextDiscoveryRun(false), stoppingToken),

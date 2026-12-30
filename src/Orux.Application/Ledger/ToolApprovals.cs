@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerToolOperations
+internal sealed partial class ToolOperations
 {
     /// <summary>Stages a one-time approval for the proposed tool call.</summary>
     public void StageToolApproval(

@@ -82,7 +82,8 @@ public sealed class AssociativeRecallTests : IDisposable
         sql.Parameters.AddWithValue("$session", session.SessionId);
         sql.Parameters.AddWithValue("$run", run);
         sql.ExecuteNonQuery();
-        ICommandRequests api = store.Tools;
+        using ServiceProvider shell = Runtime(store);
+        ICommandRequests api = shell.GetRequiredService<ICommandRequests>();
         JsonElement request = JsonSerializer.SerializeToElement(
             new { method = "promises", @params = new { } });
         object Read(string call) =>
@@ -360,13 +361,14 @@ i++)
     public async Task RemindersReachReasoning()
     {
         using SqliteDatabase store = new(Path);
-        using ServiceProvider services = new ServiceCollection().BuildServiceProvider();
+        using ServiceProvider services = Runtime(store);
         using WorkflowLibrary library = new(
             services.GetRequiredService<IServiceScopeFactory>(),
             store.Definitions,
             store.Sessions,
             new(root.FullName),
-            store.Catalog);
+            store.Catalog,
+            services.GetRequiredService<IManagedPublications>());
         using DocumentEmbeddings embeddings = new(
             store.Commands,
             store.Queries,
@@ -469,7 +471,7 @@ i++)
                 new DiscoveryViewCommand(review)).Require());
         Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
         Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
-        Assert.Empty(store.Attention.WorkingContexts());
+        Assert.Empty(runtime.GetRequiredService<ConversationAttentionReader>().WorkingContexts());
         Assert.NotNull(store.Queries.Get<InvestigateQuery, object>(
             new InvestigateQuery(review, new())).Require());
         Assert.Throws<ApiError>(

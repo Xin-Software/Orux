@@ -6,7 +6,7 @@ internal sealed record ToolBudgetSpentQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class ToolBudgetSpentHandler(
-    IWorkflowCallsProjection Calls,
+    WorkflowPolicyReader Calls,
     ExecutionLimits Limits)
     : ISyncQueryHandler<ToolBudgetSpentQuery, bool>
 {

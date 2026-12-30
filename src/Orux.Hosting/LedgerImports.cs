@@ -21,3 +21,8 @@ global using Orux.Application.WorkflowCommands;
 global using Orux.Application.WorkflowQueries;
 global using Xin.Libs.Framework;
 global using static Orux.Application.LedgerRequests;
+global using Orux.Application.SessionQueries;
+global using Orux.Application.SessionCommands;
+global using Orux.Application.ToolQueries;
+global using Orux.Application.ResourceCommands;
+global using Orux.Application.ExecutionCommands;

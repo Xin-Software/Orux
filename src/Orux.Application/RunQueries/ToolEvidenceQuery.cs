@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record ToolEvidenceQuery(
+/// <summary>Reads tool evidence.</summary>
+public sealed record ToolEvidenceQuery(
     string Owner,
     string Run,
     string Invocation)

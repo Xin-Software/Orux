@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Orux.Contracts.Projections;
 
 /// <summary>Projects call forecasts data from brain promises.</summary>
@@ -99,18 +101,25 @@ public sealed class RelatedPredictionsProjection
 public sealed class OutstandingObligationsProjection
 {
     /// <summary>Gets the review at.</summary>
+    [JsonPropertyName("reviewAt")]
     public string? ReviewAt { get; init; }
     /// <summary>Gets the focus.</summary>
+    [JsonPropertyName("contextId")]
     public string? Focus { get; init; }
     /// <summary>Gets the record identifier.</summary>
+    [JsonPropertyName("id")]
     public string Id { get; init; } = null!;
     /// <summary>Gets the objective.</summary>
+    [JsonPropertyName("objective")]
     public string Objective { get; init; } = null!;
     /// <summary>Gets the kind.</summary>
+    [JsonPropertyName("kind")]
     public string Kind { get; init; } = null!;
     /// <summary>Gets the thread.</summary>
+    [JsonPropertyName("conversationId")]
     public string Thread { get; init; } = null!;
     /// <summary>Gets the event.</summary>
+    [JsonPropertyName("sourceEventId")]
     public string Event { get; init; } = null!;
 }
 

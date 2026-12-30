@@ -254,7 +254,7 @@ public sealed partial class WorkflowLibrary
             replace =>
             {
                 if (publication != null)
-                    return ((IManagedPublications)store).Publish(
+                    return managed.Publish(
                         file,
                         draft,
                         publication,

@@ -1,5 +1,5 @@
-using static Orux.Application.Ledger.LedgerExecutionRecords;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.ExecutionRecords;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.ExecutionCommands;
 
@@ -19,7 +19,7 @@ internal sealed record RecordActivityCommand(
 internal sealed class RecordActivityHandler(
     IExecutionStore executionStore,
     IExecutionChanges changes,
-    LedgerExecutionRecords ledger)
+    OccurrenceRecords occurrenceRecords)
     : ISyncCommandHandler<RecordActivityCommand, int>
 {
     /// <inheritdoc />
@@ -30,7 +30,7 @@ internal sealed class RecordActivityHandler(
         double? durationMs = message.DurationMs;
         string? ownerOccurrence = message.OwnerOccurrence;
         if (type == "activity.started")
-            ledger.ChargeActivation(run);
+            occurrenceRecords.ChargeActivation(run);
         string status = ActivityStatus(type);
         string now = Now();
         if (message.Authored && ownerOccurrence == null)

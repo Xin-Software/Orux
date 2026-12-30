@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ExecutionQueries;
 
-internal sealed record RecordChangeQuery(string Owner, string Run)
+/// <summary>Reads record change.</summary>
+public sealed record RecordChangeQuery(string Owner, string Run)
     : IQuery<ExecutionRecordChange>;
 
 internal sealed class RecordChangeHandler(

@@ -49,7 +49,7 @@ public sealed partial class EffortHistory
         return SummariseExperience(
             documentData.CitedHistory(cue.Id, cue.Revision, origin, profile)
                 .Select(r => r.Event).ToList()
-                .Select(id => ExperienceEffort(id))
+                .Select(id => effortReader.ExperienceEffort(id))
                 .Where(HasMeasuredWork)
                 .ToArray());
     }

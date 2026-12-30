@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ResourceCommands;
 
-internal sealed record RecordMetricCommand(
+/// <summary>Records a metric.</summary>
+public sealed record RecordMetricCommand(
     string Owner,
     string Run,
     string Name,

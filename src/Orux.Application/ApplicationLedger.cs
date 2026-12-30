@@ -12,7 +12,7 @@ public abstract partial class ApplicationLedger : IDisposable
     /// <summary>Gets the resource accounting service used by the store.</summary>
     public IResourceAccounting Accounting => Resolve<ResourceAccounting>();
     /// <summary>Gets the workflow definition store.</summary>
-    public IWorkflowDefinitions Definitions => Resolve<LedgerWorkflowDefinitions>();
+    public IWorkflowDefinitions Definitions => Resolve<WorkflowDefinitions>();
     /// <summary>Gets the checkpoint contract for workflow extensions.</summary>
     public ICheckpoints Checkpoints => Blocks;
 
@@ -32,6 +32,7 @@ public abstract partial class ApplicationLedger : IDisposable
         TimeProvider? clock)
     {
         storage = connection;
+        readScope = new(connection);
         Active = active;
         try
         {
@@ -42,7 +43,6 @@ public abstract partial class ApplicationLedger : IDisposable
             this.clock = clock ?? TimeProvider.System;
             messages = CreateServices();
             signals = Resolve<RunSignals>();
-            Runs = Resolve<LedgerRunLifecycle>();
             storage.Initialize(
                 Catalog.Access.Owner,
                 Memory.IndexDialogueLinks,

@@ -11,8 +11,8 @@ internal sealed partial class LedgerAccounting(
     ExecutionLimits limits,
     Catalog catalog,
     EvidencePolicy evidencePolicy,
-    TimeProvider clock,
-    WorkflowPolicy workflowPolicy)
+    AccountingReader accountingReader,
+    WorkflowPolicyReader workflowReader)
 {
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; } = limits;
@@ -36,13 +36,6 @@ internal sealed partial class LedgerAccounting(
             evidence.Body);
     }
 
-    /// <inheritdoc />
-    public Usage UsageForRun(
-        string run,
-        bool inclusive = false) => usageData.UsageForRun(
-            run,
-            inclusive);
-
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
@@ -64,9 +57,9 @@ internal sealed partial class LedgerAccounting(
         bool allowReduction)
     {
         string root = executionData.BudgetRoot(run);
-        if (!workflowPolicy.InvocationPolicyCurrent(run))
+        if (!workflowReader.InvocationPolicyCurrent(run))
             throw new InvalidOperationException("invocation_authority_changed");
-        Usage used = UsageForRun(root, true);
+        Usage used = accountingReader.UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
             executionData.GetStateById(run)) || inputCap < 1
@@ -105,7 +98,7 @@ internal sealed partial class LedgerAccounting(
     }
 }
 
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
     /// <summary>Returns available request or response evidence for a model attempt.</summary>
     public ModelValueEvidence ModelEvidence(

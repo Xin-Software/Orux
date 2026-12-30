@@ -14,7 +14,7 @@ internal sealed class DiscoveryBudgetAvailableHandler(
 }
 
 internal sealed class DiscoveryBudgetAvailableReader(
-    IAccountingProjection accounting)
+    AccountingReader accounting)
 {
     internal bool Read(DiscoveryBudgetAvailableQuery message)
     {

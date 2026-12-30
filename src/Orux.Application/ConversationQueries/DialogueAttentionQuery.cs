@@ -3,12 +3,14 @@ namespace Orux.Application.ConversationQueries;
 /// <summary>Requests dialogue attention data.</summary>
 public sealed record DialogueAttentionQuery(
     BrainReceipt Item,
-    BrainSettings Settings) : IQuery<object?>;
+    BrainSettings Settings) : IQuery<DialogueCue?>;
 
 internal sealed class DialogueAttentionHandler(
-    IConversationAttentionProjection ledger) : ISyncQueryHandler<DialogueAttentionQuery, object?>
+    ConversationAttentionReader ledger) : ISyncQueryHandler<DialogueAttentionQuery, DialogueCue?>
 {
     /// <inheritdoc />
-    public Result<object?> Handle(DialogueAttentionQuery request, CancellationToken cancellation) =>
-        Result<object?>.Success(ledger.DialogueAttention(request.Item, request.Settings));
+    public Result<DialogueCue?> Handle(
+        DialogueAttentionQuery request,
+        CancellationToken cancellation) =>
+        Result<DialogueCue?>.Success(ledger.DialogueAttention(request.Item, request.Settings));
 }

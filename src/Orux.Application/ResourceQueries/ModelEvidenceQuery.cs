@@ -2,7 +2,8 @@ using System.Text.Json;
 using Orux.Core;
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record ModelEvidenceQuery(
+/// <summary>Reads model evidence.</summary>
+public sealed record ModelEvidenceQuery(
     string Owner,
     string Run,
     string Attempt,

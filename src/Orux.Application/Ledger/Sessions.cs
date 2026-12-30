@@ -1,9 +1,6 @@
-using System.Text.Json;
-using Orux.Core;
-
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerSessions
+internal sealed partial class SessionOperations
 {
     /// <summary>Creates a session with optional workspace and environment grants.</summary>
     public RunSession CreateSession(
@@ -18,55 +15,6 @@ public sealed partial class LedgerSessions
                 draftVersion,
                 workspaceId,
                 environmentId)).Require();
-
-    internal RunSession NewSession(
-        string owner,
-        string workflow,
-        string? draftVersion,
-        string? workspaceId,
-        string? environmentId)
-    {
-        if (workflow.Length > 0 && draftVersion == null)
-            Catalog.Version(workflow);
-        if (!Domain.Session.HasCapacity(checkouts.Count()))
-            throw new ApiError(429, "session_capacity");
-        string id = Guid.NewGuid().ToString("N");
-        string? environmentRevision = null;
-        string? workspaceRevision = null;
-        if (environmentId != null)
-        {
-            Resource resource =
-                Catalog
-                    .Discover(owner)
-                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environmentId)
-                ?? throw new ApiError(403, "environment_unavailable");
-            if (
-                resource.Capabilities is not EnvironmentPolicy policy
-                || workspaceId != null && workspaceId != policy.Workspace
-            )
-                throw new ApiError(422, "environment_workspace_mismatch");
-            workspaceId = policy.Workspace;
-            environmentRevision = resource.Revision;
-        }
-        if (workspaceId != null)
-        {
-            Resource workspace = Catalog.Discover(owner)
-                .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
-                ?? throw new ApiError(403, "workspace_unavailable");
-            workspaceRevision = workspace.Revision;
-        }
-        checkouts.Add(
-            new NewSession(
-                id,
-                owner,
-                workflow,
-                draftVersion,
-                workspaceId,
-                workspaceRevision,
-                environmentId,
-                environmentRevision));
-        return Session(owner, id);
-    }
 
     /// <summary>Lists active sessions for the owner.</summary>
     public List<RunSession> Sessions(string owner) => Sessions(owner, false);
@@ -84,9 +32,6 @@ public sealed partial class LedgerSessions
     public RunSession SessionDetails(string owner, string id) =>
         queries.Get<SessionDetailsQuery, RunSession>(
             new SessionDetailsQuery(owner, id)).Require();
-
-    internal string? BlockingRun(string owner, string session) =>
-        checkouts.ReadBlockingRun(owner, session);
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) =>
@@ -108,10 +53,6 @@ public sealed partial class LedgerSessions
 
     internal sealed record AnsweredQuestion(string Question, string Answer);
 
-    internal List<AnsweredQuestion> Answered(string run) =>
-        executionData.Answered(run)
-            .Select(r => new AnsweredQuestion(r.Description, r.Answer)).ToList();
-
     /// <summary>Returns recent runs and tool summaries for the session.</summary>
     public object Transcript(string owner, string id) =>
         queries.Get<TranscriptQuery, object>(
@@ -129,16 +70,6 @@ public sealed partial class LedgerSessions
 
     internal sealed record AgentCheckpoint(string Binding, string Value);
 
-    string ISessionsProjection.CheckpointKey(string run, string activity) =>
-        JsonSerializer.Serialize(
-            new[]
-    {
-                "agent",
-                executionData.GetWorkflowById(run),
-                executionData.GetVersionById(run)!,
-                activity,
-    });
-
     /// <summary>Reads the activity checkpoint for the selected model.</summary>
     public string? Checkpoint(string run, string activity, string binding) =>
         queries.Get<CheckpointQuery, string?>(
@@ -148,7 +79,4 @@ public sealed partial class LedgerSessions
     public void StageCheckpoint(string run, string activity, string binding, string value) =>
         _ = commands.Send<StageCheckpointCommand, int>(
             new StageCheckpointCommand(run, activity, binding, value)).Require();
-
-    List<AnsweredQuestion> ISessionsProjection.Answered(string run) =>
-        Answered(run);
 }

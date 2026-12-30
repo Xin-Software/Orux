@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 using Orux.Core;
 
 namespace Orux.Application.ResourceQueries;
@@ -20,10 +20,10 @@ internal sealed class DemandResourceHandler(ResourceAccessReader reader)
 }
 
 internal sealed class ResourceAccessReader(
-    IWorkflowCallsProjection calls,
+    WorkflowPolicyReader calls,
     IExecutionReader executionReader,
     Catalog Catalog,
-    IToolOperationsProjection ledger)
+    ToolOperationsReader ledger)
 {
     internal Unit Read(DemandResourceQuery message)
     {

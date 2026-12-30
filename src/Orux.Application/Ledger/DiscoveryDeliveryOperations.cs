@@ -2,7 +2,7 @@ using Orux.Core;
 using System.Globalization;
 using System.Text.Json;
 using static Orux.Application.Ledger.DiscoveryCycle;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -14,11 +14,11 @@ internal sealed class DiscoveryDelivery(
     IQueryBus queries,
     ILedgerSynchronization synchronization,
     ExperimentReviews Experiments,
-    LedgerRunLifecycle Runs,
-    LedgerSessions Sessions,
+    IRunAdmission Runs,
     LedgerAccounting accounting,
     IRunReader runReader,
-    DiscoveryQueue discoveryQueue)
+    DiscoveryQueue discoveryQueue,
+    SessionManagement sessionManagement)
 {
     internal Submission? NextDiscovery()
     {
@@ -55,7 +55,7 @@ internal sealed class DiscoveryDelivery(
     // Leave the blocked execution and its session intact for operator investigation.
     private BrainRevision AvailableSession(BrainRevision current)
     {
-        if (Sessions.BlockingRun("local", current.SessionId) == null)
+        if (sessionManagement.BlockingRun("local", current.SessionId) == null)
             return current;
         return commands.Send<AvailableSessionCommand, BrainRevision>(
             new AvailableSessionCommand(current)).Require();

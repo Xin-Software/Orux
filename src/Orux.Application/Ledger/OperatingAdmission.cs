@@ -1,6 +1,6 @@
 using Orux.Core;
 using static Orux.Application.Ledger.BrainPolicy;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -16,8 +16,8 @@ internal sealed partial class LedgerAccounting
             return true;
         string stimulus =
             brainData.ReadAdmitOperating(root) ?? "run:" + root;
-        long period = Period();
-        if (!Admitted(stimulus) && !ReadBalance(period).AllowsNewWork(policy))
+        long period = accountingReader.Period();
+        if (!Admitted(stimulus) && !accountingReader.ReadBalance(period).AllowsNewWork(policy))
             return false;
         usageData.AdmitOperating(root, stimulus, period);
         return true;
@@ -27,19 +27,11 @@ internal sealed partial class LedgerAccounting
         usageData.IsAdmitted(stimulus);
 
     internal bool OpenForNewWork() => Limits.Weekly is not { Operating: true } policy
-        || ReadBalance(Period()).AllowsNewWork(policy);
+        || accountingReader.ReadBalance(accountingReader.Period()).AllowsNewWork(policy);
 
     internal bool CanDiscover(string item) => Limits.Weekly is not { } policy
-        || (ReadBalance(Period()).Ceiling(policy) == null
+        || (accountingReader.ReadBalance(accountingReader.Period()).Ceiling(policy) == null
             && (Admitted("discovery:" + item) || OpenForNewWork()));
-
-    /// <inheritdoc />
-    public object HeldWork() => new
-    {
-        executions = usageData.ReadHeldWork(),
-        stimuli = brainData.ReadHeldWorkCount(),
-        reviewsAtRisk = brainData.ReadHeldWork(),
-    };
 }
 
 public sealed partial class BudgetPolicy

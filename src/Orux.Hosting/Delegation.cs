@@ -174,11 +174,11 @@ public sealed partial class Delegation : IDisposable
 
     /// <summary>Records and dispatches an external work request.</summary>
     public Task StartAsync(SqliteDatabase db, string run, string prompt, CancellationToken ct) =>
-        StartAsync(db.Events, db.Tools, run, prompt, ct);
+        StartAsync(db.Events, db.ToolOperations, run, prompt, ct);
 
     internal async Task StartAsync(
         EventIngressStore events,
-        LedgerToolOperations tools,
+        IResourceUse tools,
         string run,
         string prompt,
         CancellationToken ct)
@@ -318,7 +318,7 @@ public sealed class StartDelegation : ModuleActivity<string, string>
     {
         await context.GetRequiredService<Delegation>().StartAsync(
             context.GetRequiredService<EventIngressStore>(),
-            context.GetRequiredService<LedgerToolOperations>(),
+            context.GetRequiredService<IResourceUse>(),
             context.ExecutionRunId(),
             input,
             OperationTokens.Token(context));

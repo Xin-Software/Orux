@@ -5,9 +5,10 @@ namespace Orux.Application.Ledger;
 internal sealed class InvocationSettlement(
     IContextReader contextData,
     IExecutionStore executionData,
-    LedgerSessions Sessions,
     ISessionStateStore checkouts,
-    RunStatus runStatus)
+    IQueryBus queries,
+    SessionContexts sessionContexts,
+    SessionsReader sessionsReader)
 {
     private string[] SettleChildSessions(List<Invocation> receipts)
     {
@@ -20,10 +21,11 @@ internal sealed class InvocationSettlement(
             )
             {
                 if (receipt.State == "completed")
-                    Sessions.PublishContext(receipt.Child);
+                    sessionContexts.PublishContext(receipt.Child);
                 if (
                     receipt.State is not ("uncertain" or "interrupted")
-                    && !runStatus.Ambiguous(receipt.Child)
+                    && !queries.Get<AmbiguousQuery, bool>(
+                        new(receipt.Child)).Require()
                 )
                 {
                     checkouts.ReleaseChild(receipt.Root, session);
@@ -44,7 +46,8 @@ internal sealed class InvocationSettlement(
         if (
             successful.Length != 0
             && contextData.HasId(parent)
-            && Sessions.MergeContexts(successful, Sessions.ContextId(parent)) is { } conflict
+            && sessionContexts.MergeContexts(successful, sessionsReader.ContextId(parent))
+                is { } conflict
         )
             return receipts
                 .Select(

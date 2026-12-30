@@ -1,6 +1,7 @@
 namespace Orux.Application.RunCommands;
 
-internal sealed record CancelRunCommand(string Owner, string Id) : ICommand<Run>;
+/// <summary>Requests cancellation of a run.</summary>
+public sealed record CancelRunCommand(string Owner, string Id) : ICommand<Run>;
 
 internal sealed class CancelRunHandler(IRunStore store, IRunReader reader, IEventSink events)
     : ISyncCommandHandler<CancelRunCommand, Run>

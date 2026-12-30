@@ -5,7 +5,7 @@ internal sealed record DiscardStagedPublicationCommand(
     : ICommand<int>;
 
 internal sealed class DiscardStagedPublicationHandler(
-    LedgerWorkflowDefinitions ledger)
+    PublicationJournal publicationJournal)
     : ISyncCommandHandler<DiscardStagedPublicationCommand, int>
 {
     /// <inheritdoc />
@@ -14,6 +14,6 @@ internal sealed class DiscardStagedPublicationHandler(
         CancellationToken cancellation)
     {
         DefinitionFile file = message.File;
-        return Result<int>.Success(ledger.ClearPublication(file.Id));
+        return Result<int>.Success(publicationJournal.ClearPublication(file.Id));
     }
 }

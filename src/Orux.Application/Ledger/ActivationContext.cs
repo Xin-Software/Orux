@@ -5,7 +5,7 @@ namespace Orux.Application.Ledger;
 
 internal sealed class ActivationContext(
     IPromiseReader promises,
-    IExperimentReviewsProjection Experiments)
+    ExperimentReviewsReader Experiments)
 {
     internal string StimulusKind(BrainReceipt item)
     {

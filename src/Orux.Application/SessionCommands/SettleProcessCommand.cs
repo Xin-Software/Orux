@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 using Orux.Core;
 
 namespace Orux.Application.SessionCommands;

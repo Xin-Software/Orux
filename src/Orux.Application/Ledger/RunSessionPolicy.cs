@@ -11,7 +11,7 @@ internal interface IRunSessionPolicy
 internal sealed class RunSessionPolicy(
     ISessionStateStore tables,
     Catalog Catalog,
-    LedgerSessions Sessions,
+    IQueryBus queries,
     BrainProfiles profiles) : IRunSessionPolicy
 {
     private void CheckWithoutEnvironment(string version)
@@ -45,7 +45,8 @@ internal sealed class RunSessionPolicy(
         if (input.BrainEvent == null
             && tables.HasSession(input.SessionId))
             throw new ApiError(403, "protected_brain_session");
-        RunSession session = Sessions.Session(owner, input.SessionId);
+        RunSession session = queries.Get<GetSessionQuery, RunSession>(
+            new(owner, input.SessionId)).Require();
         if (session.EnvironmentId is { } environment)
             profiles.CheckEnvironmentRevision(owner, environment, session.SessionId);
         else

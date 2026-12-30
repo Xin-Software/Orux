@@ -1,4 +1,4 @@
-using static Orux.Application.Ledger.LedgerSessions;
+using static Orux.Application.Ledger.SessionOperations;
 using System.Text.Json;
 using Orux.Core;
 
@@ -13,8 +13,9 @@ internal sealed record StageCheckpointCommand(
 
 internal sealed class StageCheckpointHandler(
     IContextStore contextStore,
-    LedgerSessions ledger,
-    ISessionsProjection sessions)
+    SessionContexts sessionContexts,
+    SessionCheckpointReader reader,
+    SessionsReader sessions)
     : ISyncCommandHandler<StageCheckpointCommand, int>
 {
     /// <inheritdoc />
@@ -25,14 +26,14 @@ internal sealed class StageCheckpointHandler(
             !contextStore.CanStageCheckpoint(run)
     )
             return Result<int>.Success(0);
-        ledger.Checkpoint(run, message.Activity, message.Binding);
+        _ = reader.Read(new(run, message.Activity, message.Binding));
         string serialized = JsonSerializer.Serialize(
             new AgentCheckpoint(message.Binding, message.Value));
         Capacity.Check(
             "checkpoint",
             System.Text.Encoding.UTF8.GetByteCount(message.Value),
             Capacity.Current.ContextBytes);
-        ledger.WriteContext(
+        sessionContexts.WriteContext(
             sessions.ContextId(run),
             sessions.CheckpointKey(run, message.Activity),
             "checkpoint",

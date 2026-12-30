@@ -11,6 +11,7 @@ public sealed record BindProceduresCommand(
 
 internal sealed class BindProceduresHandler(
     IBrainStore brainStore,
+    GrantAccessReader grantAccessReader,
     GrantAuthority Access)
     : ISyncCommandHandler<BindProceduresCommand, object>
 {
@@ -22,7 +23,7 @@ internal sealed class BindProceduresHandler(
         BrainConfig config = brainStore.RequireBrain();
         if (version != config.Active.Version)
             throw new ApiError(409, "brain_changed");
-        if (grantId != null && !Access.ActiveGrant(grantId).Scopes.Any(
+        if (grantId != null && !grantAccessReader.ActiveGrant(grantId).Scopes.Any(
             scope => scope.Operation is ReviseOperation or CreateOperation))
             throw new ApiError(403, "forbidden");
         brainStore.Save(

@@ -5,7 +5,7 @@ public sealed record ActivationViewQuery(BrainReceipt Item)
     : IQuery<string>;
 
 internal sealed class ActivationViewHandler(
-    IBrainStimulusProjection ledger)
+    BrainStimulusReader ledger)
     : ISyncQueryHandler<ActivationViewQuery, string>
 {
     /// <inheritdoc />

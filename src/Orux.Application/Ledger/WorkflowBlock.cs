@@ -4,7 +4,7 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides ledger block state operations.</summary>
-public sealed partial class LedgerBlockState
+internal sealed partial class BlockState
 {
     /// <summary>Cancels pending interactions and child invocations for an activity visit.</summary>
     public void CancelVisit(string run, string visit) =>
@@ -20,30 +20,6 @@ public sealed partial class LedgerBlockState
     public void SetReply(string run, string visit, string? outcome = null) =>
         _ = commands.Send<SetReplyCommand, int>(
             new SetReplyCommand(run, visit, outcome)).Require();
-
-    internal int SetReplyCore(string run, string visit, string? outcome)
-    {
-        var reply = new WorkflowReply(run, visit, outcome);
-        if (executionData.LoadReply(run) is { } prior)
-            reply.ValidateReplay(prior);
-        else
-            executionData.SaveReply(reply);
-        executionChanges.ChildProjectionChanged(run);
-        return 0;
-    }
-
-    internal string? PriorMutation(string run, string visit, string key)
-    {
-        // Empty text cannot encode a JSON value. A retired receipt still prevents replay.
-        return executionData.PriorMutation(run, visit)
-            .Select(row => (Variable: row.Variable, Value: row.Value)).SingleOrDefault() switch
-        {
-            (null, _) => null,
-            (_, "") => throw new InvalidDataException("mutation_receipt_retired"),
-            var (name, value) when name == key => value,
-            _ => throw new InvalidDataException("mutation_receipt_conflict"),
-        };
-    }
 
     /// <summary>Applies a validated variable assignment and stores a mutation receipt.</summary>
     public string AssignTypedVariable(
@@ -102,7 +78,8 @@ public sealed partial class LedgerBlockState
             new WaitQuestionsCommand(run, visits, quiescent)).Require();
 
     string? IBlockState.SessionBoundary(string run, string block, string? winner) =>
-        Sessions.SessionBoundary(run, block, winner);
+        commands.Send<SessionBoundaryCommand, string?>(
+            new(run, block, winner)).Require();
 
     void IBlockState.RouteInput(
         string run,
@@ -110,7 +87,8 @@ public sealed partial class LedgerBlockState
         string target,
         string value,
         string[]? grants,
-        bool persistValue) => Tools.RouteInput(run, source, target, value, grants, persistValue);
+        bool persistValue) => _ = commands.Send<RouteInputCommand, int>(
+            new(run, source, target, value, grants, persistValue)).Require();
 
     void IBlockState.RecordOperationalResult(
         string run,
@@ -118,5 +96,6 @@ public sealed partial class LedgerBlockState
         UnsuccessfulCase resultCase,
         bool produced,
         OperationalOrigin origin) =>
-        Records.RecordOperationalResult(run, visit, resultCase, produced, origin);
+        _ = commands.Send<RecordOperationalResultCommand, int>(
+            new(run, visit, resultCase, produced, origin)).Require();
 }

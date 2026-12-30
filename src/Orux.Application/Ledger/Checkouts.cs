@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerToolOperations
+internal sealed partial class ToolOperations
 {
     /// <summary>Records the process outcome for a local call.</summary>
     public void SettleProcess(

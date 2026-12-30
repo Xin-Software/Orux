@@ -28,16 +28,13 @@ internal static class BrainRegistration
             sp.GetRequiredService<TaskSessionReader>()));
         services.AddSingleton(sp => new BrainStimulus(
             sp.GetRequiredService<ICommandBus>(),
-            sp.GetRequiredService<IExecutionReader>(),
-            sp.GetRequiredService<IPromiseReader>(),
             sp.GetRequiredService<IQueryBus>(),
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<ConversationAttention>(),
             sp.GetRequiredService<DocumentLibrary>(),
-            sp.GetRequiredService<MemoryRecallIndex>(),
-            sp.GetRequiredService<BeliefRevision>(),
-            sp.GetRequiredService<WorkflowSubscriptions>(),
-            sp.GetRequiredService<LearningReads>()));
+            sp.GetRequiredService<LearningReads>(),
+            sp.GetRequiredService<RecallIndexReader>(),
+            sp.GetRequiredService<BrainStimulusReader>()));
         services.AddSingleton(sp => new PromiseLedger(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IDocumentReader>(),

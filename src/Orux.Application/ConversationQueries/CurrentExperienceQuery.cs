@@ -11,7 +11,7 @@ public sealed record CurrentExperienceQuery(
 
 internal sealed class CurrentExperienceHandler(
     IBrainReader brain,
-    IConversationAttentionProjection ledger)
+    ConversationAttentionReader ledger)
     : ISyncQueryHandler<CurrentExperienceQuery, object?>
 {
     /// <inheritdoc />

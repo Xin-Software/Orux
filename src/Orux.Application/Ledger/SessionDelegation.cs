@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerSessions;
+using static Orux.Application.Ledger.SessionOperations;
 
 namespace Orux.Application.Ledger;
 
@@ -10,8 +10,10 @@ internal sealed class SessionDelegation(
     ISessionStateStore checkouts,
     SessionCheckouts sessionCheckouts,
     EnvironmentSelection environmentSelection,
-    ResourceAccess resourceAccess,
-    LedgerSessions ledgerSessions)
+    IQueryBus queries,
+    SessionsReader sessionsReader,
+    SessionContexts sessionContexts,
+    SessionManagement sessionManagement)
 {
     internal void DelegateSession(
         string owner,
@@ -22,11 +24,12 @@ internal sealed class SessionDelegation(
         string? profile = null)
     {
         string parentSession =
-            executionData.GetSessionById(ledgerSessions.SessionRun(parent))
+            executionData.GetSessionById(sessionsReader.SessionRun(parent))
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
-        string? inherited = ledgerSessions.WorkspaceDirectory(parent);
+        string? inherited = queries.Get<WorkspaceDirectoryQuery, string?>(
+            new(parent)).Require();
         // Child admission already owns the transaction for this resolution.
         string? selected = selection.InheritEnvironment || inherited != null
             ? environmentSelection.ResolveEnvironment(parent, record: true).Environment : null;
@@ -40,8 +43,10 @@ internal sealed class SessionDelegation(
         }
         if (environment != null)
         {
-            resourceAccess.DemandResource(parent, "environment", environment);
-            resourceAccess.DemandResource(child, "environment", environment);
+            _ = queries.Get<DemandResourceQuery, Unit>(
+                new(parent, "environment", environment)).Require();
+            _ = queries.Get<DemandResourceQuery, Unit>(
+                new(child, "environment", environment)).Require();
         }
         string? session =
             checkouts.ReadChildSessionsSession(parentSession, selection.Name);
@@ -49,7 +54,7 @@ internal sealed class SessionDelegation(
             throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
-            session = ledgerSessions.NewSession(owner, "", null, null, environment).SessionId;
+            session = sessionManagement.NewSession(owner, "", null, null, environment).SessionId;
             checkouts.Delegate(
                 parentSession,
                 selection.Name,
@@ -69,13 +74,13 @@ internal sealed class SessionDelegation(
         if (child == root)
             return;
         sessionCheckouts.Acquire(root, dispatch: false);
-        ledgerSessions.AcquireContext(child);
+        sessionContexts.AcquireContext(child);
     }
 
     private ChildSession ResolveSelection(string parent, ChildSession selection)
     {
         string Value(string key) =>
-            ledgerSessions.ReadContext(ledgerSessions.ContextId(parent), "vars.session." + key)
+            sessionContexts.ReadContext(sessionsReader.ContextId(parent), "vars.session." + key)
             ?? throw new InvalidOperationException("missing_child_configuration");
         string Text(string key) =>
             System.Text.Json.JsonSerializer.Deserialize<string>(Value(key))
@@ -97,7 +102,7 @@ internal sealed class SessionDelegation(
             throw new InvalidOperationException("invalid_child_environment");
         bool readOnly =
             selection.ReadOnly
-            || ledgerSessions.DelegatedReadOnly(parent)
+            || sessionsReader.DelegatedReadOnly(parent)
             || selection.ReadOnlyVariable != null
                 && System.Text.Json.JsonSerializer.Deserialize<bool>(
                     Value(selection.ReadOnlyVariable));
@@ -149,8 +154,10 @@ internal sealed class SessionDelegation(
                 throw new InvalidOperationException("child_workspace_required");
             if (resource.Capabilities is EnvironmentPolicy { Workspace: { } workspace })
             {
-                resourceAccess.DemandResource(parent, "workspace", workspace);
-                resourceAccess.DemandResource(child, "workspace", workspace);
+                _ = queries.Get<DemandResourceQuery, Unit>(
+                    new(parent, "workspace", workspace)).Require();
+                _ = queries.Get<DemandResourceQuery, Unit>(
+                    new(child, "workspace", workspace)).Require();
             }
         }
     }

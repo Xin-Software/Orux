@@ -1,9 +1,10 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerExecutionRecords;
+using static Orux.Application.Ledger.ExecutionRecords;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record ChildInvocationsQuery(
+/// <summary>Reads child invocations.</summary>
+public sealed record ChildInvocationsQuery(
     string Owner,
     string Parent,
     string? After,

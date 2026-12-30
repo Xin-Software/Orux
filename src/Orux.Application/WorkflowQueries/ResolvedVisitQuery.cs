@@ -5,16 +5,22 @@ internal sealed record ResolvedVisitQuery(
     IEnumerable<string> Visits)
     : IQuery<string?>;
 
-internal sealed class ResolvedVisitHandler(
-    IExecutionReader executionReader)
+internal sealed class ResolvedVisitHandler(VisitResolutionReader reader)
     : ISyncQueryHandler<ResolvedVisitQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ResolvedVisitQuery message, CancellationToken cancellation)
+        => Result<string?>.Success(reader.Read(message));
+}
+
+internal sealed class VisitResolutionReader(
+    IExecutionReader executionReader)
+{
+    internal string? Read(ResolvedVisitQuery message)
     {
-        return Result<string?>.Success(message.Visits.FirstOrDefault(
+        return message.Visits.FirstOrDefault(
             v => executionReader.IsWaiting(message.Run, v)
                 && !executionReader.Ready(message.Run, v) ||
-            executionReader.ReadResolvedVisit(v, message.Run) != null));
+            executionReader.ReadResolvedVisit(v, message.Run) != null);
     }
 }

@@ -102,7 +102,7 @@ internal static class CustomRequest
         List<ChatMessage> messages = ContextMessages.Request(input, row, tools);
         ContextOrigins.Restore(c, messages);
         var options = new ChatOptions { Tools = tools };
-        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
+        if (c.GetService<IBrainGuidance>() is { } guidance
             && guidance.InstructionsFor(c.ExecutionRunId()) is { } identity)
         {
             client.CompactTools = c.GetProperty<bool>("contextRecorded");
@@ -137,7 +137,7 @@ internal static class CustomFunction
 {
     internal static IEnumerable<string> Allowed(ActivityExecutionContext c, WorkflowRow row)
     {
-        var brain = c.GetRequiredService<IResourceUse>() as IBrainGuidance;
+        var brain = c.GetService<IBrainGuidance>();
         if (brain?.RestrictedIntegration(c.ExecutionRunId()) == true)
             throw new InvalidDataException("integration_tool_forbidden");
         return (row.Tools ?? []).Where(

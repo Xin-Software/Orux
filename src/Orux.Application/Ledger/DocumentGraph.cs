@@ -28,7 +28,8 @@ public sealed partial class DocumentLibrary
     internal DocumentMatches GraphDocuments(DocumentMatches matches, int limit, GraphMode mode)
     {
         StoredDocument[] seeds = matches.Items.Where(
-            d => CurrentDocument(new("local", true), d.Id) == d.Revision).Take(limit).ToArray();
+            d => revisions.CurrentDocument(new("local", true), d.Id) == d.Revision)
+            .Take(limit).ToArray();
         if (mode == GraphMode.Direct)
             return new(seeds.Select(ScopeLinks).ToArray(), matches.SemanticComplete);
         HashSet<string> visited = [];

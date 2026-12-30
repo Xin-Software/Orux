@@ -14,6 +14,7 @@ public sealed record RelateCommand(
 
 internal sealed class RelateHandler(
     MemoryRecallIndex Memory,
+    DiscoveryCycleReader discoveryReader,
     DiscoveryCycle ledger)
     : ISyncCommandHandler<RelateCommand, object>
 {
@@ -21,7 +22,7 @@ internal sealed class RelateHandler(
     public Result<object> Handle(RelateCommand message, CancellationToken cancellation)
     {
         JsonObject request = message.Request;
-        List<LinkTurn> turns = ledger.LinkTurns(message.Item);
+        List<LinkTurn> turns = discoveryReader.LinkTurns(message.Item);
         LinkTurn? newer = turns.Find(t => t.Event == (string?)request["newer"]);
         LinkTurn? older = turns.Find(t => t.Event == (string?)request["older"]);
         if (newer == null || older == null || newer.Seq <= older.Seq)

@@ -1,6 +1,7 @@
 namespace Orux.Application.SessionCommands;
 
-internal sealed record CreateSessionCommand(
+/// <summary>Creates a session.</summary>
+public sealed record CreateSessionCommand(
     string Owner,
     string Workflow,
     string? DraftVersion,
@@ -8,13 +9,13 @@ internal sealed record CreateSessionCommand(
     string? EnvironmentId)
     : ICommand<RunSession>;
 
-internal sealed class CreateSessionHandler(LedgerSessions ledger)
+internal sealed class CreateSessionHandler(SessionManagement sessionManagement)
     : ISyncCommandHandler<CreateSessionCommand, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(CreateSessionCommand message, CancellationToken cancellation)
     {
-        return Result<RunSession>.Success(ledger.NewSession(
+        return Result<RunSession>.Success(sessionManagement.NewSession(
             message.Owner,
             message.Workflow,
             message.DraftVersion,

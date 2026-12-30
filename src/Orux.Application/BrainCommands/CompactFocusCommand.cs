@@ -7,7 +7,8 @@ namespace Orux.Application.BrainCommands;
 public sealed record CompactFocusCommand(string Id, long Expected)
     : ICommand<List<Focus>>;
 
-internal sealed class CompactFocusHandler(ConversationAttention ledger)
+internal sealed class CompactFocusHandler(ConversationAttentionReader attentionReader,
+    ConversationAttention ledger)
     : ISyncCommandHandler<CompactFocusCommand, List<Focus>>
 {
     /// <inheritdoc />
@@ -17,6 +18,6 @@ internal sealed class CompactFocusHandler(ConversationAttention ledger)
         if (!ledger.ReduceFocus(message.Id, true))
             throw new ApiError(409, "context_retired");
         ledger.VerifyDetailLimit();
-        return Result<List<Focus>>.Success(ledger.WorkingContexts());
+        return Result<List<Focus>>.Success(attentionReader.WorkingContexts());
     }
 }

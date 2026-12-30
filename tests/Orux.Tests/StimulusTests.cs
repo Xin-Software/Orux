@@ -141,7 +141,8 @@ i++)
             Query("UPDATE brain_inbox SET state='handled' WHERE state='running'");
         }
         JsonElement groups =
-            JsonSerializer.SerializeToElement(resumed.Queries.Get<FindAssessmentsQuery, object>(
+            JsonSerializer.SerializeToElement(
+                resumed.Queries.Get<FindAssessmentsQuery, List<Assessment>>(
                 new FindAssessmentsQuery("Build")).Require());
         JsonElement group = Assert.Single(groups.EnumerateArray());
         Assert.Equal(2, group.GetProperty("origins").GetInt32());

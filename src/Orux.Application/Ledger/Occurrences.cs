@@ -1,53 +1,9 @@
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
-    internal void RecordOccurrenceSemantics(string run, string visit, string type, object data)
-    {
-        JsonElement payload = JsonSerializer.SerializeToElement(
-            Catalog.Secrets.Redact(
-                JsonSerializer.SerializeToElement(
-                    data,
-                    JsonSerializerOptions.Web)),
-            JsonSerializerOptions.Web);
-        if (type == "inference.bound")
-            executionData.SetBinding(
-                run,
-                visit,
-                payload.GetRawText());
-        if (type == "block.routed" && payload.TryGetProperty("exit", out JsonElement outcome))
-            executionData.AddOutcome(
-                run,
-                visit,
-                outcome.GetString());
-        if (type is "operation.cancellation_settled" or "cancellation.requested")
-            executionData.SetProvenanceField(
-                run,
-                visit,
-                type == "cancellation.requested"
-                    ? "$.cancellationRequest"
-                    : "$.cancellationSettlement",
-                payload.GetRawText());
-        if (type == "operation.continuation")
-            executionData.SetContinuation(
-                run,
-                visit,
-                payload.GetRawText());
-        if (type == "operation.recovering")
-            executionData.SetBehavior(
-                run,
-                visit,
-                payload.GetRawText());
-        if (type == "operation.unsuccessful_inputs")
-            executionData.RecordSemantics(
-                run,
-                visit,
-                payload.GetRawText());
-    }
-
     /// <summary>Records the unsuccessful outcome and origin for an activity occurrence.</summary>
     public void RecordOperationalResult(
         string run,

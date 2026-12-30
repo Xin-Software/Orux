@@ -2,7 +2,8 @@ using System.Text.Json;
 using Orux.Core;
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record EvidenceValueQuery(
+/// <summary>Reads evidence value.</summary>
+public sealed record EvidenceValueQuery(
     string Owner,
     string Run,
     string Occurrence,

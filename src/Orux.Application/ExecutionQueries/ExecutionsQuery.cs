@@ -1,8 +1,9 @@
-using static Orux.Application.Ledger.LedgerExecutionRecords;
+using static Orux.Application.Ledger.ExecutionRecords;
 using Orux.Core;
 namespace Orux.Application.ExecutionQueries;
 
-internal sealed record ExecutionsQuery(
+/// <summary>Reads executions.</summary>
+public sealed record ExecutionsQuery(
     string Owner,
     string? After = null,
     int Limit = 50,

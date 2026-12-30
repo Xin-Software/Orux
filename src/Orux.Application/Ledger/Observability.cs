@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerExecutionRecords
+internal sealed partial class ExecutionRecords
 {
     /// <summary>Records an activity lifecycle event and its execution charges.</summary>
     public void RecordActivity(
@@ -35,11 +35,4 @@ public sealed partial class LedgerExecutionRecords
             "activity.waiting" => "suspended",
             _ => "completed"
         };
-
-    internal void ChargeActivation(string run)
-    {
-        if (workflowPolicy.TreeActivityCharges(run) >= Limits.Activities)
-            throw new InvalidOperationException("activity_limit");
-        executionData.ChargeActivation(run);
-    }
 }

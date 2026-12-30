@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class MemoryRecall(
-    DocumentLibrary Documents)
+internal sealed class MemoryRecallReader(
+    IMemoryReader memories)
 {
     internal OperatorMemory[] Recall(string text, int limit)
     {
@@ -14,9 +14,9 @@ internal sealed class MemoryRecall(
             .Where(term => term.Length is >= 3 and <= 64)
             .Distinct().Take(12).ToArray();
         IEnumerable<OperatorMemory> exact = terms.Where(term => term.Length == 32)
-            .SelectMany(term => Documents.SearchMemories("local", "", term, 0).Items);
+            .SelectMany(term => memories.Search("local", "", term, 0).Items);
         IEnumerable<OperatorMemory> matches = terms
-            .SelectMany(term => Documents.SearchMemories("local", term, null, 0).Items)
+            .SelectMany(term => memories.Search("local", term, null, 0).Items)
             .GroupBy(item => item.RunId)
             .OrderByDescending(group => group.Count())
             .Select(group => group.First());

@@ -2,12 +2,10 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class EffortHistory : IEffortHistoryProjection
+public sealed partial class EffortHistory
 {
-    private readonly IBrainReader brainData;
     private readonly ICommandBus commands;
     private readonly IConversationReader conversationData;
-    private readonly IDispatchReader dispatchData;
     private readonly IDocumentReader documentData;
     private readonly IExecutionStore executionData;
     private readonly IQueryBus queries;
@@ -17,15 +15,12 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
     private readonly Catalog Catalog;
     private readonly DocumentLibrary Documents;
     private readonly ExecutionLimits Limits;
-    private readonly LedgerAccounting accounting;
-    private readonly WorkflowPolicy workflowPolicy;
     private readonly LearningReads learningReads;
+    private readonly EffortHistoryReader effortReader;
 
     internal EffortHistory(
-        IBrainReader brainData,
         ICommandBus commands,
         IConversationReader conversationData,
-        IDispatchReader dispatchData,
         IDocumentReader documentData,
         IExecutionStore executionData,
         IQueryBus queries,
@@ -35,14 +30,11 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
         Catalog Catalog,
         DocumentLibrary Documents,
         ExecutionLimits Limits,
-        LedgerAccounting accounting,
-        WorkflowPolicy workflowPolicy,
-        LearningReads learningReads)
+        LearningReads learningReads,
+        EffortHistoryReader effortReader)
     {
-        this.brainData = brainData;
         this.commands = commands;
         this.conversationData = conversationData;
-        this.dispatchData = dispatchData;
         this.documentData = documentData;
         this.executionData = executionData;
         this.queries = queries;
@@ -52,8 +44,7 @@ public sealed partial class EffortHistory : IEffortHistoryProjection
         this.Catalog = Catalog;
         this.Documents = Documents;
         this.Limits = Limits;
-        this.accounting = accounting;
-        this.workflowPolicy = workflowPolicy;
         this.learningReads = learningReads;
+        this.effortReader = effortReader;
     }
 }

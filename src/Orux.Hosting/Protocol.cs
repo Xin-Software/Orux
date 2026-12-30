@@ -3,8 +3,6 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Tools;
-using Orux.Workflows;
 using static Orux.Hosting.Protocol;
 using static Orux.Hosting.RpcWire;
 
@@ -18,121 +16,6 @@ public static class Protocol
 
     internal static string Id(JsonElement p, string name) =>
         Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
-
-    internal static object? TypeRequest(
-        HttpContext ctx,
-        Catalog catalog,
-        string method,
-        JsonElement p)
-    {
-        switch (method)
-        {
-            case "type/dependencies":
-                Fields.Object(p, "id");
-                string typeId = Id(p, "id");
-                if (!WorkflowDesign.Identifier(typeId))
-                    throw new ApiError(422, "invalid_type_id");
-                return ctx
-                    .RequestServices.GetRequiredService<TypeAdministration>()
-                    .References(typeId);
-            case "type/list":
-                Fields.Object(p);
-                return catalog.Types;
-            case "type/register" or "type/validate" or "type/retire":
-                return ctx
-                    .RequestServices.GetRequiredService<TypeAdministration>()
-                    .Manage(method[5..], p);
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
-    internal static async Task<object?> ManageWorkflow(
-        HttpContext ctx,
-        IQueryBus queries,
-        string method,
-        JsonElement p)
-    {
-        if (method == "workflow/manage/compare")
-            return queries.Get<ComparePublicationQuery, object>(
-                new ComparePublicationQuery(p)).Require();
-        return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
-            .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
-    }
-
-    private static int PageLimit(JsonElement p)
-    {
-        long limit = Fields.Number(p, "limit", 50);
-        if (limit is < 1 or > 100)
-            throw new ApiError(422, "invalid_record_page");
-        return (int)limit;
-    }
-
-    internal static object? ExecutionRecord(
-        IExecutionRecords queries,
-        LedgerBlockState blocks,
-        string method,
-        JsonElement p)
-    {
-        switch (method)
-        {
-            case "execution/list":
-                return queries.Executions(
-                    Owner,
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p),
-                    Fields.Text(p, "workflow", 128),
-                    Fields.Text(p, "status", 32));
-            case "execution/detail":
-                return queries.Execution(Owner, Id(p, "executionId"));
-            case "execution/occurrences":
-                return queries.Occurrences(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/occurrence":
-                return queries.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
-            case "execution/value-evidence":
-                return queries.EvidenceValue(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "occurrenceId"),
-                    Id(p, "direction"),
-                    Id(p, "portId"));
-            case "execution/models":
-                return queries.ModelInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/tool-evidence":
-                return queries.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
-            case "execution/expire-evidence":
-                blocks.ExpireEvidence(Owner, Id(p, "executionId"));
-                return new { expired = true };
-            case "execution/tools":
-                return queries.ToolInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/model-evidence":
-                return queries.ModelEvidence(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "invocationId"),
-                    Id(p, "direction"));
-            case "execution/children":
-                return queries.ChildInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
 
     /// <summary>Lists workflow names, versions, and entry information.</summary>
     public static object Workflows(Catalog catalog) =>
@@ -220,29 +103,39 @@ public static class Protocol
 
     /// <summary>Creates a session for the requested workflow.</summary>
     public static RunSession CreateSession(
-        ISessionStore db,
+        IQueryBus queries,
+        ICommandBus commands,
         string owner,
         JsonElement p,
         string? fallback)
     {
         Fields.Object(p, "workflow", "workspaceId", "environmentId");
-        string workflow = Fields.Text(p, "workflow", 128) ?? db.Default(owner) ?? fallback ?? "";
-        return db.CreateSession(
-            owner,
-            workflow,
-            workspaceId: Fields.Text(p, "workspaceId", 64),
-            environmentId: Fields.Text(p, "environmentId", 64));
+        string workflow = Fields.Text(p, "workflow", 128) ?? queries.Get<DefaultQuery, string?>(
+            new(owner)).Require() ?? fallback ?? "";
+        return commands.Send<CreateSessionCommand, RunSession>(
+            new(
+                owner,
+                workflow,
+                null,
+                Fields.Text(p, "workspaceId", 64),
+                Fields.Text(p, "environmentId", 64))).Require();
     }
 
     /// <summary>Returns a visible interaction by identifier.</summary>
-    public static Decision Interaction(IHumanInteractions db, string owner, string id) =>
-        db.Interactions(owner, id).SingleOrDefault()
+    public static Decision Interaction(IQueryBus queries, string owner, string id) =>
+        queries.Get<InteractionsQuery, List<Decision>>(
+            new(owner, id, null)).Require().SingleOrDefault()
         ?? throw new ApiError(404, "unknown_interaction");
 
     /// <summary>Submits an authorized response to an interaction.</summary>
-    public static Decision Respond(IHumanInteractions db, string id, JsonElement p, string owner)
+    public static Decision Respond(
+        IQueryBus queries,
+        ICommandBus commands,
+        string id,
+        JsonElement p,
+        string owner)
     {
-        Decision decision = Interaction(db, owner, id);
+        Decision decision = Interaction(queries, owner, id);
         Fields.Object(p, "interactionId", "expectedRevision", "response", "idempotencyKey");
         if (Fields.Text(p, "interactionId", 64) is { } bodyId && bodyId != id)
             throw new ApiError(422, "id_mismatch");
@@ -265,12 +158,13 @@ public static class Protocol
         else
             response =
                 Fields.Text(p, "response", 2048) ?? throw new ApiError(422, "response_required");
-        return db.Respond(
-            owner,
-            id,
-            response,
-            Fields.Number(p, "expectedRevision", -1),
-            Fields.Key(Fields.Text(p, "idempotencyKey", 128)));
+        return commands.Send<RespondToInteractionCommand, Decision>(
+            new(
+                owner,
+                id,
+                response,
+                Fields.Number(p, "expectedRevision", -1),
+                Fields.Key(Fields.Text(p, "idempotencyKey", 128)))).Require();
     }
 
     internal static object SubmitOrSelect(
@@ -299,15 +193,11 @@ public static class Protocol
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
     public static async Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback)
     {
-        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
-            .AddOruxApplication().BuildServiceProvider();
         await new SocketEndpoint(
-            services.GetRequiredService<ICommandBus>(),
+            db.Commands,
             db.Catalog,
             db.Access,
-            db.Records,
-            db.Runs,
-            db.Sessions,
+            db.Admission,
             db.Queries).Open(ctx, fallback);
     }
 }
@@ -316,9 +206,7 @@ internal sealed class SocketEndpoint(
     ICommandBus commands,
     Catalog catalog,
     GrantAuthority access,
-    LedgerExecutionRecords records,
-    LedgerRunLifecycle runs,
-    LedgerSessions sessions,
+    IRunAdmission runs,
     IQueryBus queries)
 {
     internal async Task Open(HttpContext ctx, string? fallback)
@@ -334,64 +222,9 @@ internal sealed class SocketEndpoint(
 
     internal Catalog Catalog => catalog;
     internal GrantAuthority Access => access;
-    internal LedgerExecutionRecords Records => records;
-    internal LedgerRunLifecycle Runs => runs;
-    internal LedgerSessions Sessions => sessions;
+    internal IRunAdmission Runs => runs;
     internal IQueryBus Queries => queries;
     internal ICommandBus Commands => commands;
-
-    internal async Task<object?> SessionRequest(
-        HttpContext ctx,
-        string? fallback,
-        string method,
-        JsonElement p,
-        CancellationToken ct)
-    {
-        switch (method)
-        {
-            case "session/start":
-                return CreateSession(Sessions, Owner, p, fallback);
-            case "session/attach":
-                Fields.Object(p, "sessionId", "name", "text");
-                LocalTools files =
-                    ctx.RequestServices.GetService<LocalTools>()
-                    ?? throw new ApiError(403, "workspace_unavailable");
-                return await files.AttachAsync(
-                    Sessions.Session(Owner, Id(p, "sessionId")),
-                    p,
-                    ct);
-            case "session/transcript":
-                return Sessions.Transcript(Owner, Id(p, "sessionId"));
-            case "session/children":
-                return Sessions.ChildSessions(Owner, Id(p, "sessionId"), null);
-            case "session/close-child":
-                return Sessions.ChildSessions(Owner, Id(p, "sessionId"), Id(p, "name"));
-            case "session/list":
-                return Sessions.Sessions(
-                    Owner,
-                    p.TryGetProperty("archived", out JsonElement flag) && RpcSession.Boolean(flag));
-            case "session/rename":
-                return Sessions.LabelSession(
-                    Owner,
-                    Id(p, "sessionId"),
-                    Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
-                    null);
-            case "session/archive":
-                return Sessions.LabelSession(
-                    Owner,
-                    Id(p, "sessionId"),
-                    null,
-                    p.TryGetProperty("archived", out JsonElement archive)
-                        ? RpcSession.Boolean(archive)
-                        : throw new ApiError(422, "missing_archived"));
-            case "session/get":
-                return Sessions.SessionDetails(Owner, Id(p, "sessionId"));
-            case "session/continue":
-                return Sessions.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
 
     internal object? RunRequest(
         HttpContext ctx,
@@ -404,11 +237,14 @@ internal sealed class SocketEndpoint(
             case "run/submit":
                 return SubmitOrSelect(ctx, commands, Runs, p, fallback);
             case "run/list":
-                return Runs.List(Owner);
+                return queries.Get<ListRunsQuery, List<Run>>(
+                    new(Owner)).Require();
             case "run/get":
-                return Runs.Get(Owner, Id(p, "runId"));
+                return queries.Get<GetRunQuery, Run>(
+                    new(Owner, Id(p, "runId"))).Require();
             case "run/cancel":
-                return Runs.Cancel(Owner, Id(p, "runId"));
+                return commands.Send<CancelRunCommand, Run>(
+                    new(Owner, Id(p, "runId"))).Require();
             case "run/input":
                 throw new ApiError(409, "unsupported_checkpoint");
             default:
@@ -421,11 +257,12 @@ internal sealed class SocketEndpoint(
         switch (method)
         {
             case "interaction/list":
-                return Runs.Interactions(Owner, run: Fields.Text(p, "runId", 64));
+                return queries.Get<InteractionsQuery, List<Decision>>(
+                    new(Owner, null, Fields.Text(p, "runId", 64))).Require();
             case "interaction/get":
-                return Interaction(Runs, Owner, Id(p, "interactionId"));
+                return Interaction(queries, Owner, Id(p, "interactionId"));
             case "interaction/respond":
-                return Respond(Runs, Id(p, "interactionId"), p, Owner);
+                return Respond(queries, commands, Id(p, "interactionId"), p, Owner);
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -497,7 +334,9 @@ internal sealed class RpcSession(
     {
         foreach (string runId in subscriptions.Keys.ToArray())
         {
-            ExecutionRecordChange change = endpoint.Records.RecordChange(Owner, runId);
+            ExecutionRecordChange change =
+                endpoint.Queries.Get<RecordChangeQuery, ExecutionRecordChange>(
+                new(Owner, runId)).Require();
             if (subscriptions[runId] != change.Revision)
             {
                 await Send(
@@ -611,7 +450,7 @@ internal sealed class RpcSession(
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
-            return await ManageWorkflow(ctx, endpoint.Queries, method, p);
+            return await CatalogRequests.ManageWorkflow(ctx, endpoint.Queries, method, p);
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
@@ -624,10 +463,11 @@ internal sealed class RpcSession(
                 Subscribe(method, p),
             "execution" => ctx.RequestServices.GetRequiredService<ExecutionRecordRequests>()
                 .Handle(method, p),
-            "session" => await endpoint.SessionRequest(ctx, fallback, method, p, lifetime.Token),
+            "session" => await SessionRequests.Handle(
+                endpoint.Queries, endpoint.Commands, ctx, fallback, method, p, lifetime.Token),
             "run" => endpoint.RunRequest(ctx, fallback, method, p),
             "interaction" => endpoint.InteractionRequest(method, p),
-            "type" => TypeRequest(ctx, endpoint.Catalog, method, p),
+            "type" => CatalogRequests.TypeRequest(ctx, endpoint.Catalog, method, p),
             _ => await CatalogRequest(method, p),
         };
     }
@@ -644,7 +484,8 @@ internal sealed class RpcSession(
         switch (method)
         {
             case "execution/subscribe":
-                Run run = endpoint.Runs.Get(Owner, Id(p, "executionId"));
+                Run run = endpoint.Queries.Get<GetRunQuery, Run>(
+                    new(Owner, Id(p, "executionId"))).Require();
                 if (!subscriptions.ContainsKey(run.RunId) && subscriptions.Count >= 4)
                     throw new ApiError(429, "subscription_capacity");
                 if (p.TryGetProperty("previews", out JsonElement enabled))
@@ -679,37 +520,8 @@ internal sealed class RpcSession(
                 return GrantAccess.Id(ctx) == null
                     ? Capabilities(endpoint.Catalog)
                     : new { protocolVersion = 1, features = new[] { "scoped-grants" } };
-            case "models/list":
-                Fields.Object(p, "provider");
-                return await DiscoverModels(ctx, endpoint.Catalog, Id(p, "provider"), false);
-            case "environment/get":
-                Fields.Object(p, "environmentId");
-                string environment = Id(p, "environmentId");
-                return endpoint.Catalog.Discover(Owner)
-                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environment)
-                    ?? throw new ApiError(404, "unknown_environment");
-            case "resource/list":
-                return endpoint.Catalog.Discover(Owner);
-            case "tool/list":
-                return endpoint.Catalog.DiscoverTools(Owner);
-            case "workflow/list":
-                return Protocol.Workflows(endpoint.Catalog);
-            case "workflow/default":
-                Fields.Object(p, "workflow");
-                return new
-                {
-                    workflow = endpoint.Sessions.SetDefault(
-                    Owner,
-                    Fields.Text(p, "workflow", 128))
-                };
-            case "usage/get":
-                return endpoint.Records.GetUsage(
-                    Owner,
-                    Id(p, "runId"),
-                    !p.TryGetProperty("inclusive", out JsonElement inclusive)
-                        || Boolean(inclusive, "invalid_inclusive"));
             default:
-                throw new RpcError(-32601, "method_not_found");
+                return await CatalogRequests.Handle(ctx, endpoint, method, p);
         }
     }
 }

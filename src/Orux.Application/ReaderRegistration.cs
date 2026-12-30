@@ -5,12 +5,25 @@ namespace Orux.Application;
 
 public abstract partial class ApplicationLedger
 {
+    // A host provider must never dispose the database connection when it releases a reader.
+    private readonly ConnectionReads readScope;
+
+    private sealed class ConnectionReads(ILedgerConnection connection)
+        : IProjectionScope, IStorageStatistics
+    {
+        /// <inheritdoc />
+        public T Read<T>(Func<T> projection) => connection.Read(projection);
+
+        /// <inheritdoc />
+        public StoragePages Read() => connection.Read();
+    }
+
     private static class ReaderRegistration<TLedger> where TLedger : ApplicationLedger
     {
         internal static void Register(IServiceCollection services)
         {
-            Add<IProjectionScope>(services, db => db.storage);
-            Add<IStorageStatistics>(services, db => db.storage);
+            Add<IProjectionScope>(services, db => db.readScope);
+            Add<IStorageStatistics>(services, db => db.readScope);
             Add<IExecutionChanges>(services, db => db.storage.Writer);
             Add<ILedgerSynchronization>(services, db => db.storage.Writer);
             Add<ITransactionPreview>(services, db => db.storage.Writer);

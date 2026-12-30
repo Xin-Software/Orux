@@ -2,16 +2,18 @@ namespace Orux.Application.DiscoveryQueries;
 
 /// <summary>Requests find assessments data.</summary>
 public sealed record FindAssessmentsQuery(string Query)
-    : IQuery<object>;
+    : IQuery<List<Assessment>>;
 
 internal sealed class FindAssessmentsHandler(
-    IDiscoveryCycleProjection ledger)
-    : ISyncQueryHandler<FindAssessmentsQuery, object>
+    DiscoveryCycleReader ledger)
+    : ISyncQueryHandler<FindAssessmentsQuery, List<Assessment>>
 {
     /// <inheritdoc />
-    public Result<object> Handle(FindAssessmentsQuery message, CancellationToken cancellation)
+    public Result<List<Assessment>> Handle(
+        FindAssessmentsQuery message,
+        CancellationToken cancellation)
     {
         string query = message.Query;
-        return Result<object>.Success(ledger.Assessments(query));
+        return Result<List<Assessment>>.Success(ledger.Assessments(query));
     }
 }

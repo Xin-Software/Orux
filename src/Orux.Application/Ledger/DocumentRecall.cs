@@ -9,9 +9,6 @@ public sealed partial class DocumentLibrary
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     internal static partial Regex DocumentWords();
 
-    internal long? CurrentDocument(DocumentFilter filter, string id) =>
-        documentData.CurrentDocument(filter, id);
-
     internal List<string> MatchDocuments(DocumentFilter filter, string query, out int exact) =>
         documentData.MatchDocuments(filter, query, out exact);
 }

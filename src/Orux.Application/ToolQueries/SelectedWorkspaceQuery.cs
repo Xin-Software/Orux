@@ -5,15 +5,21 @@ namespace Orux.Application.ToolQueries;
 internal sealed record SelectedWorkspaceQuery(string Run, bool Write)
     : IQuery<string>;
 
-internal sealed class SelectedWorkspaceHandler(
-    IExecutionReader executionReader,
-    ISessionsProjection Sessions,
-    Catalog Catalog,
-    ResourceAccessReader resources)
+internal sealed class SelectedWorkspaceHandler(WorkspaceAccessReader reader)
     : ISyncQueryHandler<SelectedWorkspaceQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(SelectedWorkspaceQuery message, CancellationToken cancellation)
+        => Result<string>.Success(reader.Read(message));
+}
+
+internal sealed class WorkspaceAccessReader(
+    IExecutionReader executionReader,
+    SessionsReader Sessions,
+    Catalog Catalog,
+    ResourceAccessReader resources)
+{
+    internal string Read(SelectedWorkspaceQuery message)
     {
         string run = message.Run;
         var association =
@@ -38,6 +44,6 @@ internal sealed class SelectedWorkspaceHandler(
                 throw new InvalidOperationException("workspace_read_only");
             resources.Read(new(run, "workspace-write", association.Id));
         }
-        return Result<string>.Success(association.Id);
+        return association.Id;
     }
 }

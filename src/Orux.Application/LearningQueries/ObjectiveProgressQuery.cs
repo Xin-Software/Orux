@@ -11,9 +11,9 @@ internal sealed class ObjectiveProgressHandler(
     ProcedureEffortReader procedureEffortReader,
     IExecutionReader executionReader,
     ISessionStateReader sessionReader,
-    IAccountingProjection accounting,
-    IEffortHistoryProjection Effort,
-    IDiscoveryCycleProjection Discovery,
+    AccountingReader accounting,
+    EffortHistoryReader Effort,
+    DiscoveryCycleReader Discovery,
     ObjectiveProgressReader ledger)
     : ISyncQueryHandler<ObjectiveProgressQuery, object>
 {

@@ -8,7 +8,7 @@ public sealed record HasObservationQuery(BrainReceipt Item)
 
 internal sealed class HasObservationHandler(
     IPromiseReader promiseReader,
-    IExperimentReviewsProjection Experiments)
+    ExperimentReviewsReader Experiments)
     : ISyncQueryHandler<HasObservationQuery, bool>
 {
     /// <inheritdoc />

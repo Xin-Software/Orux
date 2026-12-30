@@ -1,18 +1,15 @@
 using Orux.Core;
 using System.Text.Json;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 
 namespace Orux.Application.Ledger;
 
 internal sealed class ResourceGrants(
     IDispatchStore dispatchData,
     IGrantStore grantStore,
-    Catalog Catalog)
+    Catalog Catalog,
+    ToolOperationsReader toolOperationsReader)
 {
-    internal string[]? Scope(string run, string block) =>
-        dispatchData.ReadScope(run, block)
-            is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
-
     internal void SaveScope(string run, string block, IEnumerable<string> keys) =>
         dispatchData.SaveScope(
             run,
@@ -29,8 +26,8 @@ internal sealed class ResourceGrants(
         grantStore.InheritRunGrant(child, parent);
         IEnumerable<string[]> inherited = new[]
         {
-            Scope(parent, ""),
-            block == null ? null : Scope(parent, block),
+            toolOperationsReader.Scope(parent, ""),
+            block == null ? null : toolOperationsReader.Scope(parent, block),
             Catalog.Access.For(owner)?.ToArray(),
         }.OfType<string[]>();
         SaveScope(
@@ -38,9 +35,6 @@ internal sealed class ResourceGrants(
             "",
             inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
     }
-
-    internal bool HasProviderSnapshot(string run) =>
-        dispatchData.HasRun(run);
 
     internal void SaveProviderSnapshot(string run, string owner)
     {
@@ -52,15 +46,9 @@ internal sealed class ResourceGrants(
                 resource.Revision);
     }
 
-    internal bool ProviderSnapshotCurrent(string run) =>
-        dispatchData.ProviderSnapshotCurrent(run)
-            .Select(reader => (Provider: reader.Provider, Revision: reader.Revision)).ToList().All(
-                snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
-                == snapshot.Revision);
-
     internal void InheritProviderSnapshot(string parent, string child)
     {
-        if (!HasProviderSnapshot(parent))
+        if (!toolOperationsReader.HasProviderSnapshot(parent))
             throw Denied();
         dispatchData.InheritProviderSnapshot(parent, child);
     }
@@ -68,8 +56,8 @@ internal sealed class ResourceGrants(
     internal void RouteGrants(string run, string source, string target, string[]? grants)
     {
         // A join can only keep grants available on every contributing leg.
-        string[]? inherited = Scope(run, source);
-        string[]? previous = Scope(run, target);
+        string[]? inherited = toolOperationsReader.Scope(run, source);
+        string[]? previous = toolOperationsReader.Scope(run, target);
         string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
         if (scopes.Length != 0)
             SaveScope(

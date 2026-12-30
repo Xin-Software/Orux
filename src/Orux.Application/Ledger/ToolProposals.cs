@@ -2,12 +2,12 @@ using Orux.Core;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 
 namespace Orux.Application.Ledger;
 
 internal sealed class ToolProposals(
-    ResourceAccess resourceAccess,
+    IQueryBus queries,
     EnvironmentSelection environmentSelection)
 {
     internal (string Proposal, string Digest) ToolProposal(
@@ -16,7 +16,8 @@ internal sealed class ToolProposals(
         Resource tool,
         JsonElement arguments)
     {
-        resourceAccess.DemandResource(run, tool.Type, tool.Id);
+        _ = queries.Get<DemandResourceQuery, Unit>(
+            new(run, tool.Type, tool.Id)).Require();
         ToolDescriptor descriptor = (ToolDescriptor)tool.Capabilities!;
         if (descriptor.Workspace == "environment")
         {
@@ -41,7 +42,8 @@ internal sealed class ToolProposals(
         string? workspace =
             descriptor.Workspace == "none"
                 ? null
-                : resourceAccess.SelectedWorkspace(run, descriptor.Workspace == "write");
+                : queries.Get<SelectedWorkspaceQuery, string>(
+                    new(run, descriptor.Workspace == "write")).Require();
         string proposal = JsonSerializer.Serialize(
             new
             {

@@ -3,14 +3,14 @@ namespace Orux.Application.LearningQueries;
 /// <summary>Requests active predictions data.</summary>
 public sealed record ActivePredictionsQuery(
     BrainReceipt Item,
-    string? Subject) : IQuery<object[]>;
+    string? Subject) : IQuery<ActivePrediction[]>;
 
 internal sealed class ActivePredictionsHandler(
-    IExperimentReviewsProjection ledger) : ISyncQueryHandler<ActivePredictionsQuery, object[]>
+    ExperimentReviewsReader ledger) : ISyncQueryHandler<ActivePredictionsQuery, ActivePrediction[]>
 {
     /// <inheritdoc />
-    public Result<object[]> Handle(
+    public Result<ActivePrediction[]> Handle(
         ActivePredictionsQuery request,
         CancellationToken cancellation) =>
-        Result<object[]>.Success(ledger.ActivePredictions(request.Item, request.Subject));
+        Result<ActivePrediction[]>.Success(ledger.ActivePredictions(request.Item, request.Subject));
 }

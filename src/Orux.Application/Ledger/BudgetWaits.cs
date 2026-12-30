@@ -4,7 +4,7 @@ using System.Text;
 namespace Orux.Application.Ledger;
 
 /// <summary>Provides ledger tool operations operations.</summary>
-public sealed partial class LedgerToolOperations
+internal sealed partial class ToolOperations
 {
     /// <summary>Prevents replay of the same completed command after a weekly wait.</summary>
     public string BeginCommand(string run, string command) =>

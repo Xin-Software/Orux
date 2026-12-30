@@ -7,7 +7,7 @@ internal sealed record RecordDefinitionCommand(
 
 internal sealed class RecordDefinitionHandler(
     IWorkflowStore workflowStore,
-    LedgerWorkflowDefinitions ledger)
+    PublicationJournal publicationJournal)
     : ISyncCommandHandler<RecordDefinitionCommand, int>
 {
     /// <inheritdoc />
@@ -15,7 +15,7 @@ internal sealed class RecordDefinitionHandler(
     {
         workflowStore.WriteDefinition(message.File, message.Published);
         if (message.Published)
-            ledger.CompletePublication(message.File);
+            publicationJournal.CompletePublication(message.File);
         return Result<int>.Success(0);
     }
 }

@@ -72,7 +72,7 @@ internal sealed class RecallRecords(
         PrepareEvidence(item, request, order, retrieve, evidence);
         if (retrieve && settings.RecallLimit > 0)
             evidence["assessments"] = JsonSerializer.SerializeToNode(
-                queries.Get<FindAssessmentsQuery, object>(new(query)).Require(),
+                queries.Get<FindAssessmentsQuery, List<Assessment>>(new(query)).Require(),
                 JsonSerializerOptions.Web);
         string result = evidence.ToJsonString();
         memories.RecordRecall(item, result, sources);

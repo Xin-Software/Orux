@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerToolOperations;
+using static Orux.Application.Ledger.ToolOperations;
 
 namespace Orux.Application.Ledger;
 
@@ -21,8 +21,8 @@ internal sealed class DelegatedTasks(
     ICommandBus commands,
     Catalog catalog,
     BrainProfiles profiles,
-    ProcedureAuthority learning,
-    WorkflowCalls calls)
+    WorkflowCalls calls,
+    ProcedureAuthorityReader authorityReader)
 {
     internal static string Argument(JsonElement data, string field) =>
         Fields.Text(data, field, 128) ?? throw new ApiError(422, "missing_" + field);
@@ -43,7 +43,7 @@ internal sealed class DelegatedTasks(
 
     internal CallableWorkflow TaskTarget(string workflow, string version)
     {
-        if (learning.ProtectedWorkflow(workflow))
+        if (authorityReader.ProtectedWorkflow(workflow))
             throw new ApiError(403, "protected_workflow");
         if (catalog.ContractForVersion(version) is not { } target
             || workflow != target.Workflow || !catalog.Available(target)

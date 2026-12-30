@@ -1,6 +1,7 @@
 namespace Orux.Application.SessionCommands;
 
-internal sealed record ContinueSessionCommand(
+/// <summary>Continues a session.</summary>
+public sealed record ContinueSessionCommand(
     string Owner,
     string Session,
     string Run)

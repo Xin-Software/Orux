@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core;
 using Orux.Workflows;
 
@@ -9,16 +10,16 @@ public static class Recovery
     /// <summary>Reconciles a run with independently verified terminal workflow state.</summary>
     public static Run Reconcile(
         HttpContext context,
-        IRunAdmission db,
+        IQueryBus queries,
         string id,
         Execution execution)
     {
-        Run run = db.Get(Protocol.Owner, id);
+        Run run = queries.Get<GetRunQuery, Run>(new(Protocol.Owner, id)).Require();
         if (run.State is not ("interrupted" or "uncertain"))
             throw new ApiError(
             409,
             "recovery_unavailable");
         execution.ReconcileTerminal(run);
-        return db.Get(Protocol.Owner, id);
+        return queries.Get<GetRunQuery, Run>(new(Protocol.Owner, id)).Require();
     }
 }

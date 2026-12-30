@@ -7,11 +7,12 @@ internal sealed partial class WorkflowCalls
 {
     /// <summary>Returns the invocation origin and root for a run.</summary>
     public InvocationOrigin TraceParent(string run) =>
-        invocationHistory.TraceParent(run);
+        queries.Get<TraceParentQuery, InvocationOrigin>(
+            new(run)).Require();
 
     /// <inheritdoc />
     public bool InvocationPolicyCurrent(string run) =>
-        workflowPolicy.InvocationPolicyCurrent(run);
+        workflowReader.InvocationPolicyCurrent(run);
 
     /// <summary>Checks whether the parent run has any child invocations.</summary>
     public bool HasCalls(string parent) =>
@@ -48,7 +49,7 @@ internal sealed partial class WorkflowCalls
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     /// <inheritdoc />
     public long TreeToolAdmissions(string run) =>
-        workflowPolicy.TreeToolAdmissions(run);
+        workflowReader.TreeToolAdmissions(run);
 
     /// <summary>Pages through the child invocations of a run.</summary>
     public RecordPage<Invocation> ChildInvocations(
@@ -56,7 +57,8 @@ internal sealed partial class WorkflowCalls
         string parent,
         string? after = null,
         int limit = 50) =>
-        invocationHistory.ChildInvocations(owner, parent, after, limit);
+        queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
+            new(owner, parent, after, limit)).Require();
 
     internal static object AcceptedTask(
         string runId,

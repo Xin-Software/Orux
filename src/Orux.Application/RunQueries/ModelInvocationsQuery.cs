@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record ModelInvocationsQuery(
+/// <summary>Reads model invocations.</summary>
+public sealed record ModelInvocationsQuery(
     string Owner,
     string Run,
     string? After,

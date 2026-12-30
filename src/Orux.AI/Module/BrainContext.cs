@@ -17,7 +17,7 @@ internal static class BrainManager
     {
         IResourceUse resources = c.GetRequiredService<IResourceUse>();
         string run = c.ExecutionRunId();
-        if (resources is not IBrainGuidance brain || brain.InstructionsFor(run) == null)
+        if (c.GetService<IBrainGuidance>() is not { } brain || brain.InstructionsFor(run) == null)
             return false;
         if (!catalog.TryCallable(manager.Binding, out CallableWorkflow? target)
             || !catalog.Available(target) || target.Grants.Length != 0)
@@ -110,7 +110,7 @@ i++)
     {
         JsonElement reply = ContextMessages.Write(response);
         if (row.Kind != "Custom Agent"
-            || c.GetRequiredService<IResourceUse>() is not IBrainGuidance guidance
+            || c.GetService<IBrainGuidance>() is not { } guidance
             || guidance.InstructionsFor(c.ExecutionRunId()) == null)
             return reply;
         int calls = response.Sum(m => m.Contents.OfType<FunctionCallContent>().Count());

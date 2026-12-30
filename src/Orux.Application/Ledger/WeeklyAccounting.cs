@@ -8,14 +8,7 @@ internal sealed partial class LedgerAccounting
     internal const long Scale = Balance.Scale;
     internal const int Week = 604800;
 
-    /// <inheritdoc />
-    public long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), usageData.LatestPeriod());
-
     internal static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
-
-    /// <inheritdoc />
-    public Balance ReadBalance(long period) =>
-        usageData.ReadBalance(period);
 
     internal (long Period, BudgetModel Model, OutputLimit Limit) Authorize(
         WeeklyBudget policy,
@@ -34,7 +27,7 @@ internal sealed partial class LedgerAccounting
                                 Rate(binding.InputPerMillion),
                                 Rate(binding.OutputPerMillion)))
             throw new InvalidOperationException("weekly_price_version_conflict");
-        Balance b = ReadBalance(Period());
+        Balance b = accountingReader.ReadBalance(accountingReader.Period());
         if (b.Ceiling(policy) is string reason)
             throw new InvalidOperationException(reason);
         int available = b.Available(binding, policy);
@@ -46,7 +39,7 @@ internal sealed partial class LedgerAccounting
 
 public sealed partial class BudgetPolicy
 {
-    internal long WeeklyReset() => accounting.Period() + 604800;
+    internal long WeeklyReset() => accountingReader.Period() + 604800;
     internal bool WeeklyAvailable() => queries.Get<WeeklyAvailableQuery, bool>(
         new WeeklyAvailableQuery()).Require();
     /// <summary>Returns usage for the week.</summary>

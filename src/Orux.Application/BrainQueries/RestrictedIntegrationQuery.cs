@@ -6,7 +6,7 @@ internal sealed record RestrictedIntegrationQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class RestrictedIntegrationHandler(
-    IWorkflowCallsProjection Calls)
+    WorkflowPolicyReader Calls)
     : ISyncQueryHandler<RestrictedIntegrationQuery, bool>
 {
     /// <inheritdoc />

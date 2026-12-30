@@ -30,7 +30,7 @@ internal sealed class ExperienceRecords(
 
     internal void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
-        object[] pending = queries.Get<ActivePredictionsQuery, object[]>(
+        object[] pending = queries.Get<ActivePredictionsQuery, ActivePrediction[]>(
             new ActivePredictionsQuery(item, subject)).Require();
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view) - 32;

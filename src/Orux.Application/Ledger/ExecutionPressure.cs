@@ -12,48 +12,9 @@ public sealed partial class EffortHistory
                                 Limits.Calls,
                                 Limits.Tools,
                                 Limits.Activities);
-
-    internal object ExecutionPressure(string run)
-    {
-        static object Gauge(int? limit, long used) => new
-        {
-            limit,
-            used,
-            remaining = limit == null ? (long?)null : Math.Max(0, limit.Value - used),
-        };
-        string root = executionData.BudgetRoot(run);
-        var pinned =
-            executionData.ExecutionPressureRuns(root)
-                .Select(r => new { Calls = r.Calls, Tools = r.Tools, Activities = r.Activities })
-                    .SingleOrDefault();
-        return new
-        {
-            root,
-            attempts = Gauge(pinned?.Calls, accounting.UsageForRun(root, true).Calls),
-            tools = Gauge(pinned?.Tools, workflowPolicy.TreeToolAdmissions(root)),
-            activities = Gauge(pinned?.Activities, workflowPolicy.TreeActivityCharges(root)),
-            reason = executionData.GetReasonByRun(run),
-            failedActivity = executionData.ReadExecutionPressure(run),
-            refusal =
-                executionData.ExecutionPressureActivityOccurrences(run)
-                    .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
-            lastFinish = usageData.ReadExecutionPressure(run),
-            lastProposal = usageData.ExecutionPressure(run).Select(r => new
-            {
-                attempt = r.Id,
-                activity = r.Block,
-                names = JsonSerializer.Deserialize<string[]>(r.Tools),
-                count = r.Count,
-            }).SingleOrDefault(),
-            lastAdmission = dispatchData.ReadExecutionPressure(run),
-        };
-    }
-
-    object IEffortHistoryProjection.ExecutionPressure(string run) =>
-        ExecutionPressure(run);
 }
 
-internal sealed partial class LedgerAccounting : IAccountingProjection
+internal sealed partial class LedgerAccounting
 {
     // A rejected tool call has no admission. Keep only recognised names, never arguments.
     internal void RecordProposals(string attempt, IReadOnlyList<PromptPart> response)

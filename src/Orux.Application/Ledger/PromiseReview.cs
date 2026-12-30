@@ -1,5 +1,5 @@
 using static Orux.Application.Ledger.BrainInbox;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 

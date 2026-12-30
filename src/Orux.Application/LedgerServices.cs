@@ -14,7 +14,6 @@ public abstract partial class ApplicationLedger
         IServiceCollection services = new ServiceCollection();
         services.AddSingleton(this);
         Services<ApplicationLedger>.Register(services);
-        services.AddSingleton<IBrainGuidance>(sp => sp.GetRequiredService<BrainGuidance>());
         foreach (ServiceDescriptor descriptor in RuntimeRegistration.Shared)
             services.Add(descriptor);
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -55,7 +54,7 @@ public abstract partial class ApplicationLedger
             AddDependencies(services);
             AddStorage(services);
             ReaderRegistration<TLedger>.Register(services);
-            ProjectionRegistration<TLedger>.Register(services);
+            RegisterCapabilities(services);
         }
 
         private static void AddRuntime(IServiceCollection services)
@@ -71,11 +70,11 @@ public abstract partial class ApplicationLedger
                     sp.GetRequiredService<TLedger>().Accounting);
             services.AddSingleton<IExecutionRecords>(
                 sp => sp.GetRequiredService<TLedger>().ExecutionRecords);
+            services.AddSingleton<IManagedPublications>(
+                sp => sp.GetRequiredService<ManagedPublications>());
             services.AddSingleton<IWorkflowDefinitions>(
                 sp =>
                     sp.GetRequiredService<TLedger>().Definitions);
-            services.AddSingleton<IHumanInteractions>(
-                sp => sp.GetRequiredService<TLedger>().Interactions);
             services.AddSingleton<IRunDispatch>(
                 sp => sp.GetRequiredService<TLedger>().Dispatch);
             services.AddSingleton<IBlockState>(
@@ -121,5 +120,15 @@ public abstract partial class ApplicationLedger
         private static void Add<T>(IServiceCollection services, Func<ApplicationLedger, T> resolve)
             where T : class =>
             services.TryAddSingleton(sp => resolve(sp.GetRequiredService<TLedger>()));
+    }
+
+    private static void RegisterCapabilities(IServiceCollection services)
+    {
+        services.TryAddSingleton<IBrainGuidance>(sp => sp.GetRequiredService<BrainGuidance>());
+        services.TryAddSingleton<ICommandCredentials>(
+            sp => sp.GetRequiredService<CommandCredentials>());
+        services.TryAddSingleton<ICommandRequests>(sp => sp.GetRequiredService<ShellRequests>());
+        services.TryAddSingleton<IDiscoveryDispatch>(
+            sp => sp.GetRequiredService<DiscoveryDispatch>());
     }
 }

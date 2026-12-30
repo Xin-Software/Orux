@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-public sealed partial class LedgerToolOperations
+internal sealed partial class ToolOperations
 {
     /// <summary>Marks the run record changed after a resource selection falls back.</summary>
     public void RecordSelectionFallback(string run) =>

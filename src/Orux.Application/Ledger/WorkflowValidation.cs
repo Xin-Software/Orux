@@ -6,10 +6,10 @@ namespace Orux.Application.Ledger;
 internal sealed class WorkflowValidation(
     IExecutionStore executionData,
     Catalog Catalog,
-    ProcedureAuthority Procedures,
     ExecutionLimits Limits,
-    WorkflowPolicy workflowPolicy,
-    ResourceAccess resourceAccess)
+    IQueryBus queries,
+    WorkflowPolicyReader workflowReader,
+    ProcedureAuthorityReader authorityReader)
 {
     internal bool ValidOutput(string run, string? result)
     {
@@ -45,7 +45,7 @@ internal sealed class WorkflowValidation(
             executionData.HasStoppedAncestor(parent)
         )
             throw new InvalidOperationException("ancestor_unavailable");
-        if (tools && workflowPolicy.TreeToolAdmissions(parent) >= Limits.Tools)
+        if (tools && workflowReader.TreeToolAdmissions(parent) >= Limits.Tools)
             throw new InvalidOperationException("tool_limit");
     }
 
@@ -55,10 +55,11 @@ internal sealed class WorkflowValidation(
             string.IsNullOrEmpty(call.Key)
             || call.Key.Length > 256
             || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !Procedures.CallableAvailable(parent, target)
+            || !authorityReader.CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
-        resourceAccess.DemandResource(parent, "workflow", target.Name);
+        _ = queries.Get<DemandResourceQuery, Unit>(
+            new(parent, "workflow", target.Name)).Require();
         target.Input.Validate(call.Input, Capacity.Current);
         Catalog.Secrets.Reject(call.Input);
         return target;

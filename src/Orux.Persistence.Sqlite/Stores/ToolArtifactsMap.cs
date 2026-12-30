@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ToolArtifacts")]
 internal sealed partial class SqliteDispatchStore
 {
-    public List<ArtifactPageProjection> ArtifactPage(
+    public ArtifactSlice? ArtifactPage(
         string run,
         string id,
         long expires,
@@ -14,7 +14,12 @@ internal sealed partial class SqliteDispatchStore
             SELECT substr(body,@offset+1,@limit) AS Content, length(body) AS Length FROM
                 tool_artifacts WHERE run=@run AND id=@id AND expires>@expires
             """,
-            new { run, id, expires, offset, limit });
+            new { run, id, expires, offset, limit }).Select(row => new ArtifactSlice(
+                id,
+                offset,
+                row.Content,
+                row.Length,
+                offset + limit < row.Length)).SingleOrDefault();
 
     public List<string> ArtifactText(string run, string call, long expires) =>
         db.Query<string>(

@@ -55,7 +55,7 @@ public abstract partial class CallableModelActivity
                 System.Text.Encoding.UTF8.GetByteCount(checkpoint),
                 Capacity.Current.ContextBytes);
         }
-        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance access
+        if (c.GetService<IBrainGuidance>() is { } access
             && access.RestrictedIntegration(run))
             throw new InvalidDataException("integration_tool_forbidden");
         WorkflowCall[] batch = pending.Select(call => calls.Bind(call, round)).ToArray();

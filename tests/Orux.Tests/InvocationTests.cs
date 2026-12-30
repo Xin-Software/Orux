@@ -38,7 +38,7 @@ public sealed class InvocationTests : IDisposable
             new ExecutionLimits(Calls: 2, CumulativeInput: 65536),
             catalog: catalog);
         store.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
-        parent = store.Runs.Next()!.Value.Run;
+        parent = store.Dispatch.Next()!.Value.Run;
     }
 
     /// <inheritdoc />
@@ -63,7 +63,7 @@ public sealed class InvocationTests : IDisposable
             Path.Combine(directory.FullName, "providers.db"),
             catalog: catalog);
         ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
-        Run root = ledger.Runs.Next()!.Value.Run;
+        Run root = ledger.Dispatch.Next()!.Value.Run;
         catalog.AddResource(new("provider", "second", 1, "v1", ""));
 
         ledger.Calls.BeginCalls(
@@ -72,7 +72,7 @@ public sealed class InvocationTests : IDisposable
             "bookmark",
             [new("child", childTarget.Binding, "\"child\"")]);
         ledger.Blocks.WaitQuestions(root, ["visit"]);
-        Run child = ledger.Runs.Next()!.Value.Run;
+        Run child = ledger.Dispatch.Next()!.Value.Run;
         ledger.Tools.DemandResource(child.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
             () => ledger.Tools.DemandResource(child.RunId, "provider", "second"));
@@ -96,7 +96,7 @@ public sealed class InvocationTests : IDisposable
         store.Blocks.WaitQuestions(parent, ["visit"]);
         long Revision(string run) => store.Records.RecordChange("owner", run).Revision;
         long before = Revision(parent.RunId);
-        Run child = store.Runs.Next()!.Value.Run;
+        Run child = store.Dispatch.Next()!.Value.Run;
         Assert.True(Revision(parent.RunId) > before);
         Assert.Equal(
             "running",
@@ -113,18 +113,18 @@ public sealed class InvocationTests : IDisposable
             target.Binding,
             "\"grandchild\"")]);
         store.Blocks.WaitQuestions(child, ["nested"]);
-        Run grandchild = store.Runs.Next()!.Value.Run;
+        Run grandchild = store.Dispatch.Next()!.Value.Run;
         before = Revision(parent.RunId);
         long childBefore = Revision(child.RunId);
-        store.Runs.Observe(grandchild, "suspended");
+        store.Dispatch.Observe(grandchild, "suspended");
         Assert.True(Revision(child.RunId) > childBefore);
         Assert.Equal(
             before,
             Revision(
             parent.RunId)); // Grandchild status is not a root child projection.
-        store.Runs.ResumeOperation(grandchild.RunId);
-        store.Runs.Observe(store.Runs.Get("owner", grandchild.RunId), "running");
-        grandchild = store.Runs.Get("owner", grandchild.RunId);
+        store.Dispatch.ResumeOperation(grandchild.RunId);
+        store.Dispatch.Observe(store.Admission.Get("owner", grandchild.RunId), "running");
+        grandchild = store.Admission.Get("owner", grandchild.RunId);
         store.Blocks.StageQuestion(
             grandchild.RunId,
             "question",
@@ -139,15 +139,15 @@ public sealed class InvocationTests : IDisposable
             Revision(
             parent.RunId) > before); // Root interaction query includes descendants.
         Assert.Contains(
-            store.Runs.Interactions(
-            "owner",
-            run: parent.RunId),
+            store.Queries.Get<InteractionsQuery, List<Decision>>(
+                new("owner", null, parent.RunId)).Require(),
             q => q.InteractionId == "question");
         before = Revision(parent.RunId);
-        store.Runs.Respond("owner", "question", "approve", 1, "response");
+        store.Commands.Send<RespondToInteractionCommand, Decision>(
+            new("owner", "question", "approve", 1, "response")).Require();
         Assert.True(Revision(parent.RunId) > before);
-        store.Runs.Observe(store.Runs.Get("owner", grandchild.RunId), "running");
-        grandchild = store.Runs.Get("owner", grandchild.RunId);
+        store.Dispatch.Observe(store.Admission.Get("owner", grandchild.RunId), "running");
+        grandchild = store.Admission.Get("owner", grandchild.RunId);
         before = Revision(parent.RunId);
         string attempt = store.Records.Reserve(grandchild.RunId, 4, 4);
         Assert.True(Revision(parent.RunId) > before);
@@ -177,8 +177,8 @@ public sealed class InvocationTests : IDisposable
             "bookmark",
             [new("left", target.Binding, "\"left\""), new("right", target.Binding, "\"right\"")]);
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run left = store.Runs.Next()!.Value.Run;
-        Run right = store.Runs.Next()!.Value.Run;
+        Run left = store.Dispatch.Next()!.Value.Run;
+        Run right = store.Dispatch.Next()!.Value.Run;
         string attempt = store.Records.Reserve(left.RunId, 60000, 256);
         Assert.Equal(
             "input_budget_limit",
@@ -226,8 +226,8 @@ public sealed class InvocationTests : IDisposable
             target.Binding,
             "\"right\"")]);
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run left = store.Runs.Next()!.Value.Run;
-        Run right = store.Runs.Next()!.Value.Run;
+        Run left = store.Dispatch.Next()!.Value.Run;
+        Run right = store.Dispatch.Next()!.Value.Run;
         long before = store.Records.RecordChange("owner", right.RunId).Revision;
         long remaining = store.Records.Snapshot(right.RunId).RemainingCalls;
         string attempt = store.Records.Reserve(left.RunId, 4, 4);
@@ -260,9 +260,9 @@ public sealed class InvocationTests : IDisposable
             "\"child\"")],
             true);
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run child = store.Runs.Next()!.Value.Run;
+        Run child = store.Dispatch.Next()!.Value.Run;
         long before = store.Records.RecordChange("owner", parent.RunId).Revision;
-        store.Runs.Observe(child, status);
+        store.Dispatch.Observe(child, status);
         Assert.True(store.Records.RecordChange("owner", parent.RunId).Revision > before);
         Assert.Equal(
             status,
@@ -294,7 +294,7 @@ public sealed class InvocationTests : IDisposable
             "\"child\"")],
             true);
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run child = store.Runs.Next()!.Value.Run;
+        Run child = store.Dispatch.Next()!.Value.Run;
         ExecutionRecordChange before = store.Records.RecordChange("owner", parent.RunId);
         ExecutionRecordChange childBefore = store.Records.RecordChange("owner", child.RunId);
         using var db = new Microsoft.Data.Sqlite.SqliteConnection(
@@ -307,14 +307,14 @@ public sealed class InvocationTests : IDisposable
             "BEFORE UPDATE OF record_revision ON runs BEGIN SELECT RAISE(ABORT,'fault'); END;";
         command.ExecuteNonQuery();
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(
-            () => store.Runs.Observe(
+            () => store.Dispatch.Observe(
             child,
             "suspended"));
         Assert.Equal(before, store.Records.RecordChange("owner", parent.RunId));
         Assert.Equal(childBefore, store.Records.RecordChange("owner", child.RunId));
         command.CommandText = "DROP TRIGGER reject_revision";
         command.ExecuteNonQuery();
-        store.Runs.Observe(child, "suspended");
+        store.Dispatch.Observe(child, "suspended");
         Assert.Equal(
             before.Revision + 1,
             store.Records.RecordChange("owner", parent.RunId).Revision);
@@ -332,7 +332,7 @@ public sealed class InvocationTests : IDisposable
     {
         store.Events.CreateExternalIntent(parent.RunId, "contract-revision");
         store.Events.ExternalAccepted(parent.RunId, "remote-operation");
-        store.Runs.Observe(parent, "suspended");
+        store.Dispatch.Observe(parent, "suspended");
         (Run Run, string Id, string Revision)? operation = store.Events.DueExternal();
         Assert.NotNull(operation);
         Assert.Equal(parent.RunId, operation.Value.Run.RunId);
@@ -400,7 +400,7 @@ public sealed class InvocationTests : IDisposable
         Assert.Empty(store.Calls.ChildInvocations("owner", parent.RunId).Items);
         store.Calls.BeginCalls(parent.RunId, "visit", "bookmark", batch, true);
         store.Calls.BeginCalls(parent.RunId, "visit", "bookmark", batch, true);
-        Assert.Null(store.Runs.Next());
+        Assert.Null(store.Dispatch.Next());
         Assert.False(store.Calls.MatchesBookmark(parent.RunId, "visit", "old"));
         Assert.True(store.Calls.MatchesBookmark(parent.RunId, "visit", "bookmark"));
         Assert.Throws<InvalidDataException>(
@@ -412,8 +412,8 @@ public sealed class InvocationTests : IDisposable
                 [new("a", target.Binding, "\"different\"")]));
         Assert.Throws<ApiError>(() => store.Calls.ChildInvocations("other", parent.RunId).Items);
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run first = store.Runs.Next()!.Value.Run;
-        Run second = store.Runs.Next()!.Value.Run;
+        Run first = store.Dispatch.Next()!.Value.Run;
+        Run second = store.Dispatch.Next()!.Value.Run;
         string[] attempts =
         {
             store.Records.Reserve(first.RunId, 4, 4),
@@ -428,10 +428,10 @@ public sealed class InvocationTests : IDisposable
             () =>
             store.Tools.DemandResource(first.RunId, "tool", "read_file"));
         store.Blocks.SetReply(first.RunId, "ret", "done");
-        store.Runs.Observe(first, "completed", JsonSerializer.SerializeToElement("one"));
+        store.Dispatch.Observe(first, "completed", JsonSerializer.SerializeToElement("one"));
         Assert.False(store.Calls.Ready(parent.RunId, "visit"));
         store.Blocks.SetReply(second.RunId, "ret", "done");
-        store.Runs.Observe(second, "completed", JsonSerializer.SerializeToElement("two"));
+        store.Dispatch.Observe(second, "completed", JsonSerializer.SerializeToElement("two"));
         Assert.True(store.Calls.Ready(parent.RunId, "visit"));
         Assert.Equal(2, store.Calls.Consume(parent.RunId, "visit").Count);
         Assert.Throws<InvalidOperationException>(() => store.Calls.Consume(parent.RunId, "visit"));
@@ -463,11 +463,11 @@ public sealed class InvocationTests : IDisposable
             "\"value\"")]);
         Assert.True(store.Calls.HasUnsettledChildren(parent.RunId));
         store.Blocks.WaitQuestions(parent, ["visit"]);
-        Run child = store.Runs.Next()!.Value.Run;
+        Run child = store.Dispatch.Next()!.Value.Run;
         Assert.True(store.Calls.HasUnsettledChildren(parent.RunId));
         if (state == "completed")
             store.Blocks.SetReply(child.RunId, "ret", "done");
-        store.Runs.Observe(
+        store.Dispatch.Observe(
             child,
             state,
             state == "completed" ? JsonSerializer.SerializeToElement("value") : null);
@@ -490,7 +490,7 @@ depth++)
                 "mark",
                 [new("direct", target.Binding, "\"input\"")]);
             store.Blocks.WaitQuestions(current, ["visit"]);
-            current = store.Runs.Next()!.Value.Run;
+            current = store.Dispatch.Next()!.Value.Run;
         }
         Assert.Throws<InvalidOperationException>(
             () =>
@@ -500,8 +500,8 @@ depth++)
                 "mark",
                 [new("direct", target.Binding, "\"input\"")]));
         Assert.Empty(store.Calls.ChildInvocations("owner", current.RunId).Items);
-        store.Runs.Cancel("owner", parent.RunId);
-        Assert.Equal("cancelling", store.Runs.Get("owner", current.RunId).State);
+        store.Admission.Cancel("owner", parent.RunId);
+        Assert.Equal("cancelling", store.Admission.Get("owner", current.RunId).State);
         Assert.Throws<InvalidOperationException>(
             () =>
             store.Calls.BeginCalls(

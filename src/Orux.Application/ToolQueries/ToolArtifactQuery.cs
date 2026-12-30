@@ -1,22 +1,23 @@
 namespace Orux.Application.ToolQueries;
 
-internal sealed record ToolArtifactQuery(
+/// <summary>Reads tool artifact.</summary>
+public sealed record ToolArtifactQuery(
     string Owner,
     string Run,
     string Id,
     long Offset)
-    : IQuery<object>;
+    : IQuery<ArtifactSlice>;
 
 internal sealed class ToolArtifactHandler(
     IRunReader runs,
-    IToolOperationsProjection ledger)
-    : ISyncQueryHandler<ToolArtifactQuery, object>
+    ToolOperationsReader ledger)
+    : ISyncQueryHandler<ToolArtifactQuery, ArtifactSlice>
 {
     /// <inheritdoc />
-    public Result<object> Handle(ToolArtifactQuery message, CancellationToken cancellation)
+    public Result<ArtifactSlice> Handle(ToolArtifactQuery message, CancellationToken cancellation)
     {
         runs.RequireRun(message.Owner, message.Run);
-        return Result<object>.Success(
+        return Result<ArtifactSlice>.Success(
             ledger.ArtifactPage(message.Run, message.Id, message.Offset, 4096));
     }
 }

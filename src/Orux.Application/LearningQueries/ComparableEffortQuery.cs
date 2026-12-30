@@ -15,7 +15,7 @@ internal sealed class ComparableEffortHandler(
     IDiscoveryReader discoveryReader,
     ActivationReader activationReader,
     IBrainReader brainReader,
-    IEffortHistoryProjection ledger)
+    EffortHistoryReader ledger)
     : ISyncQueryHandler<ComparableEffortQuery, object?>
 {
     /// <inheritdoc />

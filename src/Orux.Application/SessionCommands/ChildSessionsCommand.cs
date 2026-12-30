@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.SessionCommands;
 
-internal sealed record ChildSessionsCommand(
+/// <summary>Lists child sessions and optionally closes one.</summary>
+public sealed record ChildSessionsCommand(
     string Owner,
     string Parent,
     string? Close)
@@ -10,14 +11,15 @@ internal sealed record ChildSessionsCommand(
 
 internal sealed class ChildSessionsHandler(
     ISessionStateStore sessionStore,
-    LedgerSessions ledger)
+    ISessionStateReader reader,
+    Catalog catalog)
     : ISyncCommandHandler<ChildSessionsCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ChildSessionsCommand message, CancellationToken cancellation)
     {
         string parent = message.Parent;
-        ledger.Session(message.Owner, parent);
+        _ = reader.RequireSession(catalog, message.Owner, parent);
         if (message.Close != null)
         {
             string child =

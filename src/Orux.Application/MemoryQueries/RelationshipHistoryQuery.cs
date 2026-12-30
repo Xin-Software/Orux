@@ -12,7 +12,7 @@ public sealed record RelationshipHistoryQuery(
 
 internal sealed class RelationshipHistoryHandler(
     IConversationReader conversationReader,
-    IMemoryRecallIndexProjection ledger)
+    RecallIndexReader ledger)
     : ISyncQueryHandler<RelationshipHistoryQuery, object>
 {
     /// <inheritdoc />

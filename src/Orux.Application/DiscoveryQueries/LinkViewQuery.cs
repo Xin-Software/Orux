@@ -8,9 +8,9 @@ public sealed record LinkViewQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class LinkViewHandler(
-    IMemoryRecallIndexProjection Memory,
-    IConversationProjection Conversation,
-    IDiscoveryCycleProjection ledger)
+    RecallIndexReader Memory,
+    ConversationReader Conversation,
+    DiscoveryCycleReader ledger)
     : ISyncQueryHandler<LinkViewQuery, object?>
 {
     /// <inheritdoc />

@@ -1,7 +1,7 @@
 namespace Orux.Application.Ledger;
 
 /// <summary>Tracks workflow runs and their execution state.</summary>
-public sealed partial class LedgerRunLifecycle
+internal sealed partial class RunDispatch
 {
     /// <summary>Returns the remaining execution time under the root run's age limit.</summary>
     public TimeSpan RemainingAge(Run run) =>
@@ -18,5 +18,6 @@ public sealed partial class LedgerRunLifecycle
 
     /// <summary>Checks whether the run or a descendant has an uncertain outcome.</summary>
     public bool Ambiguous(string run) =>
-        runStatus.Ambiguous(run);
+        queries.Get<AmbiguousQuery, bool>(
+            new(run)).Require();
 }

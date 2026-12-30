@@ -2,7 +2,7 @@ using static Orux.Application.Ledger.ReferenceCollection;
 using System.Text.Json.Nodes;
 using Orux.Core;
 using static Orux.Application.Ledger.DocumentLibrary;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.DocumentCommands;
 

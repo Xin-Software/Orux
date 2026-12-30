@@ -4,7 +4,8 @@ namespace Orux.Application;
 
 public abstract partial class ApplicationLedger
 {
-    internal ICommandBus Commands => Resolve<ICommandBus>();
+    /// <summary>Gets the command bus for this database.</summary>
+    public ICommandBus Commands => Resolve<ICommandBus>();
 
     /// <summary>Gets the read bus for this application instance.</summary>
     public IQueryBus Queries => Resolve<IQueryBus>();
@@ -12,13 +13,10 @@ public abstract partial class ApplicationLedger
     internal ILedgerTransaction UnitOfWork => storage.Transactions;
 
     /// <summary>Gets the handler for run lookups and cancellations.</summary>
-    public IRunAdmission Admission => Runs;
+    public IRunAdmission Admission => Resolve<RunAdmission>();
 
     /// <summary>Gets the scheduler and recovery contract.</summary>
-    public IRunDispatch Dispatch => Runs;
-
-    /// <summary>Gets the handler for human decisions.</summary>
-    public IHumanInteractions Interactions => Runs;
+    public IRunDispatch Dispatch => Resolve<RunDispatch>();
 
     /// <summary>Gets the session query and command contracts.</summary>
     public ISessionStore SessionStore => Sessions;
@@ -40,17 +38,15 @@ public abstract partial class ApplicationLedger
     public GrantAuthority Access => Resolve<GrantAuthority>();
     internal DocumentLibrary Documents => Resolve<DocumentLibrary>();
     /// <summary>Gets the sessions.</summary>
-    public LedgerSessions Sessions => Resolve<LedgerSessions>();
+    internal SessionOperations Sessions => Resolve<SessionOperations>();
     /// <summary>Gets the tools.</summary>
-    public LedgerToolOperations Tools => Resolve<LedgerToolOperations>();
-    internal LedgerBlockState Blocks => Resolve<LedgerBlockState>();
+    internal ToolOperations Tools => Resolve<ToolOperations>();
+    internal BlockState Blocks => Resolve<BlockState>();
     /// <summary>Gets the records.</summary>
-    public LedgerExecutionRecords Records => Resolve<LedgerExecutionRecords>();
+    internal ExecutionRecords Records => Resolve<ExecutionRecords>();
     /// <summary>Gets the events.</summary>
     public EventIngressStore Events => Resolve<EventIngressStore>();
     internal WorkflowCalls Calls => Resolve<WorkflowCalls>();
-    /// <summary>Gets the runs.</summary>
-    public LedgerRunLifecycle Runs { get; }
     internal EffortHistory Effort => Resolve<EffortHistory>();
     internal MemoryRecallIndex Memory => Resolve<MemoryRecallIndex>();
     internal ConversationAttention Attention => Resolve<ConversationAttention>();

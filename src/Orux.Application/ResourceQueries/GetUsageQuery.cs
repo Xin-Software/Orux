@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record GetUsageQuery(
+/// <summary>Reads usage.</summary>
+public sealed record GetUsageQuery(
     string Owner,
     string Run,
     bool Inclusive)

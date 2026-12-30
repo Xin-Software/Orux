@@ -6,5 +6,5 @@ internal sealed partial class WorkflowCalls
 
     /// <inheritdoc />
     public Initiator? FindInitiator(string run) =>
-        workflowSubscriptions.FindInitiator(run);
+        workflowReader.FindInitiator(run);
 }

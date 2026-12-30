@@ -6,7 +6,7 @@ internal sealed record ReleaseCommand(string Run)
 internal sealed class ReleaseHandler(
     IExecutionStore executionStore,
     SessionCheckouts sessionCheckouts,
-    InvocationHistory invocationHistory)
+    InvocationOriginReader reader)
     : ISyncCommandHandler<ReleaseCommand, int>
 {
     /// <inheritdoc />
@@ -14,7 +14,7 @@ internal sealed class ReleaseHandler(
     {
         string run = message.Run;
         executionStore.ReleaseDispatch(run);
-        sessionCheckouts.ReleaseIfIdle(invocationHistory.TraceParent(run).Root);
+        sessionCheckouts.ReleaseIfIdle(reader.Read(new(run)).Root);
         return Result<int>.Success(0);
     }
 }

@@ -11,6 +11,7 @@ internal sealed class CreateGrantHandler(
     CommandGrants commandGrants,
     IBrainStore brainStore,
     IGrantStore grantStore,
+    GrantAccessReader grantAccessReader,
     GrantAuthority ledger)
     : ISyncCommandHandler<CreateGrantCommand, object>
 {
@@ -22,7 +23,7 @@ internal sealed class CreateGrantHandler(
             throw new ApiError(422, "invalid_expiry");
         Grant grant = message.Caller == null
             ? requested with { Depth = 1 }
-            : InheritGrant(requested, ledger.ActiveGrant(message.Caller));
+            : InheritGrant(requested, grantAccessReader.ActiveGrant(message.Caller));
         if (grant.BrainVersion != null)
             ledger.CheckBrainRevision(grant, brainStore.RequireBrain());
         string? token = ledger.StoreGrant(grant);

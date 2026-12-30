@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.SessionQueries;
 
-internal sealed record ListSessionsQuery(string Owner, bool Archived)
+/// <summary>Lists sessions for an owner.</summary>
+public sealed record ListSessionsQuery(string Owner, bool Archived)
     : IQuery<List<RunSession>>;
 
 internal sealed class ListSessionsHandler(

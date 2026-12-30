@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.ExecutionQueries;
 
-internal sealed record ExecutionQuery(string Owner, string Id)
+/// <summary>Reads execution.</summary>
+public sealed record ExecutionQuery(string Owner, string Id)
     : IQuery<ExecutionRecord>;
 
 internal sealed class ExecutionHandler(ExecutionDetailsReader reader)
@@ -19,7 +20,7 @@ internal sealed class ExecutionHandler(ExecutionDetailsReader reader)
 internal sealed class ExecutionDetailsReader(
     IRunReader runs,
     IExecutionReader executionReader,
-    IAccountingProjection accounting)
+    AccountingReader accounting)
 {
     internal ExecutionRecord Read(ExecutionQuery message)
     {

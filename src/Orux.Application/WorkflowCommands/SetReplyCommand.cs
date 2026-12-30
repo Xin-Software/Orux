@@ -6,13 +6,13 @@ internal sealed record SetReplyCommand(
     string? Outcome)
     : ICommand<int>;
 
-internal sealed class SetReplyHandler(LedgerBlockState ledger)
+internal sealed class SetReplyHandler(BlockMutations blockMutations)
     : ISyncCommandHandler<SetReplyCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SetReplyCommand message, CancellationToken cancellation)
     {
         return Result<int>.Success(
-            ledger.SetReplyCore(message.Run, message.Visit, message.Outcome));
+            blockMutations.SetReplyCore(message.Run, message.Visit, message.Outcome));
     }
 }

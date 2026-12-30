@@ -18,7 +18,7 @@ internal sealed class ProcedureGrantHandler(
 }
 
 internal sealed class ProcedureGrantReader(
-    IProcedureAuthorityProjection ledger)
+    ProcedureAuthorityReader ledger)
 {
     internal string Read(ProcedureGrantQuery message)
     {

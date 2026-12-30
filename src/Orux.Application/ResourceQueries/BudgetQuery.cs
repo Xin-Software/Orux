@@ -18,7 +18,7 @@ internal sealed class BudgetHandler(BudgetReader reader)
 internal sealed class BudgetReader(
     IUsageReader usageReader,
     TimeProvider clock,
-    IAccountingProjection ledger)
+    AccountingReader ledger)
 {
     internal object Read(BudgetQuery message)
     {

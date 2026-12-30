@@ -1,9 +1,10 @@
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 using Orux.Core;
 
 namespace Orux.Application.RunCommands;
 
-internal sealed record RespondToInteractionCommand(
+/// <summary>Records a response to an interaction.</summary>
+public sealed record RespondToInteractionCommand(
     string Owner,
     string Id,
     string Response,

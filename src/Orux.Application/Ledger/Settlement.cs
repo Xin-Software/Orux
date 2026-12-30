@@ -2,7 +2,7 @@ using System.Text.Json;
 using Orux.Core;
 using static Orux.Application.Ledger.BeliefRevision;
 using static Orux.Application.Ledger.BrainInbox;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -10,7 +10,7 @@ internal sealed class Settlement(
     IBrainStore brainData,
     ICommandBus commands,
     IQueryBus queries,
-    LedgerRunLifecycle runs,
+    IRunAdmission runs,
     ProcedureAuthority learning,
     ExecutionLimits limits,
     DecisionRecovery decisionRecovery,

@@ -7,9 +7,9 @@ internal sealed class BrainConfiguration(
     IBrainReader brainData,
     ISessionStateStore sessionData,
     Catalog Catalog,
-    LedgerSessions Sessions,
     BrainPolicy Policy,
-    BrainProfiles Profiles)
+    BrainProfiles Profiles,
+    SessionManagement sessionManagement)
 {
     internal BrainRevision PinBrain(string workflow, string version, string profile)
     {
@@ -22,7 +22,7 @@ internal sealed class BrainConfiguration(
             || !StringSchema(outcome.Schema)
             || !Policy.CoordinatorAllowed(design, []))
             throw new ApiError(422, "incompatible_brain");
-        RunSession session = Sessions.NewSession("local", workflow, version, null, null);
+        RunSession session = sessionManagement.NewSession("local", workflow, version, null, null);
         Profiles.PinProfile(session.SessionId, profile);
         sessionData.MarkBrainSession(session.SessionId);
         return new(workflow, version, session.SessionId);

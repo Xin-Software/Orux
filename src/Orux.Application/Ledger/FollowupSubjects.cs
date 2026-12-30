@@ -24,30 +24,12 @@ public sealed partial class ConversationAttention
         return WorkflowPrefix + data.RootElement.GetProperty("runId").GetString();
     }
 
-    internal Subject? Origin(string? key, string thread)
-    {
-        if (key == null)
-            return null;
-        return conversationData.Origin(key, thread).Select(row => new Subject(
-            row.Event,
-            row.Source,
-            row.Focus,
-            row.Objective,
-            row.Archived)).SingleOrDefault();
-    }
-
     private void PinFollowup(string eventId, string thread, string key)
     {
-        Subject? origin = Origin(key, thread);
+        Subject? origin = attentionReader.Origin(key, thread);
         conversationData.PinFollowup(
             eventId,
             origin is { Archived: false } ? origin.ContextId : null,
             origin?.Objective);
     }
-
-    internal bool HasSubject(string eventId) =>
-        conversationData.GetFocusByEvent(eventId) is string;
-
-    bool IConversationAttentionProjection.HasSubject(string eventId) =>
-        HasSubject(eventId);
 }

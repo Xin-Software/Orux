@@ -18,7 +18,7 @@ public sealed class ExecutionRecordTests : IDisposable
     private static string Admit(SqliteDatabase store, string key = "key")
     {
         Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
-        store.Runs.Next();
+        store.Dispatch.Next();
         return run.RunId;
     }
 
@@ -215,8 +215,8 @@ i++)
         Assert.Throws<ApiError>(
             () => store.Records.ModelEvidence("other", run, attempt, "response"));
         Assert.True(store.Records.Settle(run, attempt, 10, 5));
-        store.Runs.Observe(
-            store.Runs.Get("owner", run),
+        store.Dispatch.Observe(
+            store.Admission.Get("owner", run),
             "completed",
             JsonSerializer.SerializeToElement("done"));
         store.Blocks.ExpireEvidence("owner", run);
@@ -340,8 +340,8 @@ i++)
             store.Blocks.VisitOutput("two", "2");
             Assert.Equal(0, PayloadCount(db));
             store.Blocks.VisitOutput("two", body);
-            store.Runs.Observe(
-                store.Runs.Get("owner", first),
+            store.Dispatch.Observe(
+                store.Admission.Get("owner", first),
                 "completed",
                 JsonSerializer.SerializeToElement(2));
             second = Admit(store, "second");

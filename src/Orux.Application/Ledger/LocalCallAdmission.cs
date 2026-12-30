@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -10,10 +10,10 @@ internal sealed class LocalCallAdmission(
     Catalog Catalog,
     ExecutionLimits Limits,
     PromiseLedger PromiseLedger,
-    WorkflowPolicy workflowPolicy,
-    ResourceAccess resourceAccess)
+    IQueryBus queries,
+    WorkflowPolicyReader workflowReader)
 {
-    internal bool OperationAdmitted(string run) => workflowPolicy.InvocationPolicyCurrent(run) &&
+    internal bool OperationAdmitted(string run) => workflowReader.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
             executionData.GetStateById(run));
@@ -21,7 +21,7 @@ internal sealed class LocalCallAdmission(
     internal string AdmitLocalCall(string run, string? toolName)
     {
         if (!OperationAdmitted(run) ||
-            workflowPolicy.TreeToolAdmissions(run) >= Limits.Tools)
+            workflowReader.TreeToolAdmissions(run) >= Limits.Tools)
             throw new InvalidOperationException("tool_limit");
         string call = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? occurrence = Catalog.CurrentBlock.Value;
@@ -48,7 +48,8 @@ internal sealed class LocalCallAdmission(
 
     internal string InvokeServiceName(string run)
     {
-        resourceAccess.DemandResource(run, "tool", "service_name");
+        _ = queries.Get<DemandResourceQuery, Unit>(
+            new(run, "tool", "service_name")).Require();
         string call = AdmitLocalCall(run, "service_name");
         dispatchData.CompleteService(call, Now());
         const string result = "orux";

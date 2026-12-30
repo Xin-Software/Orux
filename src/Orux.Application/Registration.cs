@@ -37,7 +37,6 @@ internal static class ExecutionReaderRegistration
         services.AddScoped<ToolEvidenceReader>();
         services.AddScoped<ChildInvocationsReader>();
         services.AddScoped<WeeklyAvailabilityReader>();
-        services.AddScoped<ResourceAccessReader>();
         services.AddScoped<OccurrencesReader>();
         services.AddScoped<ToolInvocationsReader>();
         services.AddScoped<MetricsReader>();

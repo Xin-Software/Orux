@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.SessionQueries;
 
-internal sealed record SessionDetailsQuery(string Owner, string Id)
+/// <summary>Reads session details.</summary>
+public sealed record SessionDetailsQuery(string Owner, string Id)
     : IQuery<RunSession>;
 
 internal sealed class SessionDetailsHandler(

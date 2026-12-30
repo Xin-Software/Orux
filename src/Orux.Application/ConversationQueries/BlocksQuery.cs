@@ -8,7 +8,7 @@ public sealed record BlocksQuery(BrainReceipt Item, int Recent)
 
 internal sealed class BlocksHandler(
     IConversationReader conversationReader,
-    IConversationProjection ledger)
+    ConversationReader ledger)
     : ISyncQueryHandler<BlocksQuery, object[]>
 {
     /// <inheritdoc />

@@ -5,7 +5,7 @@ internal sealed record WorkspaceDirectoryQuery(string Run)
 
 internal sealed class WorkspaceDirectoryHandler(
     ISessionStateReader sessionReader,
-    ISessionsProjection ledger)
+    SessionsReader ledger)
     : ISyncQueryHandler<WorkspaceDirectoryQuery, string?>
 {
     /// <inheritdoc />

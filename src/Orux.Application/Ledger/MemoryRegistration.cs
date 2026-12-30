@@ -12,7 +12,7 @@ internal static class MemoryRegistration
         services.AddSingleton<ActivationContext>();
         services.AddSingleton<ExperimentReviews>();
         services.AddSingleton<LearningChanges>();
-        services.AddSingleton<MemoryRecall>();
+        services.AddSingleton<MemoryRecallReader>();
         services.AddSingleton<ReferenceCollection>();
         services.AddSingleton<ReviewQueue>();
         services.AddSingleton(sp => new MemoryRecallIndex(
@@ -24,22 +24,22 @@ internal static class MemoryRegistration
             sp.GetRequiredService<IRelationshipStore>(),
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<BrainProfiles>(),
-            sp.GetRequiredService<MemoryRecall>(),
             sp.GetRequiredService<Catalog>(),
-            sp.GetRequiredService<DocumentLibrary>(),
-            sp.GetRequiredService<BeliefRevision>(),
-            sp.GetRequiredService<DiscoveryQueue>()));
+            sp.GetRequiredService<DiscoveryQueue>(),
+            sp.GetRequiredService<RecallIndexReader>()));
         services.AddSingleton(sp => new PersonalLearning(
             sp.GetRequiredService<DocumentLibrary>(),
             sp.GetRequiredService<EffortHistory>(),
             sp.GetRequiredService<ReferenceCollection>(),
             sp.GetRequiredService<LearningReads>(),
-            sp.GetRequiredService<DiscoveryQueue>()));
+            sp.GetRequiredService<DiscoveryQueue>(),
+            sp.GetRequiredService<DocumentRevisionReader>()));
         services.AddSingleton(sp => new DocumentLibrary(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IDocumentReader>(),
             sp.GetRequiredService<IQueryBus>(),
             sp.GetRequiredService<IRelationshipReader>(),
-            sp.GetRequiredService<IMemoryReader>()));
+            sp.GetRequiredService<IMemoryReader>(),
+            sp.GetRequiredService<DocumentRevisionReader>()));
     }
 }

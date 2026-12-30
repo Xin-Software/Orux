@@ -18,10 +18,6 @@ public sealed partial class EffortHistory
         return [.. tasks, new { comparableEffort = comparison }];
     }
 
-    internal List<PriorWork> RecentWork(string current, string profile) =>
-        brainData.RecentWork(current, profile)
-            .Select(r => new PriorWork(r.Event, r.Message)).ToList();
-
     internal static readonly HashSet<string> EffortStopWords =
         ["the", "and", "for", "with", "this", "please"];
 
@@ -71,7 +67,4 @@ public sealed partial class EffortHistory
             medianNonzeroTokens = Median(errors.Select(Tokens)),
         };
     }
-
-    List<PriorWork> IEffortHistoryProjection.RecentWork(string current, string profile) =>
-        RecentWork(current, profile);
 }

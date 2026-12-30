@@ -7,7 +7,7 @@ internal sealed record EffortForQuery(string Run)
 
 internal sealed class EffortForHandler(
     IBrainReader brainReader,
-    IAccountingProjection accounting)
+    AccountingReader accounting)
     : ISyncQueryHandler<EffortForQuery, string?>
 {
     /// <inheritdoc />

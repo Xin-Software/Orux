@@ -3,13 +3,9 @@ using System.Text.Json;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerWorkflowDefinitions(
+internal sealed class WorkflowDefinitions(
     ICommandBus commands,
-    IQueryBus queries,
-    ILedgerSynchronization synchronization,
-    IWorkflowStore workflowData,
-    PublicationPolicy publications,
-    ProcedureAuthority procedures) : IWorkflowDefinitions, IManagedPublications
+    IQueryBus queries) : IWorkflowDefinitions
 {
     public List<WorkflowFileReference> Files() =>
         queries.Get<FilesQuery, List<WorkflowFileReference>>(

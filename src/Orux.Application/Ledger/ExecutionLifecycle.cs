@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.LedgerRunLifecycle;
+using static Orux.Application.Ledger.RunDispatch;
 
 namespace Orux.Application.Ledger;
 
@@ -10,10 +10,10 @@ internal sealed class ExecutionLifecycle(
     IExecutionStore executionData,
     IQueryBus queries,
     ActiveRunRegistry active,
-    LedgerSessions sessions,
     RunSignals runSignals,
     WorkflowSubscriptions workflowSubscriptions,
-    WorkflowValidation workflowValidation)
+    WorkflowValidation workflowValidation,
+    SessionContexts sessionContexts)
 {
     internal void CloseInteraction(string run, string state)
     {
@@ -74,7 +74,7 @@ internal sealed class ExecutionLifecycle(
             return (state, null);
         }
         if (executionData.GetSessionById(run.RunId) is string)
-            sessions.PublishContext(run.RunId);
+            sessionContexts.PublishContext(run.RunId);
         return ("completed", result);
     }
 

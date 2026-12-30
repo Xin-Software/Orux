@@ -1,7 +1,8 @@
 using Orux.Core;
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record HistoryQuery(string Owner, string Workflow, int Limit) : IQuery<object>;
+/// <summary>Reads history.</summary>
+public sealed record HistoryQuery(string Owner, string Workflow, int Limit) : IQuery<object>;
 
 internal sealed class HistoryHandler(HistoryReader reader)
     : ISyncQueryHandler<HistoryQuery, object>

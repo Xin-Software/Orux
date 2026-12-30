@@ -41,7 +41,8 @@ i++)
         string run,
         string call,
         BrainProfile profile,
-        CancellationToken cancellation) => ledger is ICommandRequests api && api.CanConnect(run)
+        CancellationToken cancellation) =>
+        ledger.Requests is { } api && api.CanConnect(run)
         ? new(api, run, call, profile, cancellation) : null;
 
     private CommandBridge(

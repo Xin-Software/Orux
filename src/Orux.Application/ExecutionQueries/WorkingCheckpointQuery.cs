@@ -5,7 +5,7 @@ public sealed record WorkingCheckpointQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class WorkingCheckpointHandler(
-    IConversationProjection ledger)
+    ConversationReader ledger)
     : ISyncQueryHandler<WorkingCheckpointQuery, object?>
 {
     /// <inheritdoc />
