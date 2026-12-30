@@ -34,8 +34,7 @@ def check(folder):
         "contextCheckpointBytes": max(s["storage"]["nativeStateBytes"] for s in context),
         "queueMedianWriteCalls": median(s["counters"]["writeCalls"] for s in queue[:-1] if s["iteration"]),
         "workflowCheckpointBytes": max(s["workflowStateBytes"] for c in cases for s in c["samples"]),
-        "recordDatabaseBytes": max(sum(s["storage"][name + ".dbAllocatedBytes"]
-                                       for name in ("orux", "elsa")) for s in records),
+        "recordDatabaseBytes": max(s["storage"]["orux.dbAllocatedBytes"] for s in records),
     }
     limits = dict(contextCheckpointBytes=16384, queueMedianWriteCalls=600,
                   workflowCheckpointBytes=8192, recordDatabaseBytes=3670016)

@@ -12,15 +12,13 @@ from workflow_storage_benchmark import graph
 
 
 def snapshot(state):
-    result = {}
-    for name in ('orux.db', 'elsa.db'):
-        with reader(state / name) as db:
-            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            for table in ('journal','payloads','block_visits','visit_inputs','activity_occurrences','occurrence_evidence','ActivityExecutionRecords','WorkflowExecutionLogRecords'):
-                if table in tables:
-                    count = db.execute('SELECT count(*) FROM '+table).fetchone()[0]
-                    result[table] = count
-            result[name+'AllocatedBytes'], result[name+'WalBytes'] = allocation(db, state / name)
+    path = state / "orux.db"
+    with reader(path) as db:
+        result = {
+            table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            for table in ("activity_occurrences", "occurrence_evidence", "evidence_payloads")
+        }
+        result["orux.dbAllocatedBytes"], result["orux.dbWalBytes"] = allocation(db, path)
     return result
 
 
