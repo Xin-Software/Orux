@@ -16,8 +16,12 @@ python3 gym_run.py --model gpt-6-luna --family course_schedule
 ```
 
 The default run uses scripted answers. Discard scripted scores.
-For live comparisons, use the Host Reasoning Gym workflow on the experiment branch.
+For paired Managed Agent and fresh brain runs, use `experiment/automatic-output` with the commit prefix `[automatic-gym]`.
+This runs both profiles with automatic output length. Use a branch that contains the current harness.
+For live brain comparisons, use the Host Reasoning Gym workflow on `experiment/public-brain-benchmarks`.
 Start the push commit message with `[host-gym]` to run all quick conditions and the direct and fresh full conditions.
+For the model baseline, start a commit message with `[managed-gym]` on `experiment/managed-agent-baseline`.
+This runs the managed condition on both quick and full profiles.
 The workflow uses the repository secret `ORUX_TESTING_OPENAI_KEY` only in the live step.
 It prepares a separate developer account on each disposable runner.
 For other live datasets, use the same isolation steps and add `--live` to each command.
@@ -34,6 +38,7 @@ A different seed does not guarantee unique questions.
 
 | Condition | Behaviour |
 | --- | --- |
+| managed | The model answers through one native Managed Agent activity in a new session. |
 | direct | The model answers once. |
 | review | The same model checks its draft in a second call. It receives no reference answer. |
 | fresh | Orux starts a new Host installation for each question. |
@@ -41,9 +46,20 @@ A different seed does not guarantee unique questions.
 | discovery | Orux also enables automatic Discovery and drains the queue after each turn. |
 | sequential | Orux uses the existing sequential template with the same installation lifetime as persistent. |
 
+Use `--arm managed` for the model baseline. The default selection preserves the original six conditions.
+The managed workflow disables history and grants no tools. It does not configure a brain.
+It uses one provider response per question. The relay can retry transport errors before receiving a valid response.
+The metrics count the returned response and include its completion status and incomplete reason.
+The timer includes session creation and excludes initial service setup and workflow publication.
+
 Each question starts a separate conversation. The runner excludes Shell and external task tools.
 The relay permits only the listed internal cognitive calls.
-The Responses API uses low reasoning effort and 768 output tokens per call.
+The Responses API uses low reasoning effort. The harness omits `max_output_tokens` so the provider selects the output length.
+The provider can choose a default below the model maximum. Context and execution limits still apply.
+The Managed Agent has no configured output cap or simulated context window.
+The brain fixture retains its 32,768-token context window. Its relay sends no output cap to the provider.
+The report rejects mixed output policies. The archived records without an output policy used 768 tokens per call.
+The `limit` field records an incomplete response reason. The `maxCallOutput` field includes reasoning tokens.
 The relay stops at 24 calls per turn. This limit does not equalise total token costs.
 The runner measures response time after setup. Discovery time includes the queue drain.
 A zero queue count gives no evidence about the effect of active Discovery.
@@ -63,7 +79,9 @@ python3 report.py artifacts/*/full.log --profile full --arms direct fresh
 ```
 
 The report rejects missing, duplicate, scripted and mismatched trials.
-It compares each condition with direct inference using full-credit wins and losses.
+Include `managed` in `--arms` to use the model baseline for full-credit wins and losses.
+Older datasets use direct inference when managed results are absent.
+Use `--reference direct` to override the choice when both controls are present.
 The exact two-sided McNemar probability assumes independent question pairs.
 Treat family clusters and shared installations as possible dependencies. Treat exploratory comparisons as descriptive.
 The report omits probabilities for repeated profiles.
@@ -154,3 +172,9 @@ They test proposed actions and changed evidence at turn boundaries. They do not 
 Check `correct` separately from `routeCorrect`, `missed` and `unnecessary`.
 The scripted checks supply routing labels to test workflow execution. They cannot measure judgement.
 For stateful Gym runs, compare `persistent`, `decide-persistent` and `selective-persistent` from index zero.
+
+Use the commit prefix `[host-decide] awareness` for the automatic-output experiment.
+The aware arm permits internal functions explicitly. The guided arm adds optional usage cues.
+The forecast-persistent arm adds a provisional choice and confidence before reasoning in hard_choices.py.
+This estimate does not create a durable Predict record. The evaluator scores it without revealing the key.
+Run awareness.py separately to distinguish recognition from voluntary invocation.

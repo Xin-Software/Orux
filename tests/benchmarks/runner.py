@@ -10,12 +10,12 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autonomous import call as tool_call
+import decide as native
 from brain_evaluation import response
-from brain_profile_evaluation import MODEL, decide
+from brain_profile_evaluation import MODEL, response_inputs, response_answer
 from delayed_learning import drain
 from learning_loop import service
 from responses_probe import forward
-import decide as native
 
 ARMS = ("direct", "review", "fresh", "persistent", "discovery", "sequential")
 MODELS = ("gpt-6-luna", "gpt-6-sol")
@@ -24,14 +24,29 @@ INTERNAL = {"recall", "remember", "reflect", "evaluate", "predict", "encode", "d
             "compact", "retire", "investigate", "explore", "consolidate", "attend"}
 
 
+def automatic_response(body):
+    if "max_output_tokens" in body:
+        raise ValueError("Benchmarks require automatic output length")
+    for attempt in range(3):
+        try:
+            return forward(body)
+        except (json.JSONDecodeError, ConnectionError):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+
 class Relay:
     def __init__(self, live):
         self.live = live
         self.phase = "foreground"
         self.capacity = []
         self.usage = []
+        self.statuses = []
+        self.limits = []
         self.error = None
         self.tools = []
+
         self.decision_version = None
         self.script_call = False
         self.optional = False
@@ -43,6 +58,9 @@ class Relay:
         self.advisers = self.decision_tokens = 0
         self.delivered = self.offered = False
         self.trace = []
+        self.available = set()
+        self.estimate = None
+        self.estimate_seen = False
 
     def chat(self, request):
         try:
@@ -51,7 +69,10 @@ class Relay:
             system = [str(m["content"]) for m in request["messages"] if m["role"] == "system"]
             router = self.decision_version and any(native.ROUTER in s for s in system)
             adviser = self.decision_version and any(native.ADVISER in s for s in system)
-            if (router or adviser) and request.get("tools"):
+            estimating = self.optional and any(native.FORECAST in s for s in system)
+            if self.estimate and not estimating:
+                self.estimate_seen |= any(self.estimate in str(m["content"]) or json.dumps(self.estimate)[1:-1] in str(m["content"]) for m in request["messages"])
+            if (estimating or router or adviser) and request.get("tools"):
                 raise ValueError("Decision workflow requested tools")
             if self.advice and not adviser:
                 for m in request["messages"]:
@@ -65,17 +86,17 @@ class Relay:
                        or (self.optional and t["function"]["name"] == "decide")]
             offered = any(t["function"]["name"] == "decide" for t in allowed)
             self.offered |= offered
+            self.available.update(t["function"]["name"] for t in allowed)
             if self.live:
-                messages = request["messages"]
-                if allowed or any(m.get("tool_calls") for m in messages):
-                    answer = decide(dict(request, tools=allowed), self.usage)
-                else:
-                    result = forward(dict(model=MODEL.model, input=messages, store=False,
-                                          reasoning=dict(effort=MODEL.effort), max_output_tokens=768))
-                    self.usage.append(result["usage"])
-                    answer = dict(content="".join(
-                        part["text"] for item in result["output"] if item["type"] == "message"
-                        for part in item["content"] if part["type"] == "output_text"))
+                inputs, tools = response_inputs(dict(request, tools=allowed))
+                body = dict(model=MODEL.model, input=inputs, store=False, reasoning=dict(effort=MODEL.effort))
+                if tools:
+                    body["tools"] = tools
+                result = automatic_response(body)
+                self.usage.append(result["usage"])
+                self.statuses.append(result["status"])
+                self.limits.append((result.get("incomplete_details") or {}).get("reason"))
+                answer = response_answer(result["output"])
             else:
                 self.usage.append({})
                 content = "OK"
@@ -89,6 +110,8 @@ class Relay:
                     content = self.script_route
                 if adviser:
                     content = "Synthetic advice for the current request."
+                if estimating:
+                    content = '{"choice":"A","confidence":70}'
                 answer = dict(content=content)
                 if offered and self.script_call and "decide" not in self.tools:
                     answer = tool_call("decide", question="Compare the options.")
@@ -103,6 +126,8 @@ class Relay:
                     detail = result.get("incomplete_details") if self.live else None
                     self.trace.append(dict(chars=len(self.advice), seen=None,
                         output=self.usage[-1].get("output_tokens"), limit=(detail or {}).get("reason") == "max_output_tokens"))
+            if estimating:
+                self.estimate = answer["content"]
             for call in answer.get("tool_calls", []):
                 name = call["function"]["name"]
                 if name not in {t["function"]["name"] for t in allowed}:
@@ -128,10 +153,10 @@ def session(arm, live, role=ROLE):
         raise RuntimeError("Prepare a dedicated Host account.")
     template = "sequential" if arm == "sequential" else None
     with tempfile.TemporaryDirectory() as root:
-        with service(Path(root), "host", probe, True, role=role, template=template,
+        with service(Path(root), "host", probe, True, role=native.instructions(arm, role), template=template,
                      extra_workflows=("decide",) if arm in native.ARMS else (), window=32768) as (api, _):
             if arm in native.ARMS:
-                probe.optional = arm.startswith("callable")
+                probe.optional = arm.split("-")[0] in native.OPTS
                 probe.decision_version = native.install(api, arm)
             if arm == "discovery":
                 api("brain/discovery-install", intake="automatic", hourly=64)
@@ -143,12 +168,15 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
     probe, api = state
     probe.reset_turn()
     probe.usage.clear()
+    probe.statuses.clear()
+    probe.limits.clear()
     probe.tools.clear()
     started = time.monotonic()
     if api:
         receipt = response(api, conversation or f"session-{index}", f"case-{index}", prompt)
         if probe.decision_version:
             native.observe(api, receipt["runId"], probe, row)
+            row["available"] = sorted(probe.available)
         probe.check()
         if receipt["state"] != "handled":
             if receipt["state"] != "failed" or not probe.usage:
@@ -176,7 +204,12 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
                          dict(role="user", content="Check the solution. Return only the final answer.")]
             answer = probe.chat(dict(messages=messages))["content"]
             probe.check()
-    row.update(transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
+    if probe.live:
+        row.update(status=probe.statuses[-1], limit=next((v for v in probe.limits if v), None),
+                   inputTokens=sum(u["input_tokens"] for u in probe.usage),
+                   outputTokens=sum(u["output_tokens"] for u in probe.usage),
+                   maxCallOutput=max(u["output_tokens"] for u in probe.usage))
+    row.update(outputPolicy="automatic", transport="responses", seconds=round(time.monotonic() - started, 3), calls=len(probe.usage),
                tokens=sum(u.get("total_tokens", 0) for u in probe.usage), tools=list(probe.tools),
                promptHash=hashlib.sha256(prompt.encode()).hexdigest())
     return answer.strip()

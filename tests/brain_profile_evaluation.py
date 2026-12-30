@@ -20,20 +20,7 @@ def decide(request, usage=None):
     # Chat Completions rejects Luna function tools with low reasoning.
     if not request.get("tools") and not any(m.get("tool_calls") for m in request["messages"]):
         return dict(content=live(MODEL, request["messages"], usage))
-    inputs = []
-    for message in request["messages"]:
-        if message.get("tool_calls"):
-            for call in message["tool_calls"]:
-                inputs.append(dict(type="function_call", call_id=call["id"],
-                                   name=call["function"]["name"], arguments=call["function"]["arguments"]))
-        elif message["role"] == "tool":
-            inputs.append(dict(type="function_call_output", call_id=message["tool_call_id"],
-                               output=message["content"]))
-        else:
-            inputs.append(dict(role=message["role"], content=message["content"]))
-    # Responses otherwise normalises optional properties into required ones.
-    tools = [dict(type="function", **{"strict": False, **tool["function"]})
-             for tool in request.get("tools", [])]
+    inputs, tools = response_inputs(request)
     body = dict(model=MODEL.model, input=inputs, tools=tools, store=False,
                 reasoning={"effort": MODEL.effort}, max_output_tokens=768)
     connection = HTTPSConnection("api.openai.com", timeout=115)
@@ -50,6 +37,28 @@ def decide(request, usage=None):
             output = response["output"]
     finally:
         connection.close()
+    return response_answer(output)
+
+
+def response_inputs(request):
+    inputs = []
+    for message in request["messages"]:
+        if message.get("tool_calls"):
+            for call in message["tool_calls"]:
+                inputs.append(dict(type="function_call", call_id=call["id"],
+                                   name=call["function"]["name"], arguments=call["function"]["arguments"]))
+        elif message["role"] == "tool":
+            inputs.append(dict(type="function_call_output", call_id=message["tool_call_id"],
+                               output=message["content"]))
+        else:
+            inputs.append(dict(role=message["role"], content=message["content"]))
+    # Responses otherwise normalises optional properties into required ones.
+    tools = [dict(type="function", **{"strict": False, **tool["function"]})
+             for tool in request.get("tools", [])]
+    return inputs, tools
+
+
+def response_answer(output):
     calls = [dict(id=c["call_id"], type="function", function=dict(name=c["name"], arguments=c["arguments"]))
              for c in output if c["type"] == "function_call"]
     return dict(tool_calls=calls, content="".join(

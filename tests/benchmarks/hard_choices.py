@@ -1,9 +1,10 @@
 """Paired choices with hidden, independently computed costs and revised constraints."""
 import argparse
+import json
 from random import Random
 from runner import MODELS, ask, configure, emit, session
 
-ARMS = ("persistent", "decide-persistent", "selective-persistent", "callable-persistent")
+ARMS = ("aware-persistent", "guided-persistent", "forecast-persistent", "persistent", "decide-persistent", "selective-persistent", "callable-persistent")
 ROLE = ("Minimise expected total cost while respecting all hard limits. Use no external tools. "
         "Return exactly one letter A, B, C or D. Each revision replaces the preceding data. "
         "No action has been executed.")
@@ -73,6 +74,21 @@ def grade(answer, costs):
                 regret=round(chosen-optimum, 6) if chosen is not None else None)
 
 
+def forecast_metrics(probe, answer, costs):
+    try:
+        estimate = json.loads(probe.estimate or "")
+    except json.JSONDecodeError:
+        return dict(forecastValid=False)
+    if not isinstance(estimate, dict):
+        return dict(forecastValid=False)
+    choice, confidence = estimate.get("choice"), estimate.get("confidence")
+    if choice not in tuple("ABCD") or type(confidence) is not int or not 0 <= confidence <= 100:
+        return dict(forecastValid=False)
+    correct = grade(choice, costs)["correct"]
+    return dict(forecastValid=True, forecastSeen=probe.estimate_seen, confidence=confidence,
+                forecastCorrect=correct, revised=choice != answer, brier=round((confidence/100-correct)**2, 4))
+
+
 def run(args):
     for topic, turns in cases():
         for _, costs in turns:
@@ -84,7 +100,13 @@ def run(args):
                 row = dict(model=args.model, topic=topic, index=index, arm=args.arm, live=args.live)
                 answer = ask(state, args.arm, prompt, index, row, conversation="choice")
                 row.update(grade(answer, costs))
+                if args.arm == "forecast-persistent":
+                    row.update(forecast_metrics(state[0], answer, costs))
+                    if not args.live:
+                        assert row["forecastValid"] and row["forecastSeen"] and row["confidence"] == 70, row
                 emit(row)
+        if args.smoke:
+            break
 
 
 if __name__ == "__main__":
@@ -93,6 +115,7 @@ if __name__ == "__main__":
     parser.add_argument("--arm", choices=ARMS, required=True)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--smoke", action="store_true")
     options = parser.parse_args()
     configure(options)
     run(options)

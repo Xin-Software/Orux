@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import gym_run
+import managed
 import runner
 from sequences import parts, agent_memory, arena, f1, longmem, prediction, swe
 from report import collect, paired_probability, summaries
@@ -56,13 +57,16 @@ class PublicTests(unittest.TestCase):
         self.assertNotIn("secret", str(events))
         self.assertIn("base", events[0][1])
 
-    @patch("runner.decide")
-    def test_shell_never_reaches_host(self, decide):
+    @patch("runner.forward")
+    def test_shell_never_reaches_host(self, forward):
         probe = runner.Relay(True)
-        decide.return_value = dict(tool_calls=[dict(function=dict(name="shell"))])
+        forward.return_value = dict(usage={}, status="completed", output=[
+            dict(type="function_call", call_id="x", name="shell", arguments="{}")])
         response = probe.chat(dict(messages=[], tools=[dict(function=dict(name=n)) for n in ("shell", "recall")]))
         self.assertNotIn("tool_calls", response)
-        self.assertEqual(decide.call_args.args[0]["tools"], [dict(function=dict(name="recall"))])
+        body = forward.call_args.args[0]
+        self.assertEqual([t["name"] for t in body["tools"]], ["recall"])
+        self.assertNotIn("max_output_tokens", body)
         self.assertRaises(ValueError, probe.check)
 
     @patch("runner.response", return_value=dict(state="failed", reason="private"))
@@ -86,6 +90,46 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(paired_probability(0, 6), 1 / 32)
         self.assertEqual(paired_probability(4, 4), 1)
 
+    @patch("runner.forward")
+    def test_automatic_length_for_direct_and_review(self, forward):
+        reply = managed.completed(runner.MODEL.model, dict(content="ok"))
+        reply["usage"] = dict(input_tokens=20, output_tokens=1200, total_tokens=1220)
+        forward.return_value = reply
+        for arm in ("direct", "review"):
+            row = {}
+            with runner.session(arm, True) as state:
+                self.assertEqual(runner.ask(state, arm, "task", 0, row), "ok")
+            self.assertEqual(row["maxCallOutput"], 1200)
+            self.assertEqual(row["outputPolicy"], "automatic")
+        self.assertEqual(forward.call_count, 3)
+        for call in forward.call_args_list:
+            self.assertNotIn("max_output_tokens", call.args[0])
+
+    @patch("runner.forward")
+    def test_automatic_managed_body(self, forward):
+        agent = managed.Agent(True)
+        body = dict(model=runner.MODEL.model, store=False, reasoning=dict(effort="low"))
+        agent.send(body)
+        forward.assert_called_once_with(body)
+        self.assertNotIn("max_output_tokens", forward.call_args.args[0])
+        self.assertRaises(ValueError, runner.automatic_response, dict(body, max_output_tokens=768))
+
+    def test_managed_reference(self):
+        results = {("m", arm, "test", 0, 0): dict(score=score, tokens=10, calls=1,
+                   family="test", index=0, repeat=0, seconds=1)
+                   for arm, score in (("direct", 0), ("managed", 1), ("fresh", 0))}
+        rows = {r["arm"]: r for r in summaries(results, "managed")}
+        self.assertEqual(rows["fresh"]["lost"], 1)
+        self.assertIsNone(rows["managed"]["pairedP"])
+
+    def test_managed_rejects_tools_and_previous_responses(self):
+        for extra in (dict(tools=[dict(type="function")]), dict(previous_response_id="previous"),
+                      dict(max_output_tokens=768)):
+            agent = managed.Agent(False)
+            agent.send(dict(model=runner.MODEL.model, store=False,
+                            reasoning=dict(effort="low"), **extra))
+            self.assertIsInstance(agent.error, ValueError)
+
     def test_paired_reporting(self):
         rows = [dict(index=i, family="test", model="m", profile="quick", seed=454, live=True,
                      promptHash=str(i), referenceHash=str(i), repeat=0, calls=1, tokens=3,
@@ -102,6 +146,7 @@ class PublicTests(unittest.TestCase):
                          ["test"], ["decide", "fresh"], ["m"])
         self.assertEqual(list(summaries(trials, "fresh"))[0]["lost"], 3)
         for invalid in (rows[:-1], rows[:-1] + [dict(rows[-1], referenceHash="x")], rows + rows, rows[:-1] + [dict(rows[-1], promptHash="x")],
+                        rows[:-1] + [dict(rows[-1], outputPolicy="automatic")],
                         rows[:-1] + [dict(rows[-1], live=False)]):
             self.assertRaises(ValueError, read, invalid)
 

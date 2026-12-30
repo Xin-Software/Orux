@@ -3,7 +3,9 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import math
+import time
 import reasoning_gym
+from managed import managed
 from runner import ARMS, MODELS, ask, configure, emit, session, native
 
 FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
@@ -31,8 +33,10 @@ def grade(data, entry, answer):
 
 def run(args, family, arm, repeat):
     with ExitStack() as stack:
-        fresh = arm in ("fresh", "decide", "selective", "callable")
-        if not fresh:
+        fresh = arm in ("fresh", "decide", "selective", "callable", "aware", "guided")
+        if arm == "managed":
+            agent, api = stack.enter_context(managed(args.live))
+        elif not fresh:
             state = stack.enter_context(session(arm, args.live))
         for index, entry, data in cases(family, args.profile):
             if index < args.start or (args.stop is not None and index >= args.stop):
@@ -43,14 +47,20 @@ def run(args, family, arm, repeat):
             with ExitStack() as single:
                 if fresh:
                     state = single.enter_context(session(arm, args.live))
-                if arm == "callable" and not args.live:
-                    state[0].script_call = index % 2 == 0
-                answer = ask(state, arm, prompt, index, row)
-                if arm == "callable" and not args.live:
-                    wanted = int(state[0].script_call)
-                    assert row["decisionOffered"] and answer == "OK", row
-                    assert row["decisionCalls"] == row["decisionCompleted"] == wanted, row
-                    assert row["decisionDelivered"] == bool(wanted), row
+                if arm == "managed":
+                    start = time.monotonic()
+                    answer = agent.answer(api, prompt, row)
+                    row.update(seconds=round(time.monotonic() - start, 3), transport="responses",
+                               promptHash=hashlib.sha256(prompt.encode()).hexdigest())
+                else:
+                    if arm in ("callable", "aware", "guided") and not args.live:
+                        state[0].script_call = index % 2 == 0
+                    answer = ask(state, arm, prompt, index, row)
+                    if arm in ("callable", "aware", "guided") and not args.live:
+                        wanted = int(state[0].script_call)
+                        assert row["decisionOffered"] and answer == "OK", row
+                        assert row["decisionCalls"] == row["decisionCompleted"] == wanted, row
+                        assert row["decisionDelivered"] == bool(wanted), row
             if "draft" in row:
                 row["first"] = grade(data, entry, row.pop("draft"))
             row.update(score=grade(data, entry, answer), empty=not answer,
@@ -63,7 +73,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--arm", choices=ARMS + native.ARMS, nargs="+", default=ARMS)
+    parser.add_argument("--arm", choices=(*ARMS, "managed", *native.ARMS), nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--stop", type=int)
@@ -72,7 +82,7 @@ if __name__ == "__main__":
     size = PROFILES[args.profile][1]
     if not 0 <= args.start < (args.stop if args.stop is not None else size) <= size:
         parser.error("Invalid question range.")
-    if args.start and set(args.arm) - {"direct", "fresh", "review", "decide", "selective", "callable"}:
+    if args.start and set(args.arm) - {"direct", "fresh", "review", "managed", "aware", "guided", "callable", "decide", "selective"}:
         parser.error("Replay each stateful sequence from the beginning.")
     configure(args)
     for family in args.family:

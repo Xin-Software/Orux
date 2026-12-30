@@ -34,8 +34,9 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/test_benchmarks.py
           set -eo pipefail
-          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective callable | tee paired.log
+          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective callable aware guided | tee paired.log
           python tests/benchmarks/hard_choices.py --model gpt-6-luna --arm persistent --check
+          python tests/benchmarks/hard_choices.py --model gpt-6-luna --arm forecast-persistent --smoke
           python tests/benchmarks/decision_cases.py --model gpt-6-luna
   paired:
     if: >-
@@ -51,6 +52,14 @@ jobs:
         model: [gpt-6-luna, gpt-6-sol]
         family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic, operational]
         include:
+          - {model: gpt-6-luna, family: aware-persistent}
+          - {model: gpt-6-luna, family: guided-persistent}
+          - {model: gpt-6-luna, family: forecast-persistent}
+          - {model: gpt-6-luna, family: recognition}
+          - {model: gpt-6-sol, family: aware-persistent}
+          - {model: gpt-6-sol, family: guided-persistent}
+          - {model: gpt-6-sol, family: forecast-persistent}
+          - {model: gpt-6-sol, family: recognition}
           - {model: gpt-6-luna, family: callable-persistent}
           - {model: gpt-6-luna, family: decide-persistent}
           - {model: gpt-6-luna, family: selective-persistent}
@@ -58,6 +67,7 @@ jobs:
           - {model: gpt-6-sol, family: decide-persistent}
           - {model: gpt-6-sol, family: selective-persistent}
     env:
+      AWARE: ${{ startsWith(github.event.head_commit.message, '[host-decide] awareness') }}
       CALLABLE: ${{ startsWith(github.event.head_commit.message, '[host-decide] callable') }}
       RECORDED: ${{ startsWith(github.event.head_commit.message, '[host-decide] baseline') }}
       FAMILY: ${{ matrix.family }}
@@ -89,6 +99,17 @@ jobs:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
         run: |
           set -eo pipefail
+          if [[ "$FAMILY" == recognition ]]; then
+            if [[ "$AWARE" == true ]]; then
+              python tests/benchmarks/awareness.py --live --model "$MODEL" | tee operational.log
+            fi
+            exit 0
+          fi
+          if [[ "$AWARE" == true ]]; then
+            CALLABLE=true
+          elif [[ "$FAMILY" == aware-persistent || "$FAMILY" == guided-persistent || "$FAMILY" == forecast-persistent ]]; then
+            exit 0
+          fi
           if [[ "$FAMILY" == *-persistent || ( "$CALLABLE" == true && "$FAMILY" == operational ) ]]; then
             if [[ "$CALLABLE" != true ]]; then exit 0; fi
             arm="$FAMILY"
@@ -99,12 +120,13 @@ jobs:
           elif [[ "$GITHUB_EVENT_NAME" == push && ( "$RECORDED" == true || "$CALLABLE" == true ) ]]; then
             arms=(decide selective)
             if [[ "$CALLABLE" == true ]]; then arms=(callable); fi
+            if [[ "$AWARE" == true ]]; then arms=(aware guided); fi
             for profile in quick full; do
               python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$profile" \
                 --family "$FAMILY" --arm "${arms[@]}" | tee "$profile.log"
               python - "$profile" <<'PY' > control.log
           import json, os, sys
-          with open(f"benchmarks/reasoning-gym/2026-12-30-dev/{sys.argv[1]}.log") as log:
+          with open(f"benchmarks/reasoning-gym/2026-12-30-automatic/{sys.argv[1]}.log") as log:
               for line in log:
                   row = json.loads(line[7:])
                   if (row["model"], row["family"], row["arm"]) == (os.environ["MODEL"], os.environ["FAMILY"], "fresh"):
@@ -113,7 +135,7 @@ jobs:
               python tests/benchmarks/report.py control.log "$profile.log" --profile "$profile" --models "$MODEL" \
                 --families "$FAMILY" --arms fresh "${arms[@]}" --control fresh | tee -a comparison.log
             done
-            if [[ "$MODEL" == gpt-6-luna && "$CALLABLE" == true ]]; then
+            if [[ "$MODEL" == gpt-6-luna && "$CALLABLE" == true && "$AWARE" != true ]]; then
               replay() {
                 python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile full --family "$FAMILY" \
                   --arm "$1" --start "$2" --stop "$(($2+1))" | tee -a replay.log
