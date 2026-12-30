@@ -1,6 +1,5 @@
 using static Orux.Application.Recall.ReminderSelection;
 using static Orux.Application.Learning.EffortComparison;
-using Orux.Core;
 using System.Text.Json;
 
 namespace Orux.Application.Learning;

@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Application.LearningCommands;
 using Orux.Application.DiscoveryCommands;
 using Orux.Application.DocumentQueries;
@@ -5,7 +6,6 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 using Orux.Hosting;
 using Orux.Workflows;
 using Orux.Persistence.Sqlite;
@@ -31,7 +31,7 @@ public sealed class AssociativeRecallTests : IDisposable
     [Fact]
     public void MissingReflectionFieldsRejectTheReplacement()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt item = Start(store, "reflection");
         Replacement replacement = JsonSerializer.Deserialize<Replacement>("{}")!;
         ApiError error = Assert.Throws<ApiError>(() =>
@@ -47,7 +47,7 @@ public sealed class AssociativeRecallTests : IDisposable
     /// <inheritdoc/>
     public void Dispose() => root.Delete(true);
 
-    private BrainReceipt Start(SqliteDatabase store, string id, int limit = 10)
+    private BrainReceipt Start(ApplicationRuntime store, string id, int limit = 10)
     {
         string run =
             store.Admit("local", new("echo", "orux-echo-v1", "hi", id, null, id)).RunId;
@@ -79,7 +79,7 @@ public sealed class AssociativeRecallTests : IDisposable
     [Fact]
     public void CommandAccessEndsWithTheShellCall()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         string run = Start(store, "scope").RunId!;
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
         db.Open();
@@ -189,7 +189,8 @@ public sealed class AssociativeRecallTests : IDisposable
                     dormant,
                 }));
 
-    private static StoredDocument Save(SqliteDatabase store, BrainReceipt item, Discovery change) =>
+    private static StoredDocument Save(
+        ApplicationRuntime store, BrainReceipt item, Discovery change) =>
         Assert.IsType<StoredDocument>(
             store.Commands.Send<PersonalChangeCommand, object>(
                 new(item, Guid.NewGuid().ToString("N"), change, null)).Require());
@@ -199,9 +200,9 @@ public sealed class AssociativeRecallTests : IDisposable
     public void CueIsNotARead()
     {
         StoredDocument doc;
-        using (SqliteDatabase store = new(Path))
+        using (ApplicationRuntime store = SqliteDatabase.Open(Path))
             doc = Save(store, Start(store, "first"), Procedure());
-        using SqliteDatabase next = new(Path);
+        using ApplicationRuntime next = SqliteDatabase.Open(Path);
         BrainReceipt later = Start(next, "later");
         Assert.Empty(next.Memory.Reminders(later, "unrelated compiler example", 4096));
         Assert.Empty(next.Memory.Reminders(later, "compile", 20));
@@ -240,7 +241,7 @@ public sealed class AssociativeRecallTests : IDisposable
     [Fact]
     public void ScopeAndAuthority()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt author = Start(store, "first");
         Save(store, author, Procedure());
         Save(store, author, Procedure("dormant", true));
@@ -264,7 +265,7 @@ public sealed class AssociativeRecallTests : IDisposable
     [Fact]
     public void CostAndContradiction()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt author = Start(store, "first");
         StoredDocument prior = Save(store, author, Procedure());
         for (int i = 0;
@@ -303,7 +304,7 @@ i++)
     [Fact]
     public void RejectIncompleteProcedure()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt item = Start(store, "author");
         var incomplete = new { scope = "site", cue = "release", associations = new[] { "build" } };
         JsonElement payload = JsonSerializer.SerializeToElement(incomplete);
@@ -321,7 +322,7 @@ i++)
     [Fact]
     public void ChangeAssociations()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt item = Start(store, "author");
         StoredDocument old = Save(store, item, Procedure());
         JsonElement payload = JsonSerializer.SerializeToElement(
@@ -346,7 +347,7 @@ i++)
     [Fact]
     public void DiscoverySeesOriginalSelection()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         StoredDocument doc = Save(store, Start(store, "author"), Procedure());
         BrainReceipt task = Start(store, "task");
         Assert.Single(store.Memory.Reminders(task, "compile", 4096));
@@ -375,7 +376,7 @@ i++)
     [Fact]
     public async Task RemindersReachReasoning()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         using ServiceProvider services = Runtime(store);
         using WorkflowLibrary library = new(
             services.GetRequiredService<IServiceScopeFactory>(),
@@ -447,7 +448,7 @@ i++)
     [InlineData(3)]
     public void CommandWithoutSubject(int exitCode)
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt job = Start(store, "job");
         BrainReceipt review = Start(store, " discovery item");
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
@@ -500,7 +501,7 @@ i++)
     [Fact]
     public void ReminderFitsWholeExpectationOrNeitherField()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         Save(store, Start(store, "source"), Procedure());
         BrainReceipt job = Start(store, "later");
         ReminderSelection.Reminder cue = Assert.Single(store.Memory.Reminders(job, "compile", 190));
@@ -514,7 +515,7 @@ i++)
     [Fact]
     public void ForecastPinsSeenProcedure()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt author = Start(store, "source");
         StoredDocument doc = Save(store, author, Procedure());
         BrainReceipt job = Start(store, "later");
@@ -577,7 +578,7 @@ i++)
             });
 
         string call;
-        using (SqliteDatabase store = new(Path))
+        using (ApplicationRuntime store = SqliteDatabase.Open(Path))
         {
             string run = Start(store, "change").RunId!;
             using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
@@ -600,7 +601,7 @@ i++)
                 () => promises.Predict(new(run), new(Plan("make slow"))));
             store.Tools.BeginCommand(run, "other");
         }
-        using SqliteDatabase next = new(Path);
+        using ApplicationRuntime next = SqliteDatabase.Open(Path);
         object row = Assert.Single(next.Queries.Get<PromisesQuery, object[]>(
             new PromisesQuery("plan", Offset: 0, Limit: 100)).Require());
         JsonElement action = JsonSerializer.SerializeToElement(row).GetProperty("action");
@@ -632,7 +633,7 @@ i++)
     [Fact]
     public void EffortRequiresVisibleProcedure()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         BrainReceipt source = Start(store, "before");
         StoredDocument procedure = Save(store, source, Procedure());
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
@@ -655,6 +656,6 @@ i++)
             new ProcedureEffortQuery(current with { EventId = "other" })).Require());
     }
 
-    private static ServiceProvider Runtime(SqliteDatabase database) =>
+    private static ServiceProvider Runtime(ApplicationRuntime database) =>
         new ServiceCollection().AddSingleton(database).AddOruxApplication().BuildServiceProvider();
 }

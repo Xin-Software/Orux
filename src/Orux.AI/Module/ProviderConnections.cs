@@ -1,9 +1,13 @@
+using Orux.Application;
+using Orux.Application.Accounting;
+using Orux.Application.Ports;
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Orux.Core;
 
 namespace Orux.AI;
 

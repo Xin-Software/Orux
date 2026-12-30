@@ -4,7 +4,6 @@ using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -15,9 +14,10 @@ public sealed class CheckoutTests : IDisposable
 {
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory();
     private readonly Catalog catalog = new();
-    private SqliteDatabase store;
+    private ApplicationRuntime store;
 
-    private SqliteDatabase Open() => new(Path.Combine(dir.FullName, "db"), catalog: catalog);
+    private ApplicationRuntime Open() =>
+        SqliteDatabase.Open(Path.Combine(dir.FullName, "db"), catalog: catalog);
 
     /// <summary>Registers two environments that share one workspace.</summary>
     public CheckoutTests()
@@ -175,7 +175,7 @@ public sealed class CheckoutTests : IDisposable
         var registry = new ActiveRunRegistry();
         store.Dispose();
         store =
-            new SqliteDatabase(
+            SqliteDatabase.Open(
                 Path.Combine(dir.FullName, "db"),
                 catalog: catalog,
                 active: registry);
@@ -301,7 +301,7 @@ update++)
         var registry = new ActiveRunRegistry();
         store.Dispose();
         store =
-            new SqliteDatabase(
+            SqliteDatabase.Open(
                 Path.Combine(dir.FullName, "db"),
                 catalog: catalog,
                 active: registry);
@@ -394,7 +394,8 @@ update++)
             return Result<bool>.Failure(new RequestError(409, "rejected"));
         }
 
-        Result<bool> result = store.UnitOfWork.Execute(RejectChild, default, false);
+        Result<bool> result = runtime.GetRequiredService<ICommandTransaction>()
+            .ExecuteCommand(RejectChild, default, false);
         Assert.Equal("rejected", result.Error?.Message);
         Assert.Equal(before, store.Tools.Resolved("o", run).Count);
     }

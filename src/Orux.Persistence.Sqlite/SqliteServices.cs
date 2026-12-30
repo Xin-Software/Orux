@@ -1,7 +1,7 @@
+using Orux.Application.RunManagement;
 using Orux.Application;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 using Xin.Libs.Results;
 
 namespace Orux.Persistence.Sqlite;
@@ -33,7 +33,8 @@ public static class SqliteServices
         services.AddScoped(_ => new SqliteAdministration(path, writeOwner));
         services.AddScoped<IAdministrationReader>(
             sp => sp.GetRequiredService<SqliteAdministration>());
-        services.AddScoped<ILedgerTransaction>(sp => sp.GetRequiredService<SqliteAdministration>());
+        services.AddScoped<ICommandTransaction>(
+            sp => sp.GetRequiredService<SqliteAdministration>());
     }
 
     /// <summary>Identifies a capacity failure for transport error reporting.</summary>
@@ -41,7 +42,7 @@ public static class SqliteServices
         error is SqliteException { SqliteErrorCode: 13 };
 }
 
-internal sealed class SqliteAdministration : IAdministrationReader, ILedgerTransaction, IDisposable
+internal sealed class SqliteAdministration : IAdministrationReader, ICommandTransaction, IDisposable
 {
     private readonly SqliteConnection? connection;
     private readonly SqliteWriteContext? writer;
@@ -79,7 +80,7 @@ internal sealed class SqliteAdministration : IAdministrationReader, ILedgerTrans
         connection ?? throw new InvalidOperationException("No ledger is open.");
 
     /// <inheritdoc />
-    public Result<T> Execute<T>(
+    public Result<T> ExecuteCommand<T>(
         Func<Result<T>> operation,
         CancellationToken cancellation,
         bool recoverable)
@@ -90,7 +91,7 @@ internal sealed class SqliteAdministration : IAdministrationReader, ILedgerTrans
         // Before first start, the host holds the offline file lock instead.
         if (writer == null)
             return operation();
-        return writer.Write(operation, result => result.IsSuccess, cancellation, recoverable);
+        return writer.ExecuteCommand(operation, cancellation, recoverable);
     }
 
     /// <inheritdoc />

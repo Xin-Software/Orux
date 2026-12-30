@@ -1,6 +1,6 @@
+using Orux.Application.Resources;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Orux.Core;
 
 namespace Orux.Tools;
 

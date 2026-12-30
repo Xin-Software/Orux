@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Core;
 using Orux.Hosting;
 using Orux.Persistence.Sqlite;
 
@@ -8,7 +7,7 @@ namespace Orux.Tests;
 
 internal static class TestAdmission
 {
-    internal static Run Admit(this SqliteDatabase db, string owner, Submission input)
+    internal static Run Admit(this ApplicationRuntime db, string owner, Submission input)
     {
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication().BuildServiceProvider();

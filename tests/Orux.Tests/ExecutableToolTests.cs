@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Tools;
 using Xunit;
@@ -236,7 +235,7 @@ public sealed class ExecutableToolTests
                 "owner",
                 new HashSet<string> { "tool/literal", "environment/dev" });
             using var store =
-                new SqliteDatabase(Path.Combine(root.FullName, "store"), catalog: catalog);
+                SqliteDatabase.Open(Path.Combine(root.FullName, "store"), catalog: catalog);
             RunSession session =
                 store.Sessions.CreateSession("owner", "echo", environmentId: "dev");
             store.Admit(

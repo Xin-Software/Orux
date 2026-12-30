@@ -1,6 +1,7 @@
+using Orux.Application;
+using Orux.Application.Ports;
+using Orux.Application.Resources;
 using System.Text.Json;
-using Orux.Core;
-using Orux.Persistence.Sqlite;
 using Orux.Workflows;
 
 namespace Qualification;
@@ -16,7 +17,8 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
         Catalog catalog,
         string stateDirectory,
         IConfiguration config) => services.AddSingleton<ICheckpoints>(
-        sp => new Probe(sp.GetRequiredService<SqliteDatabase>().Checkpoints, stateDirectory, fail));
+        sp => new Probe(
+                 sp.GetRequiredService<ApplicationRuntime>().Checkpoints, stateDirectory, fail));
 
     private sealed class Probe(ICheckpoints inner, string directory, bool fail) : ICheckpoints
     {

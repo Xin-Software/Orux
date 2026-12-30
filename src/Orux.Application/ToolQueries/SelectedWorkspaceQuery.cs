@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ToolQueries;
 
 internal sealed record SelectedWorkspaceQuery(string Run, bool Write)

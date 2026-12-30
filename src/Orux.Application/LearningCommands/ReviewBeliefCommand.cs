@@ -1,5 +1,4 @@
 using static Orux.Application.Learning.BeliefRevision;
-using Orux.Core;
 
 namespace Orux.Application.LearningCommands;
 

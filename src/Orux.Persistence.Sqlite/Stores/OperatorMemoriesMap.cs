@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("OperatorMemories")]

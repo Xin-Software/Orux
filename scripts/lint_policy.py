@@ -11,37 +11,33 @@ def architecture(module, dependency):
         name.startswith(("orux.", "microsoft.aspnetcore", "microsoft.mxc"))
     ):
         reason = "Keep domain rules and public contracts independent."
-    elif module == "Orux.Core" and name != "orux.contracts" and name.startswith(
-        ("orux.", "elsa", "microsoft.aspnetcore")
-    ):
-        reason = "Keep Core independent of the workflow runtime, host and adapters."
     elif module == "Orux.Application" and (
         name.startswith(("microsoft.aspnetcore", "microsoft.mxc"))
-        or name.startswith("orux.") and name not in {"orux.core", "orux.domain", "orux.contracts"}
+        or name.startswith("orux.") and name not in {"orux.domain", "orux.contracts"}
     ):
         reason = "Keep application handlers independent of adapters."
     elif module == "Orux.Persistence.Sqlite" and (
         name.startswith("orux.") and name not in {
-            "orux.core", "orux.domain", "orux.contracts", "orux.application"
+            "orux.domain", "orux.contracts", "orux.application"
         }
     ):
         reason = "SQLite implements application ports independently of hosting."
     elif module == "Orux.Tools" and name.startswith("orux."):
-        allowed = {"orux.core", "orux.contracts"}
+        allowed = {"orux.contracts", "orux.application", "orux.domain"}
         if name not in allowed:
-            reason = "Use Core contracts and keep workflow modules independent of other adapters."
+            reason = "Use application ports and keep workflow modules independent of other adapters."
     if module != "Orux.AI" and name.startswith(
         ("microsoft.agents.ai", "microsoft.extensions.ai", "openai", "orux.ai", "azure.ai.openai")
     ):
         reason = "Keep inference SDKs in the AI module and its executable."
     if module in {
-        "Orux.Domain", "Orux.Contracts", "Orux.Core", "Orux.Application", "Orux.Tools"
+        "Orux.Domain", "Orux.Contracts", "Orux.Application", "Orux.Tools"
     } and name.startswith(
         ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
          "microsoft.entityframeworkcore", "orux.persistence")
     ):
-        reason = "Use Core persistence contracts. The ledger and host own database access."
-    if module in {"Orux.Core", "Orux.Persistence.Sqlite"} and name.startswith("microsoft.mxc"):
+        reason = "Use application ports. SQLite owns database access."
+    if module == "Orux.Persistence.Sqlite" and name.startswith("microsoft.mxc"):
         reason = "Keep process containment in the tools module."
     if reason:
         return f"{module} references {dependency}. {reason}"

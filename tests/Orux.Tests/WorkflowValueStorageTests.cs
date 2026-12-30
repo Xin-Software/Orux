@@ -2,7 +2,6 @@ using Orux.Workflows;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 using Xunit;
 
 namespace Orux.Tests;

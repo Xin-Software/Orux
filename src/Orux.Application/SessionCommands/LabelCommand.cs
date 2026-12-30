@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.SessionCommands;
 
 /// <summary>Updates the session title and archive state.</summary>

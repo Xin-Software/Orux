@@ -1,8 +1,8 @@
+using Orux.Persistence.Sqlite;
+using Orux.Application.RunManagement;
 using Orux.Application;
 using System.Net.WebSockets;
 using System.Text.Json;
-using Orux.Core;
-using Orux.Persistence.Sqlite;
 using static Orux.Hosting.Protocol;
 using static Orux.Hosting.RpcWire;
 
@@ -190,16 +190,6 @@ public static class Protocol
         }
     }
 
-    /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
-    public static async Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback)
-    {
-        await new SocketEndpoint(
-            db.Commands,
-            db.Catalog,
-            db.Access,
-            db.Admission,
-            db.Queries).Open(ctx, fallback);
-    }
 }
 
 internal sealed class SocketEndpoint(

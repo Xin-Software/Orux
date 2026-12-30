@@ -7,6 +7,6 @@
     <InternalsVisibleTo Include="Orux.Tests" />
     <PackageReference Include="Microsoft.Mxc.Sdk" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
+    <ProjectReference Include="../Orux.Application/Orux.Application.csproj" />
   </ItemGroup>
 </Project>

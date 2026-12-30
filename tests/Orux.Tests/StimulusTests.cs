@@ -1,8 +1,8 @@
+using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.AI;
 using Orux.AI;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -40,7 +40,7 @@ public sealed class StimulusTests : IDisposable
         return new(id, "work", "build", "running", null, null, null, []);
     }
 
-    private void Assess(SqliteDatabase store, string id, string key, string priority = "normal")
+    private void Assess(ApplicationRuntime store, string id, string key, string priority = "normal")
     {
         store.Discovery.RequestInterest(
             Start(id),
@@ -57,7 +57,7 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void CheckpointCannotHoldAnAdmittedStimulus()
     {
-        using (SqliteDatabase initial = new(Path))
+        using (ApplicationRuntime initial = SqliteDatabase.Open(Path))
         {
             Start("task");
             Query(
@@ -66,7 +66,7 @@ public sealed class StimulusTests : IDisposable
                 """,
                 BudgetPolicy.HeldReason);
         }
-        using SqliteDatabase reopened = new(Path);
+        using ApplicationRuntime reopened = SqliteDatabase.Open(Path);
         Assert.Equal("task", Query(SqliteBrainStore.NextQueuedEvent));
         Assert.Equal(BudgetPolicy.HeldReason, Query("SELECT reason FROM brain_inbox"));
         Query("UPDATE brain_inbox SET operating_held=1,reason='continue'");
@@ -80,7 +80,7 @@ public sealed class StimulusTests : IDisposable
     [InlineData("uncertain")]
     public void RejectInterest(string state)
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         Assess(store, "a", "release");
         Assert.Equal("staged", Query("SELECT state FROM discovery_items"));
         Query("UPDATE brain_inbox SET state=$value", state);
@@ -92,7 +92,7 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void BackgroundReassessment()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         Assess(store, "a", "release");
         Assess(store, "b", "test");
         Query("UPDATE brain_inbox SET state='handled'");
@@ -123,14 +123,14 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void ReassessAfterDeferral()
     {
-        using (SqliteDatabase store = new(Path))
+        using (ApplicationRuntime store = SqliteDatabase.Open(Path))
         {
             Assess(store, "a", "build");
             Query("UPDATE brain_inbox SET state='deferred'");
             Assess(store, "b", "build", "dormant");
             Query("UPDATE brain_inbox SET state='handled' WHERE event='b'");
         }
-        using SqliteDatabase resumed = new(Path);
+        using ApplicationRuntime resumed = SqliteDatabase.Open(Path);
         Query("UPDATE brain_inbox SET state='handled' WHERE event='a'");
         Assert.Equal(0L, Query("SELECT count(*) FROM discovery_items WHERE state!='done'"));
         for (int i = 0;
@@ -153,7 +153,7 @@ i++)
     [Fact]
     public void YieldAfterLease()
     {
-        using SqliteDatabase store = new(
+        using ApplicationRuntime store = SqliteDatabase.Open(
             Path,
             new ExecutionLimits
             {
@@ -184,7 +184,7 @@ i++)
     [Fact]
     public void ShowOlderSubjects()
     {
-        using SqliteDatabase store = new(Path);
+        using ApplicationRuntime store = SqliteDatabase.Open(Path);
         Query(
             """
             WITH RECURSIVE turns(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM turns WHERE n<15)

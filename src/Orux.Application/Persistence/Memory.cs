@@ -8,7 +8,7 @@ public interface IMemoryReader
 }
 
 /// <summary>Persists notes, revision history and search entries together.</summary>
-public interface IMemoryStore
+public interface IMemoryStore : IMemoryReader
 {
     /// <summary>Loads the current revision or a blank note for a known source run.</summary>
     MemoryNote? Load(string owner, string run);

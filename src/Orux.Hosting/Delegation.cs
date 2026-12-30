@@ -1,6 +1,5 @@
-using Orux.Core;
+using Orux.Application;
 using Orux.Workflows;
-using Orux.Persistence.Sqlite;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Security.Cryptography;
@@ -173,9 +172,6 @@ public sealed partial class Delegation : IDisposable
     }
 
     /// <summary>Records and dispatches an external work request.</summary>
-    public Task StartAsync(SqliteDatabase db, string run, string prompt, CancellationToken ct) =>
-        StartAsync(db.Events, db.ToolOperations, run, prompt, ct);
-
     internal async Task StartAsync(
         EventIngressStore events,
         IResourceUse tools,
@@ -217,9 +213,6 @@ public sealed partial class Delegation : IDisposable
     }
 
     /// <summary>Checks external work and records its latest state.</summary>
-    public Task Poll(SqliteDatabase db, Run run, string id, CancellationToken ct) =>
-        Poll(db.Events, db.Catalog.Secrets, run, id, ct);
-
     internal async Task Poll(
         EventIngressStore events,
         ProtectedValues secrets,

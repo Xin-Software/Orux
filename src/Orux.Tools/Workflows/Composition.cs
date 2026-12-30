@@ -1,5 +1,5 @@
-using Orux.Core;
-
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 namespace Orux.Workflows;
 
 /// <summary>Provides execution identifiers for workflow activities.</summary>

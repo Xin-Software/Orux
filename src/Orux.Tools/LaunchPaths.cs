@@ -1,5 +1,4 @@
-using Orux.Core;
-
+using Orux.Application.Resources;
 namespace Orux.Tools;
 
 public sealed partial record EnvironmentRegistry

@@ -1,7 +1,6 @@
 using static Orux.Application.Exploration.DiscoveryEvents;
 using static Orux.Application.Learning.ReflectionEvidence;
 using System.Text.Json.Nodes;
-using Orux.Core;
 
 namespace Orux.Application.LearningQueries;
 

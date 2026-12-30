@@ -15,9 +15,6 @@ public interface ILedgerConnection : IDisposable, IProjectionScope, IStorageStat
     /// <summary>Gets the aggregate stores that share this ledger.</summary>
     LedgerStorage Writer { get; }
 
-    /// <summary>Gets the transaction boundary shared by all writers.</summary>
-    ILedgerTransaction Transactions { get; }
-
     /// <summary>Checks ownership and prepares the ledger before dispatch starts.</summary>
     void Initialize(
         string? owner,

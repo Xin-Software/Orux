@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ToolCommands;
 
 internal sealed record PublishEnvironmentsCommand(

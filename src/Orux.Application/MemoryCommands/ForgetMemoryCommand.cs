@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.MemoryCommands;
 
 internal sealed record ForgetMemoryCommand(

@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DocumentCommands;
 
 /// <summary>Requests the approve reference operation.</summary>

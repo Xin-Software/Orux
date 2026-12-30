@@ -1,5 +1,4 @@
 using static Orux.Application.Conversations.FocusHistory;
-using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 

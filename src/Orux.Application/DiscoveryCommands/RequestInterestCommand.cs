@@ -1,5 +1,4 @@
 using static Orux.Application.Exploration.DiscoveryEvents;
-using Orux.Core;
 
 namespace Orux.Application.DiscoveryCommands;
 

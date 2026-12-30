@@ -1,6 +1,6 @@
+using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -10,13 +10,13 @@ namespace Orux.Tests;
 public sealed class StoreTests : IDisposable
 {
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory();
-    private readonly SqliteDatabase store;
-    private static List<Decision> Decisions(SqliteDatabase database) =>
+    private readonly ApplicationRuntime store;
+    private static List<Decision> Decisions(ApplicationRuntime database) =>
         database.Queries.Get<InteractionsQuery, List<Decision>>(
             new("owner", null, null)).Require();
 
     /// <summary>Creates an isolated SQLite store for the test.</summary>
-    public StoreTests() => store = new SqliteDatabase(Path.Combine(dir.FullName, "store.db"));
+    public StoreTests() => store = SqliteDatabase.Open(Path.Combine(dir.FullName, "store.db"));
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -64,7 +64,7 @@ public sealed class StoreTests : IDisposable
         // Live environment refresh adds the execution catalog during startup.
         var catalog = new Catalog();
         catalog.Access.RefreshEnvironments = _ => { };
-        using var ledger = new SqliteDatabase(path, catalog: catalog);
+        using var ledger = SqliteDatabase.Open(path, catalog: catalog);
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
@@ -215,7 +215,7 @@ public sealed class StoreTests : IDisposable
     {
         var active = new ActiveRunRegistry();
         using var ledger =
-            new SqliteDatabase(Path.Combine(dir.FullName, "cancel.db"), active: active);
+            SqliteDatabase.Open(Path.Combine(dir.FullName, "cancel.db"), active: active);
         Run run = ledger.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
         ledger.Dispatch.Next();
         using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
@@ -441,7 +441,7 @@ index++)
     [Fact]
     public async Task ConcurrentAttemptsNeverReserveTheSameRemainingCapacity()
     {
-        using var store = new SqliteDatabase(
+        using var store = SqliteDatabase.Open(
             Path.Combine(dir.FullName, "concurrent.db"),
             new ExecutionLimits(CumulativeInput: 65536, ReuseSettledReservations: false));
         string id = store
@@ -498,7 +498,7 @@ index++)
     [InlineData(false)]
     public void EstimateOverrunIsChargedEvenWithoutRefunds(bool reuse)
     {
-        using var db = new SqliteDatabase(
+        using var db = SqliteDatabase.Open(
             Path.Combine(dir.FullName, "estimate.db"),
             new ExecutionLimits(CumulativeInput: 500, ReuseSettledReservations: reuse));
         string id = db.Admit(
@@ -637,9 +637,9 @@ i++)
         string path = Path.Combine(dir.FullName, "replay.db");
         var request = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fp");
         string id;
-        using (var original = new SqliteDatabase(path))
+        using (var original = SqliteDatabase.Open(path))
             id = original.Admit("owner", request).RunId;
-        using var reopened = new SqliteDatabase(path);
+        using var reopened = SqliteDatabase.Open(path);
         Assert.Equal(id, reopened.Admit("owner", request).RunId);
         Submission changed = request with { Fingerprint = "changed" };
         ApiError error = Assert.Throws<ApiError>(() => reopened.Admit("owner", changed));
@@ -652,7 +652,7 @@ i++)
     public void FullDatabasePreservesEarlierAdmissionsAndRejectsPartialWrites()
     {
         using var bounded =
-            new SqliteDatabase(Path.Combine(dir.FullName, "bounded.db"), databaseMiB: 1);
+            SqliteDatabase.Open(Path.Combine(dir.FullName, "bounded.db"), databaseMiB: 1);
         string payload = new string('x', 8192);
         Run? first = null;
         int admitted = 0;
@@ -685,13 +685,13 @@ admitted++)
     public void InstanceRejectsForeignLedgerBeforeDispatch()
     {
         string path = Path.Combine(dir.FullName, "previous.db");
-        using (var prior = new SqliteDatabase(path))
+        using (var prior = SqliteDatabase.Open(path))
             prior.Admit("previous", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
 
         var catalog = new Catalog();
         catalog.Access.Configure("local", null);
-        Assert.Throws<InvalidDataException>(() => new SqliteDatabase(path, catalog: catalog));
-        using var original = new SqliteDatabase(path);
+        Assert.Throws<InvalidDataException>(() => SqliteDatabase.Open(path, catalog: catalog));
+        using var original = SqliteDatabase.Open(path);
         Assert.Equal("queued", original.Admission.List("previous").Single().State);
     }
 
@@ -708,9 +708,9 @@ admitted++)
             null,
             "fingerprint");
         Run initial;
-        using (var first = new SqliteDatabase(path))
+        using (var first = SqliteDatabase.Open(path))
             initial = first.Admit("owner", submitted);
-        using var recovered = new SqliteDatabase(path);
+        using var recovered = SqliteDatabase.Open(path);
         Assert.Equal(initial.RunId, recovered.Admit("owner", submitted).RunId);
         Assert.Equal(initial.RunId, recovered.Dispatch.Next()!.Value.Run.RunId);
         Assert.Null(recovered.Dispatch.Next());
@@ -725,7 +725,7 @@ admitted++)
         firstCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         firstCatalog.SealPolicy(null, new());
         Run run;
-        using (var first = new SqliteDatabase(path, catalog: firstCatalog))
+        using (var first = SqliteDatabase.Open(path, catalog: firstCatalog))
             run =
                 first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
@@ -733,7 +733,7 @@ admitted++)
         nextCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         nextCatalog.AddResource(new("provider", "second", 1, "v1", ""));
         nextCatalog.SealPolicy(null, new());
-        using var recovered = new SqliteDatabase(path, catalog: nextCatalog);
+        using var recovered = SqliteDatabase.Open(path, catalog: nextCatalog);
         Assert.True(recovered.Dispatch.PolicyCurrent(run));
         recovered.Tools.DemandResource(run.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
@@ -753,14 +753,14 @@ admitted++)
         firstCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         firstCatalog.SealPolicy(null, new());
         Run run;
-        using (var first = new SqliteDatabase(path, catalog: firstCatalog))
+        using (var first = SqliteDatabase.Open(path, catalog: firstCatalog))
             run =
                 first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var changedCatalog = new Catalog();
         changedCatalog.AddResource(new("provider", "first", 1, "v2", ""));
         changedCatalog.SealPolicy(null, new());
-        using var recovered = new SqliteDatabase(path, catalog: changedCatalog);
+        using var recovered = SqliteDatabase.Open(path, catalog: changedCatalog);
         Assert.False(recovered.Dispatch.PolicyCurrent(run));
         Assert.Throws<InvalidOperationException>(
             () => recovered.Tools.DemandResource(run.RunId, "provider", "first"));
@@ -775,7 +775,7 @@ admitted++)
         catalog.AddResource(new("provider", "second", 1, "v1", ""));
         catalog.Access.Configure("owner", new HashSet<string> { "provider/first" });
         using var ledger =
-            new SqliteDatabase(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
+            SqliteDatabase.Open(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
         Run run =
             ledger.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
@@ -795,7 +795,7 @@ admitted++)
         originalCatalog.AddResource(new("tool", "first", 1, "v1", ""));
         originalCatalog.SealPolicy(null, new());
         Run run;
-        using (var original = new SqliteDatabase(path, catalog: originalCatalog))
+        using (var original = SqliteDatabase.Open(path, catalog: originalCatalog))
             run =
                 original.Admit(
                     "owner",
@@ -804,7 +804,7 @@ admitted++)
         var changedCatalog = new Catalog();
         changedCatalog.AddResource(new("tool", "first", 1, "v2", ""));
         changedCatalog.SealPolicy(null, new());
-        using var changed = new SqliteDatabase(path, catalog: changedCatalog);
+        using var changed = SqliteDatabase.Open(path, catalog: changedCatalog);
         Assert.False(changed.Dispatch.PolicyCurrent(run));
     }
 
@@ -817,7 +817,7 @@ admitted++)
         originalCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         originalCatalog.SealPolicy(null, new());
         Run run;
-        using (var original = new SqliteDatabase(path, catalog: originalCatalog))
+        using (var original = SqliteDatabase.Open(path, catalog: originalCatalog))
             run =
                 original.Admit(
                     "owner",
@@ -833,13 +833,13 @@ admitted++)
         changedCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         changedCatalog.AddResource(new("provider", "second", 1, "v1", ""));
         changedCatalog.SealPolicy(null, new());
-        using (var changed = new SqliteDatabase(path, catalog: changedCatalog))
+        using (var changed = SqliteDatabase.Open(path, catalog: changedCatalog))
         {
             Assert.False(changed.Dispatch.PolicyCurrent(run));
             Assert.Throws<InvalidOperationException>(
                 () => changed.Tools.DemandResource(run.RunId, "provider", "second"));
         }
-        using (var unchanged = new SqliteDatabase(path, catalog: originalCatalog))
+        using (var unchanged = SqliteDatabase.Open(path, catalog: originalCatalog))
             Assert.False(unchanged.Dispatch.PolicyCurrent(run));
     }
 
@@ -863,7 +863,7 @@ admitted++)
             command.ExecuteNonQuery();
         }
         InvalidDataException error =
-            Assert.Throws<InvalidDataException>(() => new SqliteDatabase(path));
+            Assert.Throws<InvalidDataException>(() => SqliteDatabase.Open(path));
         Assert.Contains("Reset Orux state", error.Message);
     }
 
@@ -871,7 +871,7 @@ admitted++)
     [Fact]
     public void DuplicateLocalCallsShareOneToolBudget()
     {
-        using var db = new SqliteDatabase(
+        using var db = SqliteDatabase.Open(
             Path.Combine(
             dir.FullName,
             "limit.db"),
@@ -922,7 +922,7 @@ admitted++)
     [Fact]
     public void HostsKeepResourcesAndRedactionIsolated()
     {
-        using var other = new SqliteDatabase(Path.Combine(dir.FullName, "other.db"));
+        using var other = SqliteDatabase.Open(Path.Combine(dir.FullName, "other.db"));
         store.Catalog.AddResource(new("test", "private", 1, "v1", ""));
         store.Catalog.Secrets.Register("first-host-secret");
         Assert.Empty(other.Catalog.Resources);

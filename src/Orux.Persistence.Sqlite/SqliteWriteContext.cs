@@ -1,3 +1,4 @@
+using Xin.Libs.Results;
 using Dapper;
 using Microsoft.Data.Sqlite;
 
@@ -5,6 +6,12 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteWriteContext : LedgerStorage
 {
+    public override Result<T> ExecuteCommand<T>(
+        Func<Result<T>> operation,
+        CancellationToken cancellation,
+        bool recoverable) =>
+        Write(operation, recoverable, result => result.IsSuccess, cancellation);
+
     private readonly SqliteConnection db;
 
     internal SqliteWriteContext(SqliteConnection connection)
@@ -38,7 +45,6 @@ internal sealed class SqliteWriteContext : LedgerStorage
     public override SqliteExecutionStore Execution { get; }
     public override SqliteGrantStore Grant { get; }
     public override SqliteMemoryStore Memory { get; }
-    public override IMemoryReader Notes => Memory;
     public override SqlitePromiseStore Promise { get; }
     public override SqliteRelationshipStore Relationship { get; }
     public override SqliteSessionStore Session { get; }
@@ -80,13 +86,6 @@ internal sealed class SqliteWriteContext : LedgerStorage
 
     // Only for database-local changes or effects already covered by a durable journal.
     internal T WriteRecoverable<T>(Func<T> operation) => Write(operation, true);
-
-    internal T Write<T>(
-        Func<T> operation,
-        Func<T, bool> accept,
-        CancellationToken cancellation,
-        bool recoverable) =>
-        Write(operation, recoverable, accept, cancellation);
 
     private T Write<T>(
         Func<T> operation,
@@ -164,7 +163,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
                 // A failed rollback cannot confirm the outcome, even for a local operation.
                 throw new AggregateException(error, rollback);
             }
-            throw new Orux.Core.WriteRolledBackException(error);
+            throw new Orux.Application.Ports.WriteRolledBackException(error);
         }
     }
 

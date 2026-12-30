@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Records;
 
 /// <summary>Provides ledger execution records operations.</summary>

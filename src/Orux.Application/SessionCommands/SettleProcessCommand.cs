@@ -1,5 +1,4 @@
 using static Orux.Application.ToolExecution.ToolOperations;
-using Orux.Core;
 
 namespace Orux.Application.SessionCommands;
 

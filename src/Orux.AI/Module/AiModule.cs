@@ -1,5 +1,6 @@
+using Orux.Application.Brain;
+using Orux.Application.Resources;
 using System.Text.Json;
-using Orux.Core;
 using Orux.Workflows;
 
 namespace Orux.AI;

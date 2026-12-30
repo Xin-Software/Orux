@@ -1,4 +1,4 @@
-using Orux.Core;
+using Orux.Application.Resources;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

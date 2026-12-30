@@ -1,7 +1,7 @@
+using Orux.Application;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Orux.Core;
 
 namespace Orux.AI;
 

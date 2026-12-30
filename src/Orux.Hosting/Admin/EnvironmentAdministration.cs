@@ -248,6 +248,6 @@ internal static partial class Administration
         string relative,
         string option) =>
         shared.Count < 16
-        && Core.EnvironmentPolicy.ValidLocation(relative)
+        && Application.Resources.EnvironmentPolicy.ValidLocation(relative)
         && shared.TryAdd(relative, option == "--share-write" ? "write" : "read");
 }

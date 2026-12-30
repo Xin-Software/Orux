@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.RunQueries;
 
 internal sealed record ExternalInputTargetQuery(

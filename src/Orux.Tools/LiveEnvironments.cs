@@ -1,6 +1,6 @@
+using Orux.Application.Resources;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
-using Orux.Core;
 
 namespace Orux.Tools;
 

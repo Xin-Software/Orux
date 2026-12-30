@@ -1,6 +1,9 @@
+using Orux.Application;
+using Orux.Application.Ports;
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Orux.Core;
 using Orux.Workflows;
 
 namespace Orux.AI;

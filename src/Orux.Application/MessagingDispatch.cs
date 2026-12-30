@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 
 namespace Orux.Application;
 
@@ -38,7 +37,7 @@ internal sealed class ScopedCommandBus(IServiceScopeFactory scopes) : ICommandBu
         using IServiceScope scope = scopes.CreateScope();
         IServiceProvider services = scope.ServiceProvider;
         if (command is IRecoverableCommand)
-            services.GetRequiredService<LedgerUnitOfWork>().Recoverable = true;
+            services.GetRequiredService<CommandUnitOfWork>().Recoverable = true;
         CommandBus bus = services.GetRequiredService<CommandBus>();
         return await bus.SendAsync<TCommand, T>(command, cancellationToken).ConfigureAwait(false);
     }
@@ -66,8 +65,8 @@ internal sealed class ScopedQueryBus(IServiceScopeFactory scopes) : IQueryBus
     }
 }
 
-internal sealed class LedgerUnitOfWork(
-    ILedgerTransaction transaction, IUnitOfWorkExecutionContext context) : IUnitOfWork
+internal sealed class CommandUnitOfWork(
+    ICommandTransaction transaction, IUnitOfWorkExecutionContext context) : IUnitOfWork
 {
     internal bool Recoverable { get; set; }
 
@@ -79,7 +78,7 @@ internal sealed class LedgerUnitOfWork(
         using IDisposable depth = context.Enter();
         try
         {
-            return Task.FromResult(transaction.Execute(
+            return Task.FromResult(transaction.ExecuteCommand(
                 () => operation(cancellationToken).GetAwaiter().GetResult(),
                 cancellationToken,
                 Recoverable));

@@ -31,9 +31,9 @@ public sealed class AdministrationPipelineTests : IDisposable
     [Fact]
     public void ProviderRemovalWaitsForIdleWork()
     {
-        var catalog = new Orux.Core.Catalog();
+        var catalog = new Orux.Application.Resources.Catalog();
         catalog.AddResource(new("provider", "example", 1, "v1", ""));
-        using var db = new SqliteDatabase(PathName, catalog: catalog);
+        using var db = SqliteDatabase.Open(PathName, catalog: catalog);
         Orux.Contracts.Run run = db.Admit(
             Protocol.Owner,
             new("echo", "orux-echo-v1", "hi", "key", null, "fp"));

@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Sessions.SessionOperations;
 
 namespace Orux.Application.Sessions;

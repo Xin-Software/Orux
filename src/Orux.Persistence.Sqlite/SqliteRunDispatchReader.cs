@@ -1,4 +1,3 @@
-
 namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SqliteRunReader

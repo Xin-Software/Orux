@@ -40,7 +40,7 @@ internal sealed partial class SqliteWorkflowStore
     public int StagePublication(
         DefinitionFile file,
         WorkflowDraft draft,
-        Orux.Core.ManagedPublication publication) =>
+        Orux.Application.Workflows.ManagedPublication publication) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO pending_publications(id, version, previous, revision, design,

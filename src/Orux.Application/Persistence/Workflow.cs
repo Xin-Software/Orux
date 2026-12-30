@@ -77,7 +77,7 @@ public interface IWorkflowStore : IWorkflowReader
     int StagePublication(
         DefinitionFile file,
         WorkflowDraft draft,
-        Orux.Core.ManagedPublication publication);
+        Orux.Application.Workflows.ManagedPublication publication);
     /// <summary>Complete audit.</summary>
     void CompleteAudit(string fileId);
 

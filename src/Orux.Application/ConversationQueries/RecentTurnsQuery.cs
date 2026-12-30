@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ConversationQueries;
 
 /// <summary>Requests recent turns data.</summary>

@@ -1,4 +1,5 @@
-using Orux.Core;
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;

@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.SessionQueries;
 
 internal sealed record AllowsModelQuery(string Run, string Alias)

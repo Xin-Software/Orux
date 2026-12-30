@@ -1,6 +1,5 @@
 using static Orux.Application.Exploration.DiscoveryEvents;
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Application.Documents;
 

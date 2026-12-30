@@ -15,9 +15,8 @@ The base and AI executables share the HTTP and RPC host, workflow runtime and a 
 | Project | Responsibility |
 | --- | --- |
 | Orux.Domain | Aggregates, value types, validation, state transitions and domain events. |
-| Orux.Contracts | Response types and read projections, including sessions, documents, grants, usage and execution records. |
-| Orux.Core | Shared runtime interfaces, resource metadata, catalog, schemas and workflow authoring types. |
-| Orux.Application | Requests, handlers, reader and store interfaces, buses and transactional event dispatch. |
+| Orux.Contracts | Request and response types and read projections, including sessions, documents, grants, usage and execution records. |
+| Orux.Application | Handlers, buses, runtime interfaces, catalog, schemas, workflow design and transactional event dispatch. |
 | Orux.Tools | Workflow scheduling, module activity registration, local workspace tools, MXC execution and containment. |
 | Orux.Persistence.Sqlite | SQLite connections, schema, transactions, aggregate persistence and Dapper projections. |
 | Orux.Service | Base executable without AI SDK dependencies. |
@@ -158,12 +157,12 @@ Application handlers never receive a database connection.
 
 `SqliteLedger` owns the connection and checks the schema.
 Hosting selects the modules and supplies their configuration. Each project registers its own services.
-Core registers the catalog, profiles and active runs. Tools registers workflow execution.
+Hosting registers the catalog, profiles and active runs. Tools registers workflow execution.
 SQLite registers a ledger factory. Application registers handlers, stores and buses for the selected ledger.
-Hosting connects these registrations in `SqliteDatabase`. Production assemblies use public contracts.
+`SqliteDatabase.Open` connects an `ApplicationRuntime` to the SQLite connection. Production assemblies use public contracts.
 Only the test assembly can access internals.
-Each database owns a service provider. It creates one instance of each runtime service on demand.
-`RuntimeRegistration` lists shared services. Hosts resolve those instances from the database and keep their own message pipeline.
+Each application runtime owns a service provider. It creates one instance of each runtime service on demand.
+`RuntimeRegistration` lists shared services. Hosts resolve those instances from the runtime and keep their own message pipeline.
 Separate databases never share runtime instances. Keep the runtime dependency graph acyclic.
 Inject each service directly. Extract a shared operation when two services need each other.
 For example, checkout and workflow services signal the dispatcher through `RunSignals`.
@@ -172,11 +171,11 @@ Keep the connection, storage container and service provider in startup code.
 Use `ILedgerSynchronization` for operations that must serialize several calls, including commands.
 Use `ITransactionPreview` for validation that checks tentative changes inside a command.
 Routes and activities receive buses and the runtime contracts they need.
-Embedded callers can use `SqliteDatabase.Commands` and `SqliteDatabase.Queries` directly.
+Embedded callers can use `ApplicationRuntime.Commands` and `ApplicationRuntime.Queries` directly.
 Disposing a host provider must leave the database connection available to embedded callers.
 Register discovery dispatch, brain guidance, shell requests, credentials and managed publications independently.
 Keep scheduling and workflow execution contracts separate from client requests.
-Dispose the database after its handlers finish.
+Dispose the runtime after its handlers finish.
 
 ### Application behaviour
 
@@ -208,7 +207,9 @@ exists, the offline lock protects the configuration change. SQLite cannot roll b
 
 ### Command and query dispatch
 
-Register a singleton `SqliteDatabase` and call `services.AddOruxApplication()` for embedded use.
+For embedded use, open the runtime with `using var runtime = SqliteDatabase.Open(path);`.
+To extend the pipeline, call `services.AddSingleton(runtime).AddOruxApplication();`.
+SQLite supplies the same writer for aggregate changes and the command transaction.
 Registration discovers handlers in Orux.Application. Each request has one handler.
 Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.
 Use the request and handler contracts from `Xin.Libs.Framework`.

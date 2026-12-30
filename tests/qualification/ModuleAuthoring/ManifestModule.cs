@@ -1,4 +1,4 @@
-using Orux.Core;
+using Orux.Application.Resources;
 using Orux.Workflows;
 using System.ComponentModel.DataAnnotations;
 

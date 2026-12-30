@@ -1,9 +1,8 @@
+using Orux.Application.Resources;
 using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Application;
-using Orux.Persistence.Sqlite;
 using Orux.Workflows;
 
 namespace Qualification;
@@ -17,13 +16,13 @@ internal sealed class SessionCrash(string point) : IOruxModule
         Catalog catalog,
         string stateDirectory,
         IConfiguration config) => services.AddHostedService(sp =>
-             new Probe(sp.GetRequiredService<SqliteDatabase>(), point));
+             new Probe(sp.GetRequiredService<ApplicationRuntime>(), point));
 
     public void RegisterActivities(ActivityRegistry registry)
     {
     }
 
-    private sealed class Probe(SqliteDatabase store, string point) : IHostedService
+    private sealed class Probe(ApplicationRuntime store, string point) : IHostedService
     {
         private static void Crash()
         {
@@ -34,7 +33,7 @@ internal sealed class SessionCrash(string point) : IOruxModule
         public Task StartAsync(CancellationToken cancellationToken)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var ledger = (ILedgerConnection)typeof(Orux.Application.ApplicationLedger)
+            var ledger = (ILedgerConnection)typeof(Orux.Application.ApplicationRuntime)
                 .GetField("storage", flags)!.GetValue(store)!;
             var db = (SqliteConnection)ledger.GetType().GetField("db", flags)!.GetValue(ledger)!;
             db.CreateFunction(

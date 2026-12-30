@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.SessionCommands;
 
 /// <summary>Selects the default session.</summary>

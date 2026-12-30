@@ -9,12 +9,12 @@ from scripts.lint import quality
 class ArchitectureTests(unittest.TestCase):
     def test_supported_edges(self):
         for module, dependency in [
-            ("Orux.Core", "System.Text.Json"),
-            ("Orux.Application", "Orux.Core"),
+            ("Orux.Application", "System.Text.Json"),
             ("Orux.Application", "Orux.Domain"),
             ("Orux.Application", "Orux.Contracts"),
             ("Orux.Persistence.Sqlite", "Orux.Application"),
-            ("Orux.Tools", "Orux.Core"),
+            ("Orux.Tools", "Orux.Application"),
+            ("Orux.Tools", "Orux.Contracts"),
             ("Orux.AI", "Orux.Hosting"),
             ("Orux.AI", "Microsoft.Extensions.AI"),
             ("Orux.Hosting", "Microsoft.Data.Sqlite"),
@@ -32,20 +32,21 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_forbidden_edges(self):
         for module, dependency in [
-            ("Orux.Domain", "Orux.Core"),
+            ("Orux.Domain", "Orux.Application"),
             ("Orux.Domain", "Orux.Contracts"),
             ("Orux.Contracts", "Orux.Domain"),
             ("Orux.Contracts", "Dapper"),
             ("Orux.Persistence.Sqlite", "Orux.Hosting"),
-            ("Orux.Core", "Orux.Hosting"),
+            ("Orux.Application", "Orux.Hosting"),
+            ("Orux.Application", "Orux.Tools"),
             ("Orux.Application", "Orux.Persistence.Sqlite"),
             ("Orux.Application", "Microsoft.Data.Sqlite"),
-            ("Orux.Core", "Microsoft.Mxc.Sdk"),
+            ("Orux.Application", "Microsoft.Mxc.Sdk"),
             ("Orux.AI", "Elsa.Workflows"),
             ("Orux.Tools", "Orux.Elsa"),
             ("Orux.Tools", "Dapper"),
-            ("Orux.Core", "Elsa.Workflows.Core"),
-            ("Orux.Core", "Microsoft.AspNetCore.Http"),
+            ("Orux.Application", "Elsa.Workflows.Core"),
+            ("Orux.Application", "Microsoft.AspNetCore.Http"),
             ("Orux.Tools", "Orux.Persistence.Sqlite"),
             ("Orux.Tools", "Microsoft.Data.Sqlite.Core"),
             ("Orux.Hosting", "Elsa.Persistence.Dapper"),
@@ -59,7 +60,7 @@ class ArchitectureTests(unittest.TestCase):
                 self.assertIn(dependency, message)
 
     def test_assembly_friendship(self):
-        path = Path("src/Orux.Core/Orux.Core.csproj")
+        path = Path("src/Orux.Application/Orux.Application.csproj")
         def errors(friend):
             source = f'<Project><InternalsVisibleTo Include="{friend}" /></Project>'
             return list(quality.project_checks(path, source))
@@ -81,7 +82,7 @@ class ArchitectureTests(unittest.TestCase):
         ]:
             with self.subTest(tag=tag):
                 self.assertTrue(list(quality.project_checks(
-                    Path("src/Orux.Core/Orux.Core.csproj"), f"<Project>{tag}</Project>"
+                    Path("src/Orux.Application/Orux.Application.csproj"), f"<Project>{tag}</Project>"
                 )))
 
     @staticmethod
@@ -120,8 +121,8 @@ class ArchitectureTests(unittest.TestCase):
     def test_evaluated_inputs(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            project = Path("src/Orux.Core/Orux.Core.csproj")
-            (folder / "Orux.Core.txt").write_text("reference|Microsoft.Data.Sqlite\n")
+            project = Path("src/Orux.Application/Orux.Application.csproj")
+            (folder / "Orux.Application.txt").write_text("reference|Microsoft.Data.Sqlite\n")
             errors = list(quality.compilation_checks([project], [Path("Hidden.g.cs")], folder))
             for expected in ("Microsoft.Data.Sqlite", "SonarAnalyzer.CSharp", "Orux.Lint",
                              "SonarLint.xml", "Include this source", "Rename owned source"):

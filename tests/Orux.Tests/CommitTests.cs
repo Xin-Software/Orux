@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 

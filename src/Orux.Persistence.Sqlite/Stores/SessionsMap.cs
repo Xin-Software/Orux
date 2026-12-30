@@ -1,5 +1,4 @@
-using Orux.Core;
-
+using Orux.Application.Resources;
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Sessions")]

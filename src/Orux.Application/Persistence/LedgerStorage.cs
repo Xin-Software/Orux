@@ -2,8 +2,15 @@ namespace Orux.Application.Persistence;
 
 /// <summary>Groups the storage contracts that share one transaction and change tracker.</summary>
 public abstract class LedgerStorage :
-    IExecutionChanges, ICommitActions, ILedgerSynchronization, ITransactionPreview
+    IExecutionChanges, ICommitActions, ILedgerSynchronization, ITransactionPreview,
+    ICommandTransaction
 {
+    /// <inheritdoc />
+    public abstract Result<T> ExecuteCommand<T>(
+        Func<Result<T>> operation,
+        CancellationToken cancellation,
+        bool recoverable);
+
     /// <summary>Gets the brain.</summary>
     public abstract IBrainStore Brain { get; }
     /// <summary>Gets the checkpoint.</summary>
@@ -24,8 +31,6 @@ public abstract class LedgerStorage :
     public abstract IGrantStore Grant { get; }
     /// <summary>Gets the memory.</summary>
     public abstract IMemoryStore Memory { get; }
-    /// <summary>Gets the visible operator notes.</summary>
-    public abstract IMemoryReader Notes { get; }
     /// <summary>Gets the promise.</summary>
     public abstract IPromiseStore Promise { get; }
     /// <summary>Gets the relationship.</summary>

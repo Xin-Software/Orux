@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Orux.Core;
 namespace Orux.Application.ResourceQueries;
 
 /// <summary>Reads model evidence.</summary>

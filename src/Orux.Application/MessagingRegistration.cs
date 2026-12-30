@@ -14,8 +14,8 @@ internal static class MessagingRegistration
         services.AddSingleton<IQueryBus, ScopedQueryBus>();
         services.AddScoped<CommandBus>();
         services.AddScoped<QueryBus>();
-        services.AddScoped<LedgerUnitOfWork>();
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<LedgerUnitOfWork>());
+        services.AddScoped<CommandUnitOfWork>();
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<CommandUnitOfWork>());
         services.AddScoped<IUnitOfWorkExecutionContext, UnitOfWorkExecutionContext>();
         services.AddScoped<IEventSink, EventSink>();
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(UnitOfWorkMiddleware<,>));

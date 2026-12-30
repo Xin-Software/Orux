@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.SessionQueries;
 
 /// <summary>Lists sessions for an owner.</summary>

@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using Orux.Core;
 using Orux.Hosting;
 using System.Globalization;
 using Xunit;
@@ -19,7 +18,7 @@ public sealed class EventIngressTests
         var body = new MeasuredBody(data);
         EventIngress ingress = new("source", [], null);
         ApiError error = await Assert.ThrowsAsync<ApiError>(
-            () => ingress.Receive(Context(body), null!));
+            () => ingress.ReceiveVerified(Context(body), null!));
         Assert.Equal(413, error.Status);
         Assert.Equal("event_too_large", error.Message);
         Assert.True(body.BytesRead > BodyLimit);
@@ -33,7 +32,7 @@ public sealed class EventIngressTests
         var body = new MeasuredBody(new byte[64 * 1024]);
         EventIngress ingress = new("source", [], null);
         ApiError error = await Assert.ThrowsAsync<ApiError>(
-            () => ingress.Receive(Context(body, BodyLimit + 1), null!));
+            () => ingress.ReceiveVerified(Context(body, BodyLimit + 1), null!));
         Assert.Equal(413, error.Status);
         Assert.Equal("event_too_large", error.Message);
         Assert.Equal(0, body.BytesRead);
@@ -46,7 +45,7 @@ public sealed class EventIngressTests
         var body = new MeasuredBody(new byte[BodyLimit]);
         EventIngress ingress = new("source", [], null);
         ApiError error = await Assert.ThrowsAsync<ApiError>(
-            () => ingress.Receive(Context(body, BodyLimit), null!));
+            () => ingress.ReceiveVerified(Context(body, BodyLimit), null!));
         Assert.Equal(401, error.Status);
         Assert.Equal("invalid_signature", error.Message);
         Assert.Equal(BodyLimit, body.BytesRead);

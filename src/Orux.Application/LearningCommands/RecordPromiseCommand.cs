@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.LearningCommands;
 
 /// <summary>Requests the record promise operation.</summary>

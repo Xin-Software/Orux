@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DocumentQueries;
 
 /// <summary>Requests document type data.</summary>

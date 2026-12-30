@@ -1,5 +1,4 @@
-using Orux.Core;
-using Orux.Persistence.Sqlite;
+using Orux.Application;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -9,9 +8,6 @@ namespace Orux.Hosting;
 public sealed partial class Delegation
 {
     /// <summary>Submits a response to the current external checkpoint.</summary>
-    public Task<IResult> Respond(HttpContext ctx, SqliteDatabase db, string id) =>
-        Respond(ctx, db.Events, db.Catalog.Secrets, id);
-
     internal async Task<IResult> Respond(
         HttpContext ctx,
         EventIngressStore events,
@@ -81,9 +77,6 @@ public sealed partial class Delegation
     }
 
     /// <summary>Submits a cancellation for the external run.</summary>
-    public Task<IResult> Cancel(HttpContext ctx, SqliteDatabase db, string id) =>
-        Cancel(ctx, db.Events, id);
-
     internal async Task<IResult> Cancel(HttpContext ctx, EventIngressStore events, string id)
     {
         if (contract.Cancel == null)

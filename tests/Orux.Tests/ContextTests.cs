@@ -1,8 +1,8 @@
+using Orux.Application;
 using System.ClientModel.Primitives;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Orux.AI;
-using Orux.Core;
 using Xunit;
 
 namespace Orux.Tests;

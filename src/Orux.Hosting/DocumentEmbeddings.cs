@@ -1,7 +1,6 @@
 using Orux.Application;
 using System.Text.Json;
 using Orux.Persistence.Sqlite;
-using Orux.Core;
 
 namespace Orux.Hosting;
 

@@ -34,7 +34,7 @@ internal sealed partial class SqliteGrantStore(SqliteWriteContext db)
     : IGrantStore;
 
 internal sealed partial class SqliteMemoryStore(SqliteWriteContext db)
-    : IMemoryStore, IMemoryReader;
+    : IMemoryStore;
 
 internal sealed partial class SqlitePromiseStore(SqliteWriteContext db)
     : IPromiseStore;

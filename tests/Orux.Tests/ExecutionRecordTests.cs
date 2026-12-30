@@ -1,6 +1,6 @@
+using Orux.Application;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -12,10 +12,10 @@ public sealed class ExecutionRecordTests : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
     /// <inheritdoc />
     public void Dispose() => directory.Delete(true);
-    private SqliteDatabase Store(bool capture = true) => new(
+    private ApplicationRuntime Store(bool capture = true) => SqliteDatabase.Open(
         Path.Combine(directory.FullName, "records.db"),
         captureEvidence: capture);
-    private static string Admit(SqliteDatabase store, string key = "key")
+    private static string Admit(ApplicationRuntime store, string key = "key")
     {
         Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
         store.Dispatch.Next();
@@ -26,7 +26,7 @@ public sealed class ExecutionRecordTests : IDisposable
     [Fact]
     public void ResumeUpdatesOneOccurrenceWithoutClaimingSuccessfulSubstantiveExecution()
     {
-        using SqliteDatabase store = Store();
+        using ApplicationRuntime store = Store();
         string run = Admit(store);
         store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
         store.Records.RecordActivity(run, "activity", "occurrence", "activity.waiting", 2);
@@ -68,7 +68,7 @@ public sealed class ExecutionRecordTests : IDisposable
     [Fact]
     public void OccurrenceQueriesAreBoundedAndOwnerScoped()
     {
-        using SqliteDatabase store = Store();
+        using ApplicationRuntime store = Store();
         string run = Admit(store);
         for (int i = 0;
 i < 4;
@@ -94,7 +94,7 @@ i++)
     [Fact]
     public void DispatchedOperationIsUnsettledUntilItsOutcomeIsKnown()
     {
-        using SqliteDatabase store = Store(false);
+        using ApplicationRuntime store = Store(false);
         string run = Admit(store);
         string call = store.Tools.BeginLocalCall(run, "fixture");
         store.Tools.LocalIntent(run, call);
@@ -115,7 +115,7 @@ i++)
     [Fact]
     public void EvidenceDistinguishesNullMissingRedactionAndDisabledCapture()
     {
-        using (SqliteDatabase store = Store())
+        using (ApplicationRuntime store = Store())
         {
             string run = Admit(store);
             store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
@@ -147,7 +147,7 @@ i++)
                     "input",
                     "input").Availability);
         }
-        using SqliteDatabase without = Store(false);
+        using ApplicationRuntime without = Store(false);
         string next = Admit(without, "other");
         without.Records.RecordActivity(next, "activity", "other", "activity.started");
         without.Blocks.VisitOutput("other", "false");
@@ -161,7 +161,7 @@ i++)
     [Fact]
     public void PrefixChangesIncludeRemovedToolsAndRevisedSchemas()
     {
-        using SqliteDatabase store = Store(false);
+        using ApplicationRuntime store = Store(false);
         string run = Admit(store);
         void Record(params PromptPart[] parts)
         {
@@ -190,7 +190,7 @@ i++)
     [Fact]
     public void ModelEvidenceIsBoundedRedactedAndIndependentOfAccounting()
     {
-        using SqliteDatabase store = Store();
+        using ApplicationRuntime store = Store();
         string run = Admit(store);
         store.Catalog.Secrets.Register("secret-with-\"-quote");
         string attempt = store.Accounting.Reserve(
@@ -235,7 +235,7 @@ i++)
     {
         string run;
         long revision;
-        using (SqliteDatabase store = Store())
+        using (ApplicationRuntime store = Store())
         {
             run = Admit(store);
             revision = store.Records.RecordChange("owner", run).Revision;
@@ -243,7 +243,7 @@ i++)
             Assert.Equal(revision + 1, store.Records.RecordChange("owner", run).Revision);
             Assert.Throws<ApiError>(() => store.Records.RecordChange("other", run));
         }
-        using SqliteDatabase reopened = Store();
+        using ApplicationRuntime reopened = Store();
         Assert.True(reopened.Records.RecordChange("owner", run).Revision >= revision + 1);
         Assert.Single(reopened.Records.Occurrences("owner", run).Items);
     }
@@ -252,7 +252,7 @@ i++)
     [Fact]
     public void ActivityEvidenceRedactsEscapedSecretsBeforeStorage()
     {
-        using SqliteDatabase store = Store();
+        using ApplicationRuntime store = Store();
         string run = Admit(store);
         store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
         store.Catalog.Secrets.Register("quote-\"-secret");
@@ -275,7 +275,7 @@ i++)
     [Fact]
     public void ToolAdmissionCapturesItsOwningModelAttemptWithoutPromptEvidence()
     {
-        using SqliteDatabase store = Store(false);
+        using ApplicationRuntime store = Store(false);
         string run = Admit(store);
         store.Records.RecordActivity(run, "agent", "owner-occurrence", "activity.started");
         store.Catalog.CurrentBlock.Value = (run, "agent", "owner-occurrence");
@@ -326,7 +326,7 @@ i++)
         string body = JsonSerializer.Serialize(text);
         string first;
         string second;
-        using (SqliteDatabase store = Store())
+        using (ApplicationRuntime store = Store())
         {
             first = Admit(store);
             store.Records.RecordActivity(first, "activity", "one", "activity.started");
@@ -349,7 +349,7 @@ i++)
             store.Blocks.VisitOutput("other", body);
             Assert.Equal(2, PayloadCount(db));
         }
-        using SqliteDatabase reopened = Store();
+        using ApplicationRuntime reopened = Store();
         using SqliteConnection check = OpenRecords();
         reopened.Blocks.ExpireEvidence("owner", first);
         Assert.Equal(1, PayloadCount(check));
@@ -368,7 +368,7 @@ i++)
     [Fact]
     public void PayloadSharingUsesCapturedBytesOnly()
     {
-        using SqliteDatabase store = Store();
+        using ApplicationRuntime store = Store();
         using SqliteConnection db = OpenRecords();
         string run = Admit(store);
         store.Records.RecordActivity(run, "activity", "visit", "activity.started");
@@ -394,13 +394,13 @@ i++)
     public void InlineEvidenceSurvivesRestart()
     {
         string run;
-        using (SqliteDatabase store = Store())
+        using (ApplicationRuntime store = Store())
         {
             run = Admit(store);
             store.Records.RecordActivity(run, "activity", "legacy", "activity.started");
             store.Blocks.VisitOutput("legacy", "42");
         }
-        using SqliteDatabase reopened = Store();
+        using ApplicationRuntime reopened = Store();
         ValueEvidence value =
             reopened.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
         Assert.Equal(42, value.Value!.Value.GetInt32());

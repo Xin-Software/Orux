@@ -20,14 +20,14 @@ public sealed class CommandPipelineTests
     [Fact]
     public async Task SharedBusesPreserveResults()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
         Run run = (await commands.SendAsync<AdmitRun, Run>(Request)).Require();
         Result<Run> hidden = await queries.GetAsync<GetRunQuery, Run>(new("other", run.RunId));
         Assert.True(hidden.IsFailure);
-        Orux.Core.ApiError error = Assert.Throws<Orux.Core.ApiError>(() => hidden.Require());
+        ApiError error = Assert.Throws<ApiError>(() => hidden.Require());
         Assert.Equal(404, error.Status);
         Assert.Equal("unknown_run", error.Message);
         Result<Run?> missing = await queries.GetAsync<FindPriorRunQuery, Run?>(
@@ -40,7 +40,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void ConcurrentRetriesProduceOneEvent()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
         using ServiceProvider services = Register(db, probe);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
@@ -56,7 +56,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void RejectedCommandDoesNotReserveTheKey()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         var probe = new Probe();
         using ServiceProvider services = Register(db, probe);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
@@ -77,7 +77,7 @@ public sealed class CommandPipelineTests
     [InlineData("cancel")]
     public async Task FailedEventLeavesNoRun(string mode)
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using var cancellation = new CancellationTokenSource();
         var probe = new Probe { Mode = mode, Cancel = cancellation.Cancel };
         using ServiceProvider services = Register(db, probe);
@@ -123,7 +123,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerHandlersReturnExpectedFailures()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
@@ -144,7 +144,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerCommandRollsBackOnMiddlewareFailure()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         var registrations = new ServiceCollection();
         registrations.AddSingleton(db);
         registrations.AddOruxApplication();
@@ -180,7 +180,7 @@ public sealed class CommandPipelineTests
     [Fact]
     public void LedgerRequestsResolveOnce()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         using IServiceScope scope = services.CreateScope();
         using ServiceProvider offline = AdministrationScope.Open(null, () => { });
@@ -216,15 +216,15 @@ public sealed class CommandPipelineTests
         [
             typeof(ICommandBus), typeof(IQueryBus), typeof(IServiceProvider),
             typeof(IServiceScopeFactory), typeof(IUnitOfWork),
-        typeof(ILedgerTransaction), typeof(IEventHandler),
+            typeof(ICommandTransaction), typeof(IEventHandler),
             typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IEventHandler<>),
-            typeof(ICommand<>), typeof(LedgerStorage),
+            typeof(ICommand<>), typeof(LedgerStorage), typeof(ApplicationRuntime),
         ];
         bool Forbidden(Type type) => forbidden.Contains(type)
             || type.IsGenericType && (forbidden.Contains(type.GetGenericTypeDefinition())
                 || type.GenericTypeArguments.Any(Forbidden));
         Assert.DoesNotContain(typeof(SqliteWriteContext).Assembly.GetTypes(), IsHandler);
-        Assert.DoesNotContain(typeof(SqliteDatabase).Assembly.GetTypes(), IsHandler);
+        Assert.DoesNotContain(typeof(HostApplication).Assembly.GetTypes(), IsHandler);
         IEnumerable<Type> types = typeof(AdmitRun).Assembly.GetTypes();
         foreach (Type type in types.Where(IsHandler))
         {
@@ -242,7 +242,7 @@ public sealed class CommandPipelineTests
             || i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>)
             || i.GetGenericTypeDefinition() == typeof(IEventHandler<>)));
 
-    private static ServiceProvider Register(SqliteDatabase db, Probe probe)
+    private static ServiceProvider Register(ApplicationRuntime db, Probe probe)
     {
         var registrations = new ServiceCollection();
         registrations.AddSingleton(db);

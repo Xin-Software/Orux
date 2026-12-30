@@ -1,6 +1,7 @@
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 using System.Text.Json;
-using Orux.Core;
-using static Orux.Core.WorkflowDesign;
+using static Orux.Application.Workflows.WorkflowDesign;
 using static Orux.Workflows.WorkflowDefinitionFiles;
 
 namespace Orux.Workflows;

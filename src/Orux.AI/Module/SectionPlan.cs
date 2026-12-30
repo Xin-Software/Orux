@@ -1,7 +1,7 @@
+using Orux.Application.Brain;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
-using Orux.Core;
 
 namespace Orux.AI;
 

@@ -1,9 +1,9 @@
+using Orux.Application.Brain;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Orux.AI;
-using Orux.Core;
 
 Console.WriteLine(
     JsonSerializer.Serialize(

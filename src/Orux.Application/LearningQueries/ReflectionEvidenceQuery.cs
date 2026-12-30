@@ -1,6 +1,5 @@
 using static Orux.Application.Conversations.FocusHistory;
 using static Orux.Application.Learning.ReflectionEvidence;
-using Orux.Core;
 
 namespace Orux.Application.LearningQueries;
 

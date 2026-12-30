@@ -1,6 +1,6 @@
+using Orux.Application.Resources;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Orux.Core;
 using Orux.Workflows;
 
 namespace Orux.Tools;

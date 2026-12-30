@@ -1,5 +1,4 @@
 using static Orux.Application.Records.ExecutionRecords;
-using Orux.Core;
 namespace Orux.Application.ExecutionQueries;
 
 /// <summary>Reads executions.</summary>

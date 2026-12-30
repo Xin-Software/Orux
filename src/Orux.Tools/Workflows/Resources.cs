@@ -1,5 +1,5 @@
-using Orux.Core;
-
+using Orux.Application.Ports;
+using Orux.Application.Resources;
 namespace Orux.Workflows;
 
 /// <summary>Reads a registered skill and records its use by the workflow.</summary>

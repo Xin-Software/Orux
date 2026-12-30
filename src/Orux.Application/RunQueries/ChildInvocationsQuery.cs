@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Records.ExecutionRecords;
 
 namespace Orux.Application.RunQueries;

@@ -42,4 +42,7 @@ global using Orux.Contracts.Projections;
 global using Orux.Domain;
 global using Xin.Libs.Framework;
 global using Xin.Libs.Results;
-global using Decision = Orux.Core.Decision;
+global using Decision = Orux.Contracts.Decision;
+global using Orux.Application.Ports;
+global using Orux.Application.Workflows;
+global using Orux.Application.Resources;

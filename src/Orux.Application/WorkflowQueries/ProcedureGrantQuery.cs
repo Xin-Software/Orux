@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowQueries;
 
 /// <summary>Requests procedure grant data.</summary>

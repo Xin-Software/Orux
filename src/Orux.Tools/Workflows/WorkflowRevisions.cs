@@ -1,5 +1,6 @@
+using Orux.Application.Resources;
+using Orux.Application.Workflows;
 using static Orux.Workflows.WorkflowDefinitionFiles;
-using Orux.Core;
 
 namespace Orux.Workflows;
 

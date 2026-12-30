@@ -2,7 +2,6 @@ using static Orux.Application.Conversations.FocusHistory;
 using static Orux.Application.Exploration.DiscoveryEvents;
 using System.Text.Json.Nodes;
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Application.Learning;
 

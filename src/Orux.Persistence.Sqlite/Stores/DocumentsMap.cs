@@ -1,7 +1,7 @@
+using Orux.Application.Resources;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 

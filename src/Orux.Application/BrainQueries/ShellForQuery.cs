@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainQueries;
 
 internal sealed record ShellForQuery(string Run)

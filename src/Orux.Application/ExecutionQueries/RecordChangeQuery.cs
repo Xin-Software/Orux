@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ExecutionQueries;
 
 /// <summary>Reads record change.</summary>

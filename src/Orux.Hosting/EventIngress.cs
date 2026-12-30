@@ -1,5 +1,4 @@
-using Orux.Core;
-using Orux.Persistence.Sqlite;
+using Orux.Application;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,9 +12,6 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
     private const int MaxBodyBytes = 16384;
 
     /// <summary>Authenticates and routes a supported external event.</summary>
-    public Task<IResult> Receive(HttpContext context, SqliteDatabase store) =>
-        ReceiveVerified(context, () => (store.Events, store.Catalog.Secrets));
-
     internal async Task<IResult> ReceiveVerified(
         HttpContext context,
         Func<(EventIngressStore Events, ProtectedValues Values)> resolve)

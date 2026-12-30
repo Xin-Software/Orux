@@ -1,6 +1,6 @@
+using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -25,7 +25,7 @@ public sealed class InvocationTests : IDisposable
             "Done",
             System.Text.Json.JsonSerializer.SerializeToElement(
             new { type = "string" }))]);
-    private readonly SqliteDatabase store;
+    private readonly ApplicationRuntime store;
     private readonly Run parent;
 
     /// <summary>Creates the catalog and run store used by the invocation tests.</summary>
@@ -33,7 +33,7 @@ public sealed class InvocationTests : IDisposable
     {
         var catalog = new Catalog();
         catalog.RegisterCallable(target);
-        store = new SqliteDatabase(
+        store = SqliteDatabase.Open(
             Path.Combine(directory.FullName, "orux.db"),
             new ExecutionLimits(Calls: 2, CumulativeInput: 65536),
             catalog: catalog);
@@ -59,7 +59,7 @@ public sealed class InvocationTests : IDisposable
         };
         catalog.RegisterCallable(childTarget);
         catalog.AddResource(new("provider", "first", 1, "v1", ""));
-        using var ledger = new SqliteDatabase(
+        using var ledger = SqliteDatabase.Open(
             Path.Combine(directory.FullName, "providers.db"),
             catalog: catalog);
         ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));

@@ -34,3 +34,6 @@ global using Orux.Application.SessionCommands;
 global using Orux.Application.ToolQueries;
 global using Orux.Application.ResourceCommands;
 global using Orux.Application.ExecutionCommands;
+global using Orux.Application.Ports;
+global using Orux.Application.Workflows;
+global using Orux.Application.Resources;

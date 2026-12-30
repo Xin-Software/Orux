@@ -1,8 +1,9 @@
+using Orux.Application.Ports;
+using Orux.Application.Resources;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
-using Orux.Core;
 
 namespace Orux.Tools;
 

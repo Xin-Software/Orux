@@ -1,6 +1,6 @@
+using Orux.Application.Resources;
 using System.Security.Cryptography;
 using Microsoft.Mxc.Sdk.V1;
-using Orux.Core;
 
 namespace Orux.Tools;
 

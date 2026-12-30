@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.DocumentQueries;
 
 /// <summary>Requests find notes data.</summary>

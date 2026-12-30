@@ -21,3 +21,6 @@ global using Orux.Application.RunQueries;
 global using Orux.Application.Persistence;
 global using Xin.Libs.Framework;
 global using static Orux.Application.LedgerRequests;
+global using Orux.Application.Ports;
+global using Orux.Application.Workflows;
+global using Orux.Application.Resources;

@@ -1,9 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Orux.Application;
 
-public abstract partial class ApplicationLedger
+public sealed partial class ApplicationRuntime
 {
     // A host provider must never dispose the database connection when it releases a reader.
     private readonly ConnectionReads readScope;
@@ -18,7 +17,7 @@ public abstract partial class ApplicationLedger
         public StoragePages Read() => connection.Read();
     }
 
-    private static class ReaderRegistration<TLedger> where TLedger : ApplicationLedger
+    private static class ReaderRegistration
     {
         internal static void Register(IServiceCollection services)
         {
@@ -28,7 +27,7 @@ public abstract partial class ApplicationLedger
             Add<ILedgerSynchronization>(services, db => db.storage.Writer);
             Add<ITransactionPreview>(services, db => db.storage.Writer);
             Add<ICommitActions>(services, db => db.storage.Writer);
-            Add<IMemoryReader>(services, db => db.storage.Writer.Notes);
+            Add<IMemoryReader>(services, db => db.storage.Writer.Memory);
             Add<IBrainReader>(services, db => db.storage.Writer.Brain);
             Add<ICheckpointReader>(services, db => db.storage.Writer.Checkpoint);
             Add<IContextReader>(services, db => db.storage.Writer.Context);
@@ -45,9 +44,5 @@ public abstract partial class ApplicationLedger
             Add<IUsageReader>(services, db => db.storage.Writer.Usage);
             Add<IWorkflowReader>(services, db => db.storage.Writer.Workflow);
         }
-
-        private static void Add<T>(IServiceCollection services, Func<TLedger, T> resolve)
-            where T : class =>
-            services.TryAddSingleton(sp => resolve(sp.GetRequiredService<TLedger>()));
     }
 }

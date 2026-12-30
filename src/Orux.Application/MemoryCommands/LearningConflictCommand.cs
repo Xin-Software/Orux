@@ -1,5 +1,4 @@
 using static Orux.Application.Recall.EvidenceSelection;
-using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
 

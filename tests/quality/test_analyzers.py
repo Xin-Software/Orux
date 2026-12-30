@@ -174,7 +174,7 @@ class AnalyzerTests(unittest.TestCase):
                 "class Tool { void M(Orux.Application.ToolExecution.ToolOperations t)"
                 " => t.SettleProcess(); }"
             ),
-            "Workflow": "class Tool { void M(Orux.Core.IRunAdmission a) => a.Admit(); }",
+            "Workflow": "class Tool { void M(Orux.Application.Ports.IRunAdmission a) => a.Admit(); }",
             "Elsa": "class Tool { void M(Elsa.Workflows.IWorkflowClient c) => c.RunInstanceAsync(); }",
         }
         log = self.build(cases, contracts="""
@@ -184,7 +184,7 @@ class AnalyzerTests(unittest.TestCase):
                 namespace Orux.Application.ToolExecution {
                     class ToolOperations { public void SettleProcess() {} }
                 }
-                namespace Orux.Core { interface IRunAdmission { void Admit(); } }
+                namespace Orux.Application.Ports { interface IRunAdmission { void Admit(); } }
                 namespace Elsa.Workflows { interface IWorkflowClient { void RunInstanceAsync(); } }
             """, success=False)
         for name in cases:

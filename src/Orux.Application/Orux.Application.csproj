@@ -5,7 +5,6 @@
     <ProjectReference Include="../../libs/Xin.Libs/src/Xin.Libs.Results/Xin.Libs.Results.csproj" />
     <ProjectReference Include="../Orux.Domain/Orux.Domain.csproj" />
     <ProjectReference Include="../Orux.Contracts/Orux.Contracts.csproj" />
-    <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <InternalsVisibleTo Include="Orux.Tests" />
   </ItemGroup>

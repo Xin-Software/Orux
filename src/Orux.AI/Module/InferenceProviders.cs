@@ -1,10 +1,11 @@
+using Orux.Application;
+using Orux.Application.Resources;
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using OpenAI;
-using Orux.Core;
 
 namespace Orux.AI;
 

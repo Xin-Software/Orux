@@ -1,15 +1,13 @@
-using Orux.Core;
-
 namespace Orux.Application;
 
 /// <summary>Preserves the HTTP status and public error code of a rejected request.</summary>
 public sealed record RequestError(int Status, string Code) : Error(Code);
 
 /// <summary>Commits accepted results and rolls back failures and exceptions.</summary>
-public interface ILedgerTransaction
+public interface ICommandTransaction
 {
     /// <summary>Runs a synchronous operation under the ledger writer lock.</summary>
-    Result<T> Execute<T>(
+    Result<T> ExecuteCommand<T>(
         Func<Result<T>> operation,
         CancellationToken cancellation,
         bool recoverable);

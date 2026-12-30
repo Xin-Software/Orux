@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ResourceQueries;
 
 /// <summary>Reads metrics.</summary>

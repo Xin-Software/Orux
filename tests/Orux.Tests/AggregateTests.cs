@@ -2,7 +2,6 @@ using Xin.Libs.Results;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Core;
 using Orux.Domain;
 using Orux.Hosting;
 using Orux.Persistence.Sqlite;
@@ -140,13 +139,13 @@ public sealed class AggregateTests
     [Fact]
     public void ProjectionsRejectWrites()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication()
             .BuildServiceProvider();
         IProjectionScope reads = services.GetRequiredService<IProjectionScope>();
-        ILedgerTransaction writes = services.GetRequiredService<ILedgerTransaction>();
-        Result<int> Write() => writes.Execute(() => Result<int>.Success(1), default, false);
+        ICommandTransaction writes = services.GetRequiredService<ICommandTransaction>();
+        Result<int> Write() => writes.ExecuteCommand(() => Result<int>.Success(1), default, false);
         Assert.Throws<InvalidOperationException>(() => reads.Read(() => reads.Read(Write)));
         Assert.True(Write().IsSuccess);
     }
@@ -155,7 +154,7 @@ public sealed class AggregateTests
     [Fact]
     public void ReadersShareTheLedger()
     {
-        using var db = new SqliteDatabase(":memory:");
+        using var db = SqliteDatabase.Open(":memory:");
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication()
             .BuildServiceProvider();
@@ -173,9 +172,9 @@ public sealed class AggregateTests
             foreach (Type reader in type.GetInterfaces())
                 Assert.Same(service, services.GetRequiredService(reader));
         }
-        Assert.Same(storage.Memory, storage.Notes);
-        Assert.DoesNotContain(typeof(Catalog).Assembly.GetTypes(), type =>
-            type.Namespace == "Orux.Core.Storage");
+        Assert.Same(storage.Memory, services.GetRequiredService<IMemoryReader>());
+        Assert.Same(storage, services.GetRequiredService<ICommandTransaction>());
+        Assert.NotEqual(typeof(Catalog).Assembly, storage.GetType().Assembly);
     }
 
     /// <summary>Limits automatic retries and rejects replay after a durable effect.</summary>

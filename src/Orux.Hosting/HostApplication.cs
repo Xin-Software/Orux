@@ -1,3 +1,4 @@
+using Orux.Application.RunManagement;
 using Orux.Application;
 using Microsoft.Extensions.Primitives;
 using Orux.Application.Administration;
@@ -7,11 +8,11 @@ using System.Text.Json;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
-using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Tools;
 using Orux.Workflows;
-using Resource = Orux.Core.Resource;
+using Resource = Orux.Application.Resources.Resource;
+using Metric = Orux.Contracts.Metric;
 
 namespace Orux.Hosting;
 
@@ -110,7 +111,7 @@ file static class HostConfiguration
             throw new InvalidDataException("Execution slots must be between one and eight");
         builder.Services.AddWorkflowConcurrency(slots);
         Catalog catalog = capabilities ?? new Catalog();
-        builder.Services.AddOruxCore(catalog);
+        builder.Services.AddOruxCatalog(catalog);
         catalog.Access.Configure(Protocol.Owner, resourceGrants);
         builder.Logging.SetMinimumLevel(
             Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true));
@@ -470,7 +471,7 @@ internal static class HostStorage
         int databaseMiB = int.Parse(config["ORUX_DATABASE_MIB"] ?? "512");
         builder.Services.AddOruxSqlite(Path.Combine(directory, "orux.db"), databaseMiB);
         builder.Services.AddSingleton(
-            sp => new SqliteDatabase(
+            sp => SqliteDatabase.Open(
                 sp.GetRequiredService<SqliteStorage>(),
                 limits,
                 catalog,
@@ -740,7 +741,7 @@ internal static class MetricRoutes
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (IQueryBus queries, string id) => queries.Get<MetricsQuery, List<Orux.Core.Metric>>(
+            (IQueryBus queries, string id) => queries.Get<MetricsQuery, List<Metric>>(
                 new(Protocol.Owner, id)).Require());
         app.MapPost(
             "/v1/runs/{id}/metrics",
@@ -757,7 +758,7 @@ internal static class MetricRoutes
                     || !v.TryGetDouble(out double value)
                 )
                     throw new ApiError(422, "invalid_metric");
-                return commands.Send<RecordMetricCommand, Orux.Core.Metric>(
+                return commands.Send<RecordMetricCommand, Metric>(
                     new(
                         Protocol.Owner,
                         id,

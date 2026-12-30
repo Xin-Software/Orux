@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowCommands;
 
 /// <summary>Expires stored evidence.</summary>

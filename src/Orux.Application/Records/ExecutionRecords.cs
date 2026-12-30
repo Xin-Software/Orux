@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.Records;
 
 internal sealed partial class ExecutionRecords

@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
-using Orux.Core;
 using Orux.Hosting;
 using System.Net;
 using System.Net.Http.Headers;

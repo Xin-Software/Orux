@@ -1,7 +1,7 @@
+using Orux.Application.Workflows;
 using Orux.Workflows;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Orux.Core;
 
 namespace Orux.AI;
 
