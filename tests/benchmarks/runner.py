@@ -120,14 +120,14 @@ def session(arm, live, role=ROLE):
             yield probe, api
 
 
-def ask(state, arm, prompt, index, row, *, thread=None):
+def ask(state, arm, prompt, index, row, *, conversation=None):
     probe, api = state
     probe.reset_turn()
     probe.usage.clear()
     probe.tools.clear()
     started = time.monotonic()
     if api:
-        receipt = response(api, thread or f"session-{index}", f"case-{index}", prompt)
+        receipt = response(api, conversation or f"session-{index}", f"case-{index}", prompt)
         if probe.decision_version:
             native.observe(api, receipt["runId"], probe, row)
         probe.check()
@@ -140,7 +140,10 @@ def ask(state, arm, prompt, index, row, *, thread=None):
                 "invalid_attention_output", "invalid_model_output") else "unhandled"
         answer = (receipt.get("reply") or "") if receipt["state"] == "handled" else ""
         if arm == "discovery":
+            before = len(probe.usage)
             row["queued"] = len(drain(api, probe))
+            row["discoveryCalls"] = len(probe.usage) - before
+            row["discoveryTokens"] = sum(u.get("total_tokens", 0) for u in probe.usage[before:])
             probe.check()
             if probe.capacity:
                 raise RuntimeError("Discovery capacity")

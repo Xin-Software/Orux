@@ -2,7 +2,6 @@ name: Host Reasoning Gym
 on:
   push:
     branches: [experiment/public-brain-benchmarks]
-    paths: [.github/workflows/public-reasoning.yml]
   workflow_dispatch:
     inputs:
       profile:
@@ -13,7 +12,9 @@ permissions:
   contents: read
 jobs:
   sample:
-    if: github.ref == 'refs/heads/experiment/public-brain-benchmarks'
+    if: >-
+      github.ref == 'refs/heads/experiment/public-brain-benchmarks' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[host-gym]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -42,11 +43,12 @@ jobs:
         run: |
           python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
           dotnet build src/Orux.AI
-          python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm direct
+          python tests/benchmarks/test_benchmarks.py
       - name: Prepare Host
         run: |
           python tests/live_shell_probe.py
           bash tests/prepare_live_host.sh
+          ORUX_TEST_DEDICATED_HOST=1 python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm fresh >/dev/null
       - name: Evaluate
         env:
           ORUX_TEST_DEDICATED_HOST: "1"

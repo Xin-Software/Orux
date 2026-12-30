@@ -2,7 +2,6 @@ name: Decide integration
 on:
   push:
     branches: [experiment/decide-generalisation]
-    paths: [.github/workflows/decide-checks.yml, 'tests/benchmarks/**', tests/learning_loop.py]
   workflow_dispatch:
     inputs:
       live:
@@ -33,20 +32,27 @@ jobs:
         run: |
           python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
           dotnet build src/Orux.AI
-          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective
+          python tests/benchmarks/test_benchmarks.py
+          set -eo pipefail
+          python tests/benchmarks/gym_run.py --model gpt-6-luna --family course_schedule --arm fresh decide selective | tee paired.log
           python tests/benchmarks/decision_cases.py --model gpt-6-luna
   paired:
-    if: github.event_name == 'workflow_dispatch' && inputs.live
+    if: >-
+      github.ref == 'refs/heads/experiment/decide-generalisation' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.live) ||
+       (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[host-decide]')))
     needs: checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
         model: [gpt-6-luna, gpt-6-sol]
+        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic, operational]
     env:
+      FAMILY: ${{ matrix.family }}
       MODEL: ${{ matrix.model }}
-      PROFILE: ${{ inputs.profile }}
+      PROFILE: ${{ inputs.profile || 'quick' }}
       PYTHONHASHSEED: "0"
     steps:
       - uses: actions/checkout@v4
@@ -73,12 +79,19 @@ jobs:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
         run: |
           set -eo pipefail
-          python tests/benchmarks/decision_cases.py --live --model "$MODEL" | tee operational.log
-          python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$PROFILE" --arm fresh decide selective | tee paired.log
+          if [[ "$FAMILY" == operational ]]; then
+            python tests/benchmarks/decision_cases.py --live --model "$MODEL" | tee operational.log
+          else
+            python tests/benchmarks/gym_run.py --live --model "$MODEL" --profile "$PROFILE" \
+              --family "$FAMILY" --arm fresh decide selective | tee paired.log
+            python tests/benchmarks/report.py paired.log --profile "$PROFILE" --models "$MODEL" \
+              --families "$FAMILY" --arms fresh decide selective --control fresh | tee comparison.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: decisions-${{ matrix.model }}
+          name: decisions-${{ matrix.model }}-${{ matrix.family }}
           path: |
+            comparison.log
             operational.log
             paired.log

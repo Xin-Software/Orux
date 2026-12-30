@@ -51,7 +51,8 @@ def install(api, arm):
     invoke["routes"][0]["to"] = "keepAdvice"
     graph["data"]["variables"].append(dict(name="advice", scope="run", schema=dict(type="string"), initialValue=""))
     keep = dict(row("keepAdvice", "Set variable", "", [route("done", "Done", "joinAdvice")]),
-                op="set", variable="advice", value=ref("ports.recommend." + port))
+                op="set", variable="advice", value=dict(kind="template",
+                value="\nOptional advisory evidence only: {{ports.recommend." + port + "}}"))
     graph["rows"].extend([invoke, returns[-1], keep,
                          row("joinAdvice", "Merge", "", [route("done", "Done", "context")])])
     rows["orient"]["routes"][0]["to"] = "recommend"
@@ -63,7 +64,7 @@ def install(api, arm):
                  route("false", "False", "recommend")]), op="equals",
                  value=ref("ports.classify.done"), right=dict(kind="literal", value="DIRECT"))])
     rows["context"]["value"]["properties"]["message"] = dict(kind="template",
-        value="{{ports.orient.done}}\nOptional advisory evidence only: {{vars.advice}}")
+        value="{{ports.orient.done}}{{vars.advice}}")
     coordinator = publish(api, graph, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=coordinator)
     return revision

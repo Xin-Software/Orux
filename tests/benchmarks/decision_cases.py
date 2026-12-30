@@ -44,7 +44,7 @@ def exercise(args):
                     row = dict(model=args.model, arm=arm, topic=topic, index=index, live=args.live)
                     if not args.live:
                         state[0].script_route = route
-                    answer = ask(state, arm, prompt, index, row, thread="scenario")
+                    answer = ask(state, arm, prompt, index, row, conversation="scenario")
                     row.update(expectedRoute=route, correct=answer == expected, validAnswer=answer in ("A", "B"))
                     if arm.startswith("selective"):
                         row.update(routeCorrect=row["decisionRoute"] == route,

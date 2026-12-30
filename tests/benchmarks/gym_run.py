@@ -35,6 +35,8 @@ def run(args, family, arm, repeat):
         if not fresh:
             state = stack.enter_context(session(arm, args.live))
         for index, entry, data in cases(family, args.profile):
+            if index < args.start or (args.stop is not None and index >= args.stop):
+                continue
             row = dict(model=args.model, family=family, arm=arm, index=index, repeat=repeat,
                        profile=args.profile, live=args.live, seed=PROFILES[args.profile][0])
             prompt = entry["question"] + "\nReturn only the answer in the requested format."
@@ -56,8 +58,15 @@ if __name__ == "__main__":
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
     parser.add_argument("--arm", choices=ARMS + native.ARMS, nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--stop", type=int)
     parser.add_argument("--live", action="store_true")
     args = parser.parse_args()
+    size = PROFILES[args.profile][1]
+    if not 0 <= args.start < (args.stop if args.stop is not None else size) <= size:
+        parser.error("Invalid question range.")
+    if args.start and set(args.arm) - {"direct", "fresh", "review", "decide", "selective"}:
+        parser.error("Replay each stateful sequence from the beginning.")
     configure(args)
     for family in args.family:
         for repeat in range(PROFILES[args.profile][2]):
