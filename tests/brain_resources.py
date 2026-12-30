@@ -210,14 +210,25 @@ def inspect_pressure(root):
         config["DOTNET_GCHighMemPercent"] = "1"
         with host(root, True, configuration=config) as api:
             api("brain/setup", profile="none", model="check", identity="Atlas", instructions="Answer.")
+            # The progress tool samples the GC after the prompt is built. Establish pressure
+            # before the measured turns so that the first collection cannot race the prompt.
+            for index in range(12):
+                send(api, f"warmup-{index}", "warmup", "Check memory.")
+                memory = probes["operator"][1]["runtime"]["lastCollection"]
+                if memory and memory["loadBytes"] >= memory["highLoadBytes"] > 0:
+                    break
+            else:
+                raise AssertionError(f"Could not establish memory pressure: {memory}")
+            probes.clear()
+            baseline = len(messages)
             api("brain/discovery-install", intake="automatic")
             assert send(api, "routine", "same", "Hi")["reply"] == "OK"
-            assert len(messages) == 1
+            assert len(messages) - baseline == 1
             api("brain/send", eventId="question", conversationId="work", text="Check", remember=True)
             foreground = wait(api, "work", "question")
             api("brain/discovery-control", action="resume")
             until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
-            assert len(messages) == 6
+            assert len(messages) - baseline == 6
             assert probes["operator"][1]["progress"]["runId"] == foreground["runId"]
             for stage, layer in [("operator", "foreground"), ("discovery", "discovery")]:
                 turn, value = probes[stage]
@@ -230,8 +241,8 @@ def inspect_pressure(root):
                 assert value["pressure"]["storage"]["allocatedPages"] > 0
                 assert value["runtime"]["processors"] > 0
                 memory = value["runtime"]["lastCollection"]
-                if memory and memory["loadBytes"] >= memory["highLoadBytes"] > 0:
-                    assert "memory" in turn["runtimePressure"]
+                assert memory and memory["loadBytes"] >= memory["highLoadBytes"] > 0, memory
+                assert "memory" in turn["runtimePressure"]
             assert not probes["discovery"][1]["progress"]["commands"]
             effort = probes["discovery"][0]["originEffort"]
             assert effort["inputTokens"] == 30 and effort["outputTokens"] == 18, effort
