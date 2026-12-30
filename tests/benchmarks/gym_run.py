@@ -3,8 +3,11 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import math
+import time
 import reasoning_gym
 from runner import ARMS, MODELS, ask, configure, emit, session
+
+from managed import managed
 
 FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
             "calendar_arithmetic", "rotten_oranges", "color_cube_rotation", "basic_arithmetic")
@@ -31,7 +34,9 @@ def grade(data, entry, answer):
 
 def run(args, family, arm, repeat):
     with ExitStack() as stack:
-        if arm != "fresh":
+        if arm == "managed":
+            agent, api = stack.enter_context(managed(args.live))
+        elif arm != "fresh":
             state = stack.enter_context(session(arm, args.live))
         for index, entry, data in cases(family, args.profile):
             if index < args.start or (args.stop is not None and index >= args.stop):
@@ -42,7 +47,13 @@ def run(args, family, arm, repeat):
             with ExitStack() as single:
                 if arm == "fresh":
                     state = single.enter_context(session(arm, args.live))
-                answer = ask(state, arm, prompt, index, row)
+                if arm == "managed":
+                    start = time.monotonic()
+                    answer = agent.answer(api, prompt, row)
+                    row.update(seconds=round(time.monotonic() - start, 3), transport="responses",
+                               promptHash=hashlib.sha256(prompt.encode()).hexdigest())
+                else:
+                    answer = ask(state, arm, prompt, index, row)
             if "draft" in row:
                 row["first"] = grade(data, entry, row.pop("draft"))
             row.update(score=grade(data, entry, answer), empty=not answer,
@@ -55,7 +66,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--arm", choices=ARMS, nargs="+", default=ARMS)
+    parser.add_argument("--arm", choices=(*ARMS, "managed"), nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--stop", type=int)
@@ -64,7 +75,7 @@ if __name__ == "__main__":
     size = PROFILES[args.profile][1]
     if not 0 <= args.start < (args.stop if args.stop is not None else size) <= size:
         parser.error("Invalid question range.")
-    if args.start and set(args.arm) - {"direct", "fresh", "review"}:
+    if args.start and set(args.arm) - {"direct", "fresh", "review", "managed"}:
         parser.error("Replay each stateful sequence from the beginning.")
     configure(args)
     for family in args.family:

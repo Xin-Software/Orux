@@ -1,7 +1,7 @@
 name: Host Reasoning Gym
 on:
   push:
-    branches: [experiment/public-brain-benchmarks]
+    branches: [experiment/public-brain-benchmarks, experiment/managed-agent-baseline]
   workflow_dispatch:
     inputs:
       profile:
@@ -13,6 +13,7 @@ permissions:
 jobs:
   sample:
     if: >-
+      (github.ref == 'refs/heads/experiment/managed-agent-baseline' && startsWith(github.event.head_commit.message, '[managed-gym]')) ||
       github.ref == 'refs/heads/experiment/public-brain-benchmarks' &&
       (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[host-gym]'))
     runs-on: ubuntu-24.04
@@ -48,7 +49,8 @@ jobs:
         run: |
           python tests/live_shell_probe.py
           bash tests/prepare_live_host.sh
-          ORUX_TEST_DEDICATED_HOST=1 python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm fresh >/dev/null
+          python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm managed > scripted.log
+          test "$(grep -c '"status":"completed"' scripted.log)" -eq 3
       - name: Evaluate
         env:
           ORUX_TEST_DEDICATED_HOST: "1"
@@ -58,6 +60,11 @@ jobs:
           run_suite() {
             python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
           }
+          if [[ "$GITHUB_REF_NAME" == experiment/managed-agent-baseline ]]; then
+            run_suite --profile quick --arm managed | tee quick.log
+            run_suite --profile full --arm managed | tee full.log
+            exit 0
+          fi
           run_suite --profile "$PROFILE" | tee "$PROFILE.log"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             run_suite --profile full --arm direct fresh | tee full.log
