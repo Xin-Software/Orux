@@ -13,6 +13,8 @@ case "$mode" in
         dotnet test tests/Orux.Tests --no-build
         ;;
     full)
+        # Use the shared formatter and analyzer profile for all Orux projects.
+        python3 scripts/lint.py
         ./scripts/qualify-frameworks.sh
         ./scripts/test-services.sh
         ;;
@@ -74,9 +76,6 @@ if [[ "$(uname -s)" == Linux && "$EUID" != 0 ]]; then
 fi
 python3 tests/brain_evaluation.py --scripted
 python3 tests/qualification/ModuleAuthoring/verify.py
-# The design-time formatter needs the same switch diagnostic suppressor as lint.
-dotnet build lint/Orux.Lint.csproj
-dotnet format Orux.slnx --no-restore --verify-no-changes --severity warn
 python3 tests/administration.py
 python3 tests/registered_tools.py
 ./orux/check.sh
