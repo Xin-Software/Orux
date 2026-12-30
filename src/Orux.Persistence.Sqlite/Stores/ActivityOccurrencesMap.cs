@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("ActivityOccurrences")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteActivityStore
 {
     public List<string> ExecutionPressureActivityOccurrences(string run) =>
         db.Query<string>(

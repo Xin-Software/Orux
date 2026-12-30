@@ -5,7 +5,9 @@ namespace Orux.Application.Accounting;
 internal sealed class UsageAdmission(
     IDiscoveryReader discoveryData,
     AccountingReader accountingReader,
-    IExecutionReader executionData,
+    IActivityReader activities,
+    IInvocationReader invocationData,
+    IRunMetadataReader metadata,
     IUsageReader usageData,
     WorkflowPolicyReader workflowReader,
     ExecutionLimits limits)
@@ -23,7 +25,7 @@ internal sealed class UsageAdmission(
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
-            executionData.ReadModelBinding(visit, run);
+            activities.ReadModelBinding(visit, run);
         JsonElement? configuration = binding == null
             ? (JsonElement?)null
             : JsonSerializer.Deserialize<JsonElement>(binding);
@@ -40,13 +42,13 @@ internal sealed class UsageAdmission(
         OutputLimit output,
         bool allowReduction)
     {
-        string root = executionData.BudgetRoot(run);
+        string root = invocationData.BudgetRoot(run);
         if (!workflowReader.InvocationPolicyCurrent(run))
             throw new InvalidOperationException("invocation_authority_changed");
         Usage used = accountingReader.UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
-            executionData.GetStateById(run)) || inputCap < 1
+            metadata.GetStateById(run)) || inputCap < 1
                 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);

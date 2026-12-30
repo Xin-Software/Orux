@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Workflows;
 using System.Text.Json;
 
@@ -30,7 +33,7 @@ public sealed partial class Execution
             return false;
         string[] visits = occurrences.Deserialize<string[]>()!;
         return visits.Length is > 0 and <= 256 && !visits.Any(
-            visit => store.OperationUncertain(run.RunId, visit));
+            visit => queries.OperationUncertain(run.RunId, visit));
     }
 
     private bool BackgroundBookmark(Run run, Bookmark bookmark) =>
@@ -67,7 +70,7 @@ public sealed partial class Execution
         Run run,
         IEnumerable<Bookmark> bookmarks) => bookmarks.Any() && bookmarks.All(b =>
              SettlementBookmark(run, b)) &&
-        !calls.HasUnsettledChildren(run.RunId) && !store.Ambiguous(run.RunId);
+        !calls.HasUnsettledChildren(run.RunId) && !queries.Ambiguous(run.RunId);
 
     private bool MatchCalls(Run run, IEnumerable<Bookmark> bookmarks) =>
         bookmarks.All(b => calls.MatchesBookmark(run.RunId, b.ActivityInstanceId!, b.Id));

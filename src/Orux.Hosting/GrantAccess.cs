@@ -1,4 +1,4 @@
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
@@ -83,10 +83,11 @@ internal static class GrantAccess
         JsonElement data,
         string? key,
         string? fallback,
-        IRunAdmission db)
+        IQueryBus queries,
+        Catalog catalog)
     {
         if (Id(ctx) is not { } id)
-            return Submission.Parse(data, key, fallback, db, Protocol.Owner);
+            return Submission.Parse(data, key, fallback, queries, catalog, Protocol.Owner);
         if (data.TryGetProperty("sessionId", out _) || Fields.Text(data, "workflow", 128) == null)
             throw new ApiError(403, "forbidden");
         string version = Fields.Text(data, "workflowVersion", 128)
@@ -94,7 +95,7 @@ internal static class GrantAccess
         if (!ctx.WebSockets.IsWebSocketRequest)
             _ = ctx.RequestServices.GetRequiredService<ICommandBus>().Send<CheckGrantCommand, Unit>(
                 new CheckGrantCommand(id, "run/submit", version)).Require();
-        return Submission.ParseForGrant(data, key, db, Protocol.Owner, id);
+        return Submission.ParseForGrant(data, key, queries, catalog, Protocol.Owner, id);
     }
 
     internal static object Manage(

@@ -3,12 +3,13 @@ using static Orux.Application.Recall.EvidenceSelection;
 using System.Text.Json;
 using static Orux.Application.Learning.BeliefRevision;
 using static Orux.Application.Brain.BrainInbox;
-using static Orux.Application.RunManagement.RunDispatch;
+using static Orux.Application.Runs.RunFacts;
 
 namespace Orux.Application.Brain;
 
 internal sealed class BrainStimulusReader(
-    IExecutionReader executionData,
+    IRunMetadataReader metadata,
+    IWorkflowStateReader workflowData,
     IPromiseReader promiseData,
     ConversationAttentionReader attentionReader,
     BeliefRevisionReader beliefRevisionReader)
@@ -19,7 +20,7 @@ internal sealed class BrainStimulusReader(
             return null;
         using JsonDocument data = JsonDocument.Parse(item.Text);
         string run = data.RootElement.GetProperty("runId").GetString()!;
-        return executionData.CurrentWork(
+        return metadata.CurrentWork(
                    run,
                    data.RootElement.GetProperty("interactionId").GetString())
                        .Select(row => new CurrentWorkflow(run, row.State, row.Pending))
@@ -99,6 +100,6 @@ internal sealed class BrainStimulusReader(
     }
     internal OutstandingWork OutstandingWork(string thread) => new(
         promiseData.OutstandingObligations(thread, 8),
-        executionData.OutstandingWork(thread)
+        workflowData.OutstandingWork(thread)
             .Select(row => new DelegatedWorkflow(row.Id, row.State)).ToList());
 }

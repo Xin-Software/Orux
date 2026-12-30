@@ -1,7 +1,7 @@
 namespace Orux.Application.Accounting;
 
 internal sealed class RequestWindow(
-    IExecutionStore executionData,
+    IActivityStore activities,
     IUsageStore usageData)
 {
     // Update the current activity in the admission transaction. No prompt text is required.
@@ -13,7 +13,7 @@ internal sealed class RequestWindow(
                 System.Text.Json.JsonSerializer.Serialize(report));
         if (visit == null || output.Context is not { } context)
             return;
-        executionData.RecordWindow(
+        activities.RecordWindow(
             run,
             visit,
             attempt,

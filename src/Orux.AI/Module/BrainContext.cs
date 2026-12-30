@@ -1,3 +1,6 @@
+using Orux.Application.Resources.Commands;
+using Orux.Application.Accounting;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Brain;
 using Orux.Application.Ports;
@@ -96,7 +99,7 @@ i++)
             return combined;
         JsonElement reduced = JsonSerializer.SerializeToElement(
             new { messages = messages.Where((_, i) => !omitted.Contains(i)) });
-        c.GetRequiredService<IResourceAccounting>().RecordCompaction(
+        c.GetRequiredService<ICommandBus>().RecordCompaction(
             c.ExecutionRunId(),
             omitted.Count,
             before,

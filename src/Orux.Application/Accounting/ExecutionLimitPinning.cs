@@ -1,11 +1,11 @@
 namespace Orux.Application.Accounting;
 
 internal sealed class ExecutionLimitPinning(
-    IExecutionStore executionData,
+    IRunMetadataStore metadata,
     ExecutionLimits Limits)
 {
     internal void PinExecutionLimits(string run) =>
-        executionData.PinExecutionLimits(
+        metadata.PinExecutionLimits(
                                 run,
                                 Limits.Calls,
                                 Limits.Tools,

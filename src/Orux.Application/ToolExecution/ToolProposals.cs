@@ -6,7 +6,8 @@ using static Orux.Application.ToolExecution.ToolOperations;
 namespace Orux.Application.ToolExecution;
 
 internal sealed class ToolProposals(
-    IQueryBus queries,
+    ResourceAccessReader resources,
+    WorkspaceAccessReader workspaces,
     EnvironmentSelection environmentSelection)
 {
     internal (string Proposal, string Digest) ToolProposal(
@@ -15,8 +16,7 @@ internal sealed class ToolProposals(
         Resource tool,
         JsonElement arguments)
     {
-        _ = queries.Get<DemandResourceQuery, Unit>(
-            new(run, tool.Type, tool.Id)).Require();
+        _ = resources.Read(new(run, tool.Type, tool.Id));
         ToolDescriptor descriptor = (ToolDescriptor)tool.Capabilities!;
         if (descriptor.Workspace == "environment")
         {
@@ -41,8 +41,7 @@ internal sealed class ToolProposals(
         string? workspace =
             descriptor.Workspace == "none"
                 ? null
-                : queries.Get<SelectedWorkspaceQuery, string>(
-                    new(run, descriptor.Workspace == "write")).Require();
+                : workspaces.Read(new(run, descriptor.Workspace == "write"));
         string proposal = JsonSerializer.Serialize(
             new
             {

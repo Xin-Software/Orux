@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Ports;
 using Orux.Application.Workflows;
 using System.Text.Json;
@@ -86,7 +89,7 @@ internal static class WorkflowCancellation
             context.GetProperty<string>(
             "operationVisits") ?? "[]")!;
         if (visits.Length == 0 || visits.Any(
-            visit => context.GetRequiredService<IRunDispatch>().OperationUncertain(
+            visit => context.GetRequiredService<IQueryBus>().OperationUncertain(
             context.ExecutionRunId(),
             visit)))
             throw new InvalidOperationException("Cancellation has not safely settled.");
@@ -170,6 +173,6 @@ internal static class WorkflowCancellation
                 c => !ancestors.Contains(c.Id) && Unsettled(c)) &&
             !context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
                 context.ExecutionRunId()) &&
-            !context.GetRequiredService<IRunDispatch>().Ambiguous(context.ExecutionRunId());
+            !context.GetRequiredService<IQueryBus>().Ambiguous(context.ExecutionRunId());
     }
 }

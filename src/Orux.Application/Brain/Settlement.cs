@@ -1,7 +1,7 @@
 using System.Text.Json;
 using static Orux.Application.Learning.BeliefRevision;
 using static Orux.Application.Brain.BrainInbox;
-using static Orux.Application.RunManagement.RunDispatch;
+using static Orux.Application.Runs.RunFacts;
 
 namespace Orux.Application.Brain;
 
@@ -9,7 +9,6 @@ internal sealed class Settlement(
     IBrainStore brainData,
     ICommandBus commands,
     IQueryBus queries,
-    IRunAdmission runs,
     ProcedureAuthority learning,
     ExecutionLimits limits,
     DecisionRecovery decisionRecovery,
@@ -17,7 +16,7 @@ internal sealed class Settlement(
 {
     internal bool SettleBrain(BrainReceipt pending)
     {
-        Run run = runs.Get("local", pending.RunId!);
+        Run run = queries.Get<GetRunQuery, Run>(new("local", pending.RunId!)).Require();
         if (!IsTerminal(run.State) || learning.PublishingProcedure(run.RunId))
             return false;
         if (!queries.Get<GrantCurrentQuery, bool>(

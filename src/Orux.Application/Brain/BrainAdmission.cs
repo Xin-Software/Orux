@@ -11,7 +11,8 @@ internal sealed class BrainAdmission(
     ExecutionLimits Limits,
     OperatingAllowance accounting,
     ReviewQueue Reviews,
-    IRunAdmission Runs,
+    IQueryBus queries,
+    Catalog catalog,
     DiscoveryAssignments assignments,
     BrainStimulusReader brainStimulusReader)
 {
@@ -30,7 +31,7 @@ internal sealed class BrainAdmission(
                 idempotencyKey = Guid.NewGuid().ToString("N"),
                 input = new { value = brainStimulusReader.Stimulus(next, null, []) },
             });
-        return Submission.Parse(request, null, null, Runs, "local") with
+        return Submission.Parse(request, null, null, queries, catalog, "local") with
         {
             GrantId = grant,
             BrainEvent = next.EventId,

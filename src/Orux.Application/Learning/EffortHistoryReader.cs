@@ -8,7 +8,9 @@ namespace Orux.Application.Learning;
 internal sealed class EffortHistoryReader(
     IBrainReader brainData,
     IDispatchReader dispatchData,
-    IExecutionReader executionData,
+    IInvocationReader invocationData,
+    IRunMetadataReader metadata,
+    IActivityReader activities,
     ITaskReader taskData,
     IUsageReader usageData,
     AccountingReader accountingReader,
@@ -18,17 +20,17 @@ internal sealed class EffortHistoryReader(
     {
         static PressureGauge Gauge(int? limit, long used) =>
             new(limit, used, limit == null ? null : Math.Max(0, limit.Value - used));
-        string root = executionData.BudgetRoot(run);
+        string root = invocationData.BudgetRoot(run);
         PinnedLimitsProjection? pinned =
-            executionData.ExecutionPressureRuns(root).SingleOrDefault();
+            metadata.ExecutionPressureRuns(root).SingleOrDefault();
         return new(
             root,
             Gauge(pinned?.Calls, accountingReader.UsageForRun(root, true).Calls),
             Gauge(pinned?.Tools, workflowReader.TreeToolAdmissions(root)),
             Gauge(pinned?.Activities, workflowReader.TreeActivityCharges(root)),
-            executionData.GetReasonByRun(run),
-            executionData.ReadExecutionPressure(run),
-            executionData.ExecutionPressureActivityOccurrences(run)
+            metadata.GetReasonByRun(run),
+            activities.ReadExecutionPressure(run),
+            activities.ExecutionPressureActivityOccurrences(run)
                 .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
             usageData.ReadExecutionPressure(run),
             usageData.ExecutionPressure(run).Select(r => new ToolProposalSummary(

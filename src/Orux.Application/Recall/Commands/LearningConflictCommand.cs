@@ -1,0 +1,30 @@
+using static Orux.Application.Recall.EvidenceSelection;
+
+namespace Orux.Application.Recall.Commands;
+
+/// <summary>Records learning evidence and returns learning conflict data.</summary>
+public sealed record LearningConflictCommand(BrainReceipt Item, string Id)
+    : ICommand<object>;
+
+internal sealed class LearningConflictHandler(
+    ActivationReader activationReader,
+    IDocumentReader documents,
+    LearningReads learningReads)
+    : ISyncCommandHandler<LearningConflictCommand, object>
+{
+    /// <inheritdoc />
+    public Result<object> Handle(LearningConflictCommand message, CancellationToken cancellation)
+    {
+        string id = message.Id;
+        (_, BrainSettings settings, bool external) = activationReader.Read(
+            new ActivationQuery(message.Item.RunId!));
+        StoredDocument current = documents.RequireDocument("local", id, null);
+        if (external || current.EvidenceEvents == null)
+            throw new ApiError(403, "forbidden");
+        if (FitEvidence([current], settings.RecallLimit).Length == 0)
+            return Result<object>.Success(
+                new { error = "document_conflict", id, current.Revision });
+        learningReads.RecordLearningReads(message.Item, [current]);
+        return Result<object>.Success(new { error = "document_conflict", current });
+    }
+}

@@ -1,13 +1,12 @@
 namespace Orux.Application.Sessions;
 
 internal sealed class SessionManagement(
-    IExecutionStore executionData,
+    IInvocationReader invocationData,
     Catalog Catalog,
-    ISessionStateStore checkouts,
-    IQueryBus queries)
+    ISessionStateStore checkouts)
 {
     internal List<string> OutstandingDelegates(string root) =>
-        executionData.OutstandingDelegates(root);
+        invocationData.OutstandingDelegates(root);
 
     internal RunSession NewSession(
         string owner,
@@ -55,8 +54,7 @@ internal sealed class SessionManagement(
                 workspaceRevision,
                 environmentId,
                 environmentRevision));
-        return queries.Get<GetSessionQuery, RunSession>(
-            new(owner, id)).Require();
+        return checkouts.RequireSession(Catalog, owner, id);
     }
 
     internal string? BlockingRun(string owner, string session) =>

@@ -1,3 +1,6 @@
+using Xin.Libs.Framework;
+using Orux.Application.Workflows.Queries;
+using Orux.Application.Workflows.Commands;
 using Orux.Application;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
@@ -14,8 +17,8 @@ namespace Orux.Workflows;
 /// <summary>Loads and manages versioned workflow definitions.</summary>
 public sealed partial class WorkflowLibrary(
     IServiceScopeFactory scopes,
-    IWorkflowDefinitions store,
-    ISessionStore sessions,
+    IQueryBus queries,
+    ICommandBus commands,
     WorkflowDirectory location,
     Catalog catalog,
     IManagedPublications managed) : BackgroundService
@@ -42,21 +45,25 @@ public sealed partial class WorkflowLibrary(
                 catalog.BuiltinDefinitions.Add(
                     version,
                     new(name, native, design, Contract(design, version)));
-                if (store.RevisionBody(version) is { } previous && previous != body)
+                if (queries.Get<RevisionBodyQuery, string?>(
+                        new(version)).Require() is { } previous && previous != body)
                     throw new InvalidDataException(
                         $"Built-in revision {version} changed. "
                             + "Reset development state or restore its original definition.");
-                store.RecordDefinition(file, false);
+                commands.Send<RecordDefinitionCommand, int>(new(file, false)).Require();
             }
         EnsureDirectory(location);
         catalog.LoadRevision = LoadRevision;
         catalog.ReadContract = LoadContract;
-        catalog.CallableRevisions = store.CallableRevisions;
-        catalog.IsPublished = store.IsPublished;
-        foreach (WorkflowFileReference file in store.Files())
+        catalog.CallableRevisions = () => queries.Get<CallableRevisionsQuery, List<string>>(
+                new()).Require();
+        catalog.IsPublished = (id, version) => queries.Get<IsPublishedQuery, bool>(
+                new(id, version)).Require();
+        foreach (WorkflowFileReference file in queries.Get<FilesQuery, List<WorkflowFileReference>>(
+                new()).Require())
             if (Path.GetDirectoryName(file.Path)
                 != Path.TrimEndingDirectorySeparator(location.Directory))
-                store.RemoveFile(file.Id);
+                commands.Send<RemoveFileCommand, int>(new(file.Id)).Require();
             else if (catalog.Known(file.Version))
                 catalog.Active[file.Id] = file.Version;
         await Refresh();
@@ -114,7 +121,9 @@ public sealed partial class WorkflowLibrary(
         catalog.PendingContracts = Candidates(entries, errors);
         try
         {
-            List<WorkflowFileReference> files = store.Files();
+            List<WorkflowFileReference> files =
+                queries.Get<FilesQuery, List<WorkflowFileReference>>(
+                    new()).Require();
             foreach ((string? id, List<DefinitionFile>? list) in entries)
             {
                 if (list.Count > 1)
@@ -141,7 +150,7 @@ public sealed partial class WorkflowLibrary(
                 {
                     catalog.Active.TryRemove(file.Id, out _);
                     scanned.Remove(file.Path);
-                    store.RemoveFile(file.Id);
+                    commands.Send<RemoveFileCommand, int>(new(file.Id)).Require();
                 }
         }
         finally
@@ -191,13 +200,13 @@ public sealed partial class WorkflowLibrary(
                 new WorkflowFileReference(file.Id, file.Version, file.Path)))
             {
                 WorkflowFileReference? previous = files.SingleOrDefault(f => f.Id == id);
-                WorkflowDraft? draft = store.Draft(id);
+                WorkflowDraft? draft = queries.Get<DraftQuery, WorkflowDraft?>(new(id)).Require();
                 if (draft != null && draft.Basis == previous?.Version && MatchesDraft(
                     file.Version,
                     draft))
-                    store.PublishDraft(file, draft);
+                    commands.Send<PublishDraftCommand, WorkflowDraft>(new(file, draft)).Require();
                 else
-                    store.RecordDefinition(file, true);
+                    commands.Send<RecordDefinitionCommand, int>(new(file, true)).Require();
             }
             Remember(file.Version, loaded);
             catalog.Active[id] = file.Version;

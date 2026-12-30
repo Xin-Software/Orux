@@ -5,7 +5,7 @@ namespace Orux.Application.Learning;
 /// <summary>Provides personal learning operations.</summary>
 public sealed class PersonalLearning
 {
-    private readonly DocumentLibrary Documents;
+    private readonly IDocumentReader Documents;
     private readonly ExperienceSources Effort;
     private readonly ReferenceCollection ResearchQueries;
     private readonly LearningReads learningReads;
@@ -13,7 +13,7 @@ public sealed class PersonalLearning
     private readonly DocumentRevisionReader revisions;
 
     internal PersonalLearning(
-        DocumentLibrary Documents,
+        IDocumentReader Documents,
         ExperienceSources Effort,
         ReferenceCollection ResearchQueries,
         LearningReads learningReads,
@@ -54,7 +54,7 @@ public sealed class PersonalLearning
 
     internal StoredDocument CheckLearningRevision(BrainReceipt item, string id, long expected)
     {
-        StoredDocument current = Documents.ReadDocument("local", id);
+        StoredDocument current = Documents.RequireDocument("local", id);
         if (current.EvidenceEvents == null)
             throw new ApiError(403, "protected_document");
         if (expected != current.Revision || !learningReads.ReadRevision(item, current))
@@ -72,7 +72,7 @@ public sealed class PersonalLearning
         {
             if (link == null)
                 throw new ApiError(422, "invalid_links");
-            StoredDocument source = Documents.ReadDocument("local", link.Id);
+            StoredDocument source = Documents.RequireDocument("local", link.Id);
             if (!learningReads.ReadRevision(item, source))
                 throw new ApiError(409, "evidence_conflict");
             events.AddRange(source.EvidenceEvents!);

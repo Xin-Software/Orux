@@ -4,7 +4,7 @@ namespace Orux.Application.Sessions;
 
 internal sealed class SessionContexts(
     IContextStore contextData,
-    IExecutionStore executionData,
+    IRunMetadataReader metadata,
     Catalog Catalog,
     ISessionStateStore checkouts,
     SessionsReader sessionsReader)
@@ -26,7 +26,7 @@ internal sealed class SessionContexts(
     internal void AcquireContext(string root)
     {
         string persistent =
-            "session/" + executionData.GetSessionById(root);
+            "session/" + metadata.GetSessionById(root);
         contextData.EnsureRoot(persistent);
         Derive(root, persistent, true);
         Declare(root);
@@ -34,7 +34,7 @@ internal sealed class SessionContexts(
 
     internal void Declare(string run)
     {
-        if (Catalog.DesignFor(executionData.GetVersionById(run)!)?.Data is not { } data)
+        if (Catalog.DesignFor(metadata.GetVersionById(run)!)?.Data is not { } data)
             return;
         foreach (WorkflowVariable? v in data.Variables.Where(v => v.Scope == "session"))
         {
@@ -65,7 +65,7 @@ internal sealed class SessionContexts(
             || !name.StartsWith("vars.session.", StringComparison.Ordinal))
             return false;
         WorkflowDesign? graph = Catalog.DesignFor(
-            executionData.GetVersionById(destination.Split('/')[0])!);
+            metadata.GetVersionById(destination.Split('/')[0])!);
         WorkflowVariable? declaration = graph?.Data?.Variables.FirstOrDefault(v => v.Key == name);
         return declaration != null
             && !JsonElement.DeepEquals(
@@ -102,7 +102,7 @@ internal sealed class SessionContexts(
 
     internal void PublishContext(string root)
     {
-        string session = (string)executionData.GetSessionById(root)!;
+        string session = (string)metadata.GetSessionById(root)!;
         if (contextData.Load(root)?.Error != null)
             return;
         if (
@@ -116,7 +116,7 @@ internal sealed class SessionContexts(
 
     internal string? ReconcileBranches(string run, string block, string? winner)
     {
-        WorkflowDesign graph = Catalog.DesignFor(executionData.GetVersionById(run)!)!;
+        WorkflowDesign graph = Catalog.DesignFor(metadata.GetVersionById(run)!)!;
         var flow = ControlFlow.For(graph);
         string enclosing = sessionsReader.ContextId(run, block);
         if (flow.Forks.TryGetValue(block, out string[]? arms))

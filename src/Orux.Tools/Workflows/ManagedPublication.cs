@@ -1,3 +1,4 @@
+using Orux.Application.Workflows.Queries;
 using Orux.Application;
 using Orux.Application.Workflows;
 using System.Text.Json;
@@ -37,7 +38,7 @@ public sealed partial class WorkflowLibrary
             Reason(p, "evidence"),
             brainRun,
             create);
-        WorkflowDesign graph = new DraftEditor(catalog, store).Read(p, id, draft, draft.Basis);
+        WorkflowDesign graph = new DraftEditor(catalog, commands).Read(p, id, draft, draft.Basis);
         if (!ManagedPublication.Pure(graph))
             throw new ApiError(403, "forbidden");
         using IDisposable? publicationLock = BeginPublication(catalog);
@@ -55,11 +56,12 @@ public sealed partial class WorkflowLibrary
     {
         if (catalog.Builtins.ContainsKey(id) || id == "orux-brain")
             throw new ApiError(403, "forbidden");
-        WorkflowDraft? draft = store.Draft(id);
+        WorkflowDraft? draft = queries.Get<DraftQuery, WorkflowDraft?>(new(id)).Require();
         string? active = catalog.Active.GetValueOrDefault(id);
         if (create)
         {
-            if (active != null || draft != null || store.HistoryVersions(id).Count != 0)
+            if (active != null || draft != null || queries.Get<HistoryVersionsQuery, List<string>>(
+                    new(id)).Require().Count != 0)
                 throw new ApiError(409, "workflow_changed");
             return new(id, 0, null, p.GetProperty("design"));
         }

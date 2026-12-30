@@ -71,8 +71,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         {
             "Orux.Tools.MxcProvider.Dispatch" => GovernedDispatch(caller),
             "System.Diagnostics.Process.Start" => ProcessOwner(assembly, owner, caller.Name),
-            "Orux.Application.RunCommands.AdmitRun..ctor"
-                or "Orux.Application.Ports.IRunAdmission.Admit" =>
+            "Orux.Application.Runs.Commands.AdmitRun..ctor" =>
                 assembly == "Orux.Tests" || Admission.Contains(owner),
             _ => !Owners.TryGetValue(target, out string[]? allowed) || allowed.Contains(owner),
         };

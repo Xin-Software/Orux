@@ -1,7 +1,7 @@
 using Orux.Application;
-using Orux.Application.LearningCommands;
-using Orux.Application.DiscoveryCommands;
-using Orux.Application.DocumentQueries;
+using Orux.Application.Learning.Commands;
+using Orux.Application.Exploration.Commands;
+using Orux.Application.Documents.Queries;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
@@ -380,8 +380,8 @@ i++)
         using ServiceProvider services = Runtime(store);
         using WorkflowLibrary library = new(
             services.GetRequiredService<IServiceScopeFactory>(),
-            store.Definitions,
-            store.Sessions,
+            store.Queries,
+            store.Commands,
             new(root.FullName),
             store.Catalog,
             services.GetRequiredService<IManagedPublications>());
@@ -393,7 +393,6 @@ i++)
         var registrations = new ServiceCollection();
         registrations.AddSingleton(store);
         registrations.AddSingleton(store.Catalog);
-        registrations.AddSingleton(store.Admission);
         registrations.AddSingleton(embeddings);
         registrations.AddSingleton(library);
         registrations.AddSingleton<DocumentRequests>();

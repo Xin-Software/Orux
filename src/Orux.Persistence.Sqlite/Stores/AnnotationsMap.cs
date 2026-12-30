@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Annotations")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteRunRecordStore
 {
     public List<AnnotationsProjection> Annotations(string run) =>
         db.Query<AnnotationsProjection>(

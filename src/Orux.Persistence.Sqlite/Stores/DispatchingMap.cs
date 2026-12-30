@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Dispatching")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteRunMetadataStore
 {
     public void ReleaseDispatch(string run) =>
         db.Execute("DELETE FROM dispatching WHERE run=@run", new { run });

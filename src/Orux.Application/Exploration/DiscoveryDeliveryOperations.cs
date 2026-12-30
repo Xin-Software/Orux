@@ -1,7 +1,7 @@
 using static Orux.Application.Exploration.DiscoveryEvents;
 using System.Globalization;
 using System.Text.Json;
-using static Orux.Application.RunManagement.RunDispatch;
+using static Orux.Application.Runs.RunFacts;
 
 namespace Orux.Application.Exploration;
 
@@ -9,11 +9,12 @@ internal sealed class DiscoveryDelivery(
     IBrainStore brainData,
     ICommandBus commands,
     IDiscoveryStore discoveryData,
-    IExecutionReader executionData,
+    IRunMetadataReader metadata,
+    IInvocationReader invocationData,
     IQueryBus queries,
     ILedgerSynchronization synchronization,
     ExperimentReviews Experiments,
-    IRunAdmission Runs,
+    Catalog catalog,
     OperatingAllowance accounting,
     IRunReader runReader,
     DiscoveryQueue discoveryQueue,
@@ -86,7 +87,7 @@ internal sealed class DiscoveryDelivery(
                 input = new { value = id },
             });
         long step = (long)discoveryData.GetStepById(id)!;
-        return Submission.Parse(request, null, null, Runs, "local") with
+        return Submission.Parse(request, null, null, queries, catalog, "local") with
         {
             BrainEvent = DiscoveryPrefix + id + (step == 0 ? "" : "/" + step),
         };
@@ -107,7 +108,7 @@ internal sealed class DiscoveryDelivery(
             try
             {
                 // Recovery may inspect a valid disposition after its wake time.
-                string completed = (string)executionData.GetUpdatedById(run.RunId)!;
+                string completed = (string)metadata.GetUpdatedById(run.RunId)!;
                 string output = text.GetString()!;
                 BrainDisposition decision = BrainDisposition.Read(
                     output,
@@ -140,5 +141,5 @@ internal sealed class DiscoveryDelivery(
     }
 
     private string? CapacityWait(string root) =>
-        executionData.ReadCapacityWait(root);
+        invocationData.ReadCapacityWait(root);
 }

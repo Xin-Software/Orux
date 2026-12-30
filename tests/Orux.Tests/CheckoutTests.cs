@@ -56,13 +56,13 @@ public sealed class CheckoutTests : IDisposable
     {
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Assert.False(Queue(session).HasTypedResult);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         JsonElement value = JsonSerializer.Deserialize<JsonElement>(json);
-        store.Dispatch.Observe(run, "completed", value);
-        store.Dispatch.Release(run.RunId);
+        store.Commands.Observe(run, "completed", value);
+        store.Commands.Release(run.RunId);
         store.Dispose();
         store = Open();
-        Run restored = store.Admission.Get("o", run.RunId);
+        Run restored = store.GetRun("o", run.RunId);
         Assert.True(restored.HasTypedResult);
         Assert.True(JsonElement.DeepEquals(value, restored.Result.GetValueOrDefault()));
         JsonElement turn = JsonSerializer.SerializeToElement(
@@ -76,7 +76,7 @@ public sealed class CheckoutTests : IDisposable
     public void DuplicateDispatchRollsBackWorkspaceUsage()
     {
         Queue(store.Sessions.CreateSession("o", "echo", environmentId: "a"));
-        string run = store.Dispatch.Next()!.Value.Run.RunId;
+        string run = store.Commands.Next()!.Value.Run.RunId;
         string call = store.Tools.BeginLocalCall(run);
         store.Tools.ReserveWorkspaceWrite(run, call, "code", 32);
         InvalidOperationException conflict = Assert.Throws<InvalidOperationException>(
@@ -103,24 +103,24 @@ public sealed class CheckoutTests : IDisposable
         RunSession session = store.Sessions.CreateSession("o", "echo");
         string id = session.SessionId;
         Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         store.Sessions.StageCheckpoint(run.RunId, "agent", "binding", "unpublished");
         string attempt = store.Records.Reserve(run.RunId, 100, 100);
         Assert.False(store.Records.Settle(run.RunId, attempt, null, null));
-        store.Accounting.SetReason(run.RunId, reason);
+        store.Commands.SetReason(run.RunId, reason);
         Run next = Queue(session);
         Assert.Null(store.Sessions.SessionDetails("o", id).BlockingRunId);
         Assert.Throws<ApiError>(() => store.Sessions.ContinueSession("o", id, run.RunId));
         long before = store.Records.RecordChange("o", next.RunId).Revision;
-        store.Dispatch.Observe(run, "uncertain");
+        store.Commands.Observe(run, "uncertain");
         Assert.True(store.Records.RecordChange("o", next.RunId).Revision > before);
         Assert.Throws<ApiError>(() => store.Sessions.ContinueSession("o", id, run.RunId));
-        store.Dispatch.Release(run.RunId);
-        Assert.Null(store.Dispatch.Next());
+        store.Commands.Release(run.RunId);
+        Assert.Null(store.Commands.Next());
         Assert.Equal(run.RunId, store.Sessions.SessionDetails("o", id).BlockingRunId);
         Assert.Throws<ApiError>(() => store.Sessions.ContinueSession("other", id, run.RunId));
         Assert.Throws<ApiError>(() => store.Sessions.ContinueSession("o", id, next.RunId));
-        Assert.True(store.Admission.Get("o", next.RunId).Checkout!.Waiting);
+        Assert.True(store.GetRun("o", next.RunId).Checkout!.Waiting);
 
         Run prior = store.Sessions.ContinueSession("o", id, run.RunId);
         Assert.Equal("uncertain", prior.State);
@@ -131,13 +131,13 @@ public sealed class CheckoutTests : IDisposable
         Assert.Null(store.Sessions.SessionDetails("o", id).BlockingRunId);
         store.Dispose();
         store = Open();
-        Run started = store.Dispatch.Next()!.Value.Run;
+        Run started = store.Commands.Next()!.Value.Run;
         Assert.Equal(next.RunId, started.RunId);
         Assert.Null(store.Sessions.Checkpoint(started.RunId, "agent", "binding"));
-        store.Dispatch.Observe(started, "uncertain");
-        store.Dispatch.Release(started.RunId);
+        store.Commands.Observe(started, "uncertain");
+        store.Commands.Release(started.RunId);
         Assert.Throws<ApiError>(() => store.Sessions.ContinueSession("o", id, run.RunId));
-        Assert.True(store.Admission.Get("o", started.RunId).Checkout!.Held);
+        Assert.True(store.GetRun("o", started.RunId).Checkout!.Held);
     }
 
     /// <summary>Unconfirmed effects remain recorded after the operator continues.</summary>
@@ -149,7 +149,7 @@ public sealed class CheckoutTests : IDisposable
     {
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         string id = run.RunId;
         if (operation == "external")
             store.Events.CreateExternalIntent(id, "revision");
@@ -158,13 +158,13 @@ public sealed class CheckoutTests : IDisposable
         else
             Assert.True(store.Records.Settle(id, store.Records.Reserve(id, 100, 100), 10, 10));
         Assert.False(store.Records.Settle(id, store.Records.Reserve(id, 100, 100), null, null));
-        store.Dispatch.Observe(run, "uncertain");
-        store.Dispatch.Release(id);
-        Assert.True(store.Admission.Get("o", id).Checkout!.Held);
+        store.Commands.Observe(run, "uncertain");
+        store.Commands.Release(id);
+        Assert.True(store.GetRun("o", id).Checkout!.Held);
         Assert.Equal(id, store.Sessions.SessionDetails("o", session.SessionId).BlockingRunId);
         store.Sessions.ContinueSession("o", session.SessionId, id);
-        Assert.True(store.Dispatch.Ambiguous(id));
-        Assert.Equal(Queue(session).RunId, store.Dispatch.Next()!.Value.Run.RunId);
+        Assert.True(store.Queries.Ambiguous(id));
+        Assert.Equal(Queue(session).RunId, store.Commands.Next()!.Value.Run.RunId);
     }
 
     /// <summary>A local worker must finish before the operator can continue.</summary>
@@ -180,14 +180,14 @@ public sealed class CheckoutTests : IDisposable
                 active: registry);
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         using (registry.RegisterOperation(run.RunId, "worker", CancellationToken.None))
         {
-            store.Dispatch.Observe(run, "uncertain");
-            store.Dispatch.Release(run.RunId);
+            store.Commands.Observe(run, "uncertain");
+            store.Commands.Release(run.RunId);
             Assert.Throws<ApiError>(
                 () => store.Sessions.ContinueSession("o", session.SessionId, run.RunId));
-            Assert.True(store.Admission.Get("o", run.RunId).Checkout!.Held);
+            Assert.True(store.GetRun("o", run.RunId).Checkout!.Held);
         }
         Run prior = store.Sessions.ContinueSession("o", session.SessionId, run.RunId);
         Assert.False(prior.Checkout!.Held);
@@ -199,7 +199,7 @@ public sealed class CheckoutTests : IDisposable
     {
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Run waiting = Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         store.Sessions.StageCheckpoint(run.RunId, "agent", "binding", "before");
         store.Blocks.WaitQuestions(run, [], quiescent: true);
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
@@ -216,28 +216,28 @@ public sealed class CheckoutTests : IDisposable
             """;
         sql.ExecuteNonQuery();
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() =>
-            store.Dispatch.Release(run.RunId));
+            store.Commands.Release(run.RunId));
         Assert.Equal(0, store.Sessions.Session("o", session.SessionId).Revision);
-        Assert.True(store.Admission.Get("o", waiting.RunId).Checkout!.Held);
+        Assert.True(store.GetRun("o", waiting.RunId).Checkout!.Held);
         sql.CommandText = "DROP TRIGGER release_fault";
         sql.ExecuteNonQuery();
         store.Dispose();
         store = Open();
         Assert.Equal(1, store.Sessions.Session("o", session.SessionId).Revision);
-        Assert.False(store.Admission.Get("o", waiting.RunId).Checkout!.Held);
+        Assert.False(store.GetRun("o", waiting.RunId).Checkout!.Held);
         Queue(session);
-        Run other = store.Dispatch.Next()!.Value.Run;
+        Run other = store.Commands.Next()!.Value.Run;
         Assert.Equal("before", store.Sessions.Checkpoint(other.RunId, "agent", "binding"));
         store.Sessions.StageCheckpoint(other.RunId, "agent", "binding", "newer");
-        store.Dispatch.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
-        store.Dispatch.Release(other.RunId);
-        store.Dispatch.ResumeOperation(waiting.RunId);
-        Run resumed = store.Dispatch.Next()!.Value.Run;
+        store.Commands.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
+        store.Commands.Release(other.RunId);
+        store.Commands.ResumeOperation(waiting.RunId);
+        Run resumed = store.Commands.Next()!.Value.Run;
         Assert.Equal("newer", store.Sessions.Checkpoint(resumed.RunId, "agent", "binding"));
-        store.Dispatch.Observe(resumed, "cancelled");
-        store.Dispatch.Release(resumed.RunId);
+        store.Commands.Observe(resumed, "cancelled");
+        store.Commands.Release(resumed.RunId);
         Queue(session);
-        Run last = store.Dispatch.Next()!.Value.Run;
+        Run last = store.Commands.Next()!.Value.Run;
         Assert.Equal("newer", store.Sessions.Checkpoint(last.RunId, "agent", "binding"));
     }
 
@@ -262,7 +262,7 @@ i <= 20;
 i++)
         {
             Queue(session);
-            Run run = store.Dispatch.Next()!.Value.Run;
+            Run run = store.Commands.Next()!.Value.Run;
             for (int update = 0;
 update < 5;
 update++)
@@ -272,16 +272,16 @@ update++)
                     "model",
                     new string('a', 48000) + i + "/" + update);
             Assert.InRange(Count("revisions"), 1, 2);
-            store.Dispatch.Observe(run, "completed", JsonSerializer.SerializeToElement("ok"));
+            store.Commands.Observe(run, "completed", JsonSerializer.SerializeToElement("ok"));
             Assert.Equal(i, store.Sessions.Session("o", session.SessionId).Revision);
-            Assert.True(store.Admission.Get("o", run.RunId).Checkout!.Held);
+            Assert.True(store.GetRun("o", run.RunId).Checkout!.Held);
             if (i == 10)
             {
                 store.Dispose();
                 store = Open();
             }
             else
-                store.Dispatch.Release(run.RunId);
+                store.Commands.Release(run.RunId);
             Assert.Equal(i, store.Sessions.Session("o", session.SessionId).Revision);
             Assert.Equal(1, Count("contexts"));
             Assert.Equal(1, Count("context_values"));
@@ -306,28 +306,28 @@ update++)
                 active: registry);
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         using (
             ActiveRunRegistry.Lease operation =
                 registry.RegisterOperation(run.RunId, "worker", CancellationToken.None)
         )
         {
             store.Blocks.WaitQuestions(run, [], quiescent: false);
-            store.Dispatch.Release(run.RunId);
-            store.Admission.Cancel("o", run.RunId);
+            store.Commands.Release(run.RunId);
+            store.CancelRun("o", run.RunId);
             Assert.True(operation.Token.IsCancellationRequested);
             Assert.True(Queue(session).Checkout!.Waiting);
-            Assert.Null(store.Dispatch.Next());
+            Assert.Null(store.Commands.Next());
             Run independent = Queue(store.Sessions.CreateSession("o", "echo"));
-            Assert.Equal(independent.RunId, store.Dispatch.Next()!.Value.Run.RunId);
+            Assert.Equal(independent.RunId, store.Commands.Next()!.Value.Run.RunId);
         }
-        Run cancellation = store.Dispatch.Next()!.Value.Run;
+        Run cancellation = store.Commands.Next()!.Value.Run;
         Assert.Equal(run.RunId, cancellation.RunId);
         Assert.Equal("cancelling", cancellation.State);
-        store.Dispatch.Observe(cancellation, store.Events.CancellationOutcome(run.RunId));
-        store.Dispatch.Release(run.RunId);
-        Assert.Equal("cancelled", store.Admission.Get("o", run.RunId).State);
-        Assert.NotNull(store.Dispatch.Next());
+        store.Commands.Observe(cancellation, store.Events.CancellationOutcome(run.RunId));
+        store.Commands.Release(run.RunId);
+        Assert.Equal("cancelled", store.GetRun("o", run.RunId).State);
+        Assert.NotNull(store.Commands.Next());
     }
 
     /// <summary>Checks when a suspended run can release its resources.</summary>
@@ -338,38 +338,38 @@ update++)
     {
         RunSession session = store.Sessions.CreateSession("o", "echo", environmentId: "a");
         Run first = Queue(session);
-        Run active = store.Dispatch.Next()!.Value.Run;
+        Run active = store.Commands.Next()!.Value.Run;
         Run shared = Queue(store.Sessions.CreateSession("o", "echo", environmentId: environment));
-        Run concurrent = store.Dispatch.Next()!.Value.Run;
+        Run concurrent = store.Commands.Next()!.Value.Run;
         Assert.Equal(shared.RunId, concurrent.RunId);
-        store.Dispatch.Observe(concurrent, "completed", JsonSerializer.SerializeToElement("ok"));
-        store.Dispatch.Release(shared.RunId);
+        store.Commands.Observe(concurrent, "completed", JsonSerializer.SerializeToElement("ok"));
+        store.Commands.Release(shared.RunId);
         Run second = Queue(session);
         Assert.True(second.Checkout!.Waiting);
-        Assert.Null(store.Dispatch.Next());
+        Assert.Null(store.Commands.Next());
         store.Blocks.WaitQuestions(active, [], quiescent: false);
-        store.Dispatch.Release(active.RunId);
-        Assert.Null(store.Dispatch.Next());
-        store.Dispatch.ResumeOperation(active.RunId);
-        active = store.Dispatch.Next()!.Value.Run;
+        store.Commands.Release(active.RunId);
+        Assert.Null(store.Commands.Next());
+        store.Commands.ResumeOperation(active.RunId);
+        active = store.Commands.Next()!.Value.Run;
         store.Blocks.WaitQuestions(active, [], quiescent: true);
-        store.Dispatch.Release(active.RunId);
-        Run other = store.Dispatch.Next()!.Value.Run;
+        store.Commands.Release(active.RunId);
+        Run other = store.Commands.Next()!.Value.Run;
         Assert.Equal(second.RunId, other.RunId);
-        store.Dispatch.ResumeOperation(first.RunId);
-        Assert.Null(store.Dispatch.Next());
-        store.Dispatch.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
-        store.Dispatch.Release(other.RunId);
+        store.Commands.ResumeOperation(first.RunId);
+        Assert.Null(store.Commands.Next());
+        store.Commands.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
+        store.Commands.Release(other.RunId);
         store.Dispose();
         store = Open();
-        active = store.Dispatch.Next()!.Value.Run;
+        active = store.Commands.Next()!.Value.Run;
         Assert.Equal(first.RunId, active.RunId);
         Assert.True(store.Tools.SelectedEnvironment(active.RunId).PotentiallyModified);
         store.Sessions.StageCheckpoint(active.RunId, "agent", "profile", "private");
-        store.Dispatch.Observe(active, "completed", JsonSerializer.SerializeToElement("ok"));
-        store.Dispatch.Release(active.RunId);
+        store.Commands.Observe(active, "completed", JsonSerializer.SerializeToElement("ok"));
+        store.Commands.Release(active.RunId);
         Run review = Queue(session, "confirm");
-        Assert.Equal(review.RunId, store.Dispatch.Next()!.Value.Run.RunId);
+        Assert.Equal(review.RunId, store.Commands.Next()!.Value.Run.RunId);
         Assert.Null(store.Sessions.Checkpoint(review.RunId, "agent", "profile"));
         Assert.Null(store.Sessions.Checkpoint(review.RunId, "agent", "other-profile"));
     }
@@ -380,7 +380,7 @@ update++)
     {
         RunSession session = store.Sessions.CreateSession("o", "echo", environmentId: "a");
         Queue(session);
-        string run = store.Dispatch.Next()!.Value.Run.RunId;
+        string run = store.Commands.Next()!.Value.Run.RunId;
         int before = store.Tools.Resolved("o", run).Count;
         using ServiceProvider runtime = new ServiceCollection().AddSingleton(store)
             .AddOruxApplication().BuildServiceProvider();
@@ -416,7 +416,7 @@ update++)
         catalog.RegisterCallable(review);
         RunSession session = store.Sessions.CreateSession("o", "echo", environmentId: "a");
         Queue(session);
-        Run parent = store.Dispatch.Next()!.Value.Run;
+        Run parent = store.Commands.Next()!.Value.Run;
         Assert.True(store.Tools.SelectedEnvironment(parent.RunId).Write);
         store.Calls.BeginCalls(
             parent.RunId,
@@ -424,23 +424,23 @@ update++)
             "bookmark",
             [new("call", review.Binding, "\"review\"")]);
         store.Blocks.WaitQuestions(parent, ["visit"], quiescent: true);
-        store.Dispatch.Release(parent.RunId);
+        store.Commands.Release(parent.RunId);
         Run competing = Queue(session);
-        Run child = store.Dispatch.Next()!.Value.Run;
+        Run child = store.Commands.Next()!.Value.Run;
         Assert.True(store.Calls.IsChild(child.RunId));
         Assert.False(store.Tools.SelectedEnvironment(child.RunId).Write);
         Assert.Throws<InvalidOperationException>(
             () => store.Tools.SelectedWorkspace(child.RunId, true));
-        Assert.True(store.Admission.Get("o", competing.RunId).Checkout!.Waiting);
-        Assert.Null(store.Dispatch.Next());
+        Assert.True(store.GetRun("o", competing.RunId).Checkout!.Waiting);
+        Assert.Null(store.Commands.Next());
 
-        store.Dispatch.Observe(store.Admission.Get("o", parent.RunId), "uncertain");
+        store.Commands.Observe(store.GetRun("o", parent.RunId), "uncertain");
         Assert.Throws<ApiError>(
             () => store.Sessions.ContinueSession("o", session.SessionId, parent.RunId));
-        store.Dispatch.Observe(store.Admission.Get("o", child.RunId), "uncertain");
-        store.Dispatch.Release(child.RunId);
+        store.Commands.Observe(store.GetRun("o", child.RunId), "uncertain");
+        store.Commands.Release(child.RunId);
         store.Sessions.ContinueSession("o", session.SessionId, parent.RunId);
-        Assert.Equal(competing.RunId, store.Dispatch.Next()!.Value.Run.RunId);
+        Assert.Equal(competing.RunId, store.Commands.Next()!.Value.Run.RunId);
     }
 
     /// <summary>Checks that reconciliation lets the next session run start.</summary>
@@ -451,13 +451,13 @@ update++)
     {
         RunSession session = store.Sessions.CreateSession("o", "echo", environmentId: "a");
         Queue(session);
-        Run run = store.Dispatch.Next()!.Value.Run;
-        store.Dispatch.Observe(run, "uncertain");
-        store.Dispatch.Release(run.RunId);
+        Run run = store.Commands.Next()!.Value.Run;
+        store.Commands.Observe(run, "uncertain");
+        store.Commands.Release(run.RunId);
         Run pending = Queue(session);
-        Assert.Null(store.Dispatch.Next());
-        store.Dispatch.Observe(store.Admission.Get("o", run.RunId), outcome);
-        Assert.Equal(pending.RunId, store.Dispatch.Next()!.Value.Run.RunId);
+        Assert.Null(store.Commands.Next());
+        store.Commands.Observe(store.GetRun("o", run.RunId), outcome);
+        Assert.Equal(pending.RunId, store.Commands.Next()!.Value.Run.RunId);
     }
 
     /// <summary>Checks that unresolved effects block reuse after a restart.</summary>
@@ -466,15 +466,15 @@ update++)
     {
         RunSession s = store.Sessions.CreateSession("o", "echo", environmentId: "a");
         Queue(s);
-        Run run = store.Dispatch.Next()!.Value.Run;
+        Run run = store.Commands.Next()!.Value.Run;
         string call = store.Tools.BeginLocalCall(run.RunId, "shell");
         store.Tools.LocalIntent(run.RunId, call);
-        store.Dispatch.Observe(run, "uncertain");
-        store.Dispatch.Release(run.RunId);
+        store.Commands.Observe(run, "uncertain");
+        store.Commands.Release(run.RunId);
         store.Dispose();
         store = Open();
         Run pending = Queue(s);
-        Assert.Null(store.Dispatch.Next());
-        Assert.Equal("cancelled", store.Admission.Cancel("o", pending.RunId).State);
+        Assert.Null(store.Commands.Next());
+        Assert.Equal("cancelled", store.CancelRun("o", pending.RunId).State);
     }
 }

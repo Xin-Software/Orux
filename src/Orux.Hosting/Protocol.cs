@@ -1,5 +1,5 @@
 using Orux.Persistence.Sqlite;
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application;
 using System.Net.WebSockets;
 using System.Text.Json;
@@ -170,23 +170,24 @@ public static class Protocol
     internal static object SubmitOrSelect(
         HttpContext ctx,
         ICommandBus commands,
-        IRunAdmission db,
+        IQueryBus queries,
+        Catalog catalog,
         JsonElement request,
         string? fallback)
     {
         bool NeedsWorkflow() =>
-            fallback == null && db.Default(Owner) == null
+            fallback == null && queries.Get<DefaultQuery, string?>(new(Owner)).Require() == null
             && !request.TryGetProperty("sessionId", out _)
             && !request.TryGetProperty("workflow", out _);
         try
         {
-            return ExecutionRoutes.Submit(ctx, commands, db, request, fallback);
+            return ExecutionRoutes.Submit(ctx, commands, queries, catalog, request, fallback);
         }
         catch (ApiError error) when (GrantAccess.Id(ctx) == null
             && (error.Message == "workflow_required"
                 || error.Message == "invalid_idempotency_key" && NeedsWorkflow()))
         {
-            return new { selectionRequired = true, workflows = Workflows(db.Catalog) };
+            return new { selectionRequired = true, workflows = Workflows(catalog) };
         }
     }
 
@@ -196,7 +197,6 @@ internal sealed class SocketEndpoint(
     ICommandBus commands,
     Catalog catalog,
     GrantAuthority access,
-    IRunAdmission runs,
     IQueryBus queries)
 {
     internal async Task Open(HttpContext ctx, string? fallback)
@@ -212,7 +212,6 @@ internal sealed class SocketEndpoint(
 
     internal Catalog Catalog => catalog;
     internal GrantAuthority Access => access;
-    internal IRunAdmission Runs => runs;
     internal IQueryBus Queries => queries;
     internal ICommandBus Commands => commands;
 
@@ -225,7 +224,7 @@ internal sealed class SocketEndpoint(
         switch (method)
         {
             case "run/submit":
-                return SubmitOrSelect(ctx, commands, Runs, p, fallback);
+                return SubmitOrSelect(ctx, commands, Queries, Catalog, p, fallback);
             case "run/list":
                 return queries.Get<ListRunsQuery, List<Run>>(
                     new(Owner)).Require();

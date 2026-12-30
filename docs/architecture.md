@@ -216,7 +216,11 @@ Complete middleware, handlers and events synchronously while the database lock i
 The writer discards tentative changes, revision updates and callbacks when a preview ends.
 SQLite supplies the same writer for aggregate changes and the command transaction.
 Registration discovers handlers in Orux.Application. Each request has one handler.
-Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.
+Group requests by capability. For example, use `Orux.Application.Runs.Commands` and `Orux.Application.Runs.Queries`.
+Handlers call shared readers and domain operations directly. Do not dispatch another request from a handler.
+The Run aggregate validates lifecycle changes. The scheduler loads the run and saves it with an original-state check.
+Separate persistence ports cover run metadata, records, invocations, interactions, activities, workflow state, evidence and external operations.
+Use the command and query buses for scheduling and model accounting. The dispatcher waits through `IRunWake`.
 Use the request and handler contracts from `Xin.Libs.Framework`.
 For ledger work, implement `ISyncCommandHandler` or `ISyncQueryHandler`.
 These adapters return the result of `Handle` as a completed task.
@@ -268,13 +272,12 @@ Give computed columns explicit names. Use a projection with named properties for
 SQLite can report different column types for an empty result. Constructor binding can fail in that case.
 The schema test includes application tables and virtual tables. SQLite owns the internal search index tables.
 
-Workflow readers can depend on `IWorkflowQueries`. Writers use `IWorkflowCommands`.
-The combined `IWorkflowDefinitions` contract remains available for publication and authoring.
+Use the query bus to read workflow definitions and the command bus to edit and publish drafts.
 Queries share the same database as commands. They can see earlier changes inside the current transaction.
 Keep the writer lock for the full lifetime of a streamed result. Materialize results before releasing it.
 
 Session readers use `ISessionQueries`. Session creation and checkpoint staging use `ISessionCommands`.
-The combined `ISessionStore` supports operations that need both contracts.
+Request only the session capability that the caller uses.
 The session store validates resource grants and saves their revisions with the session.
 A label change preserves omitted fields and does not advance the workflow context revision.
 

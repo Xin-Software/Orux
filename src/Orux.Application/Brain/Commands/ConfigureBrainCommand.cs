@@ -1,0 +1,43 @@
+namespace Orux.Application.Brain.Commands;
+
+/// <summary>Requests the configure brain operation.</summary>
+public sealed record ConfigureBrainCommand(
+    BrainSettings Settings,
+    string Workflow,
+    string Version,
+    string Profile,
+    (string Workflow, string Version)? Discovery)
+    : ICommand<int>;
+
+internal sealed class ConfigureBrainHandler(
+    IBrainStore brainStore,
+    ICommitActions commit,
+    DiscoveryConfiguration Discovery,
+    RunSignals runSignals,
+    BrainConfiguration ledger)
+    : ISyncCommandHandler<ConfigureBrainCommand, int>
+{
+    /// <inheritdoc />
+    public Result<int> Handle(ConfigureBrainCommand message, CancellationToken cancellation)
+    {
+        if (brainStore.Config() != null)
+            throw new ApiError(409, "brain_already_configured");
+        BrainRevision original = ledger.PinBrain(
+            message.Workflow,
+            message.Version,
+            message.Profile);
+        brainStore.FinishSetup();
+        int saved = brainStore.Save(new(message.Settings, original, original));
+        if (message.Discovery is { } learning)
+        {
+            Discovery.SaveDiscovery(
+                learning.Workflow,
+                learning.Version,
+                -1,
+                null,
+                paused: false);
+            commit.AfterCommit(runSignals.SignalDiscovery);
+        }
+        return Result<int>.Success(saved);
+    }
+}

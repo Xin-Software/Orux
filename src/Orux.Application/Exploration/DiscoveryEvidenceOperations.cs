@@ -12,9 +12,8 @@ internal sealed class DiscoveryEvidence(
     IDocumentReader documentData,
     IRelationshipStore relationshipData,
     ILedgerSynchronization synchronization,
-    CommitmentReviews commitments,
+    PromisesReader promises,
     Catalog Catalog,
-    DocumentLibrary Documents,
     LearningReads learningReads,
     EffortHistoryReader effortReader,
     DiscoveryCycleReader discoveryReader,
@@ -70,7 +69,7 @@ internal sealed class DiscoveryEvidence(
                     null ? null : documentData.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
-                review = commitments.ReviewDetails(source.Reference),
+                review = promises.ReviewDetails(source.Reference),
                 improvement = source.Reason == "observation"
                     ? ImprovementEvidence(source.Reference) : null,
                 finding = source.Reason == "finding"
@@ -104,7 +103,7 @@ internal sealed class DiscoveryEvidence(
     {
         if (revisions.CurrentDocument(new("local", true), id) != revision)
             return null;
-        StoredDocument current = Documents.ReadDocument("local", id);
+        StoredDocument current = documentData.RequireDocument("local", id, null);
         if (current.EvidenceEvents == null)
             return null;
         learningReads.RecordLearningReads(item, [current]);

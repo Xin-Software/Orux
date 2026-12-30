@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Metrics")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteRunRecordStore
 {
     public long CountRun(string run) =>
         db.Scalar<long>("SELECT count(*) FROM metrics WHERE run=@run", new { run });

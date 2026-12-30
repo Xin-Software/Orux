@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Workflows;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,7 +73,7 @@ public sealed partial class Execution
                 "Unable to record operation {Visit} ({Category})",
                 id,
                 error.GetType().Name);
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
         }
     }
 }

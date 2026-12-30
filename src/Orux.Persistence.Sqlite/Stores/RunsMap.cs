@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Runs")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteRunMetadataStore
 {
     internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
@@ -222,13 +222,6 @@ internal sealed partial class SqliteExecutionStore
     public void AssignSession(string root, string session) =>
         db.Execute("UPDATE runs SET session=@session WHERE id=@root", new { root, session });
 
-    public void ChangeState(string id, string state, string? result, string updated) =>
-        db.Execute(
-            """
-            UPDATE runs SET state=@state,result=@result,updated=@updated WHERE id=@id
-            """,
-            new { id, state, result, updated });
-
     public void ReplaceCheckpoint(string run, string checkpointAt) =>
         db.Execute(
             "UPDATE runs SET checkpoint_at=@checkpointAt WHERE id=@run",
@@ -241,15 +234,6 @@ internal sealed partial class SqliteExecutionStore
 
     public string? GetRevisionByRun(string id) =>
         db.Scalar<string>("SELECT policy_revision FROM runs WHERE id=@id", new { id });
-
-    public void RecordEnvironmentChanges(string revision, string previous) =>
-        db.Execute(
-            """
-            UPDATE runs SET policy_revision=@revision WHERE policy_revision=@previous
-            AND state IN ('queued','running','resuming','suspended','cancelling',
-                'uncertain','interrupted')
-            """,
-            new { revision, previous });
 
     public string? GetReasonByRun(string id) =>
         db.Scalar<string>("SELECT run_reason FROM runs WHERE id=@id", new { id });

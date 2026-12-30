@@ -128,7 +128,7 @@ internal sealed class SqliteWriteContext :
             if (accept != null && !accept(value))
                 return (value, false);
             foreach (string run in changed)
-                SqliteExecutionStore.AdvanceRecordRevision(this, run);
+                SqliteRunMetadataStore.AdvanceRecordRevision(this, run);
             return (value, true);
         }
         catch (SqliteException error) when (recoverable)

@@ -9,8 +9,6 @@ internal static class RuntimeRegistration
     private static IReadOnlyList<ServiceDescriptor> Build()
     {
         var services = new ServiceCollection();
-        services.AddSingleton<ResourceAccounting>();
-        services.AddSingleton<WorkflowDefinitions>();
         services.AddSingleton<ManagedPublications>();
         services.AddSingleton<ProcedureAuthority>();
         services.AddSingleton<PublicationPolicy>();
@@ -35,6 +33,12 @@ internal static class ReaderServices
 {
     internal static void Register(IServiceCollection services)
     {
+        services.AddSingleton<ActivationReader>();
+        services.AddSingleton<ProcedureGrantReader>();
+        services.AddSingleton<PromisesReader>();
+        services.AddSingleton<RunAgeReader>();
+        services.AddSingleton<AmbiguityReader>();
+        services.AddSingleton<ResourceAccessReader>();
         services.AddSingleton<VisitResolutionReader>();
         services.AddSingleton<WorkspaceAccessReader>();
         services.AddSingleton<ResourceAccessReader>();

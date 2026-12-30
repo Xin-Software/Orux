@@ -34,7 +34,7 @@ public sealed class WeeklyAccountingTests : IDisposable
         string run = store.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", key, null, key)).RunId;
-        store.Dispatch.Next();
+        store.Commands.Next();
         store.Blocks.BeginVisit(run, key, new("think", "Think", "Managed Agent", "", []));
         store.Blocks.BlockEvent(
             run,
@@ -48,7 +48,7 @@ public sealed class WeeklyAccountingTests : IDisposable
     private static ModelReservation Reserve(ApplicationRuntime store, string run, string visit)
     {
         store.Catalog.CurrentBlock.Value = (run, "think", visit);
-        return store.Accounting.ReserveModel(run, 1, new(null, "provider"));
+        return store.Commands.ReserveModel(run, 1, new(null, "provider"));
     }
 
     private static JsonElement Budget(ApplicationRuntime store) =>
@@ -141,8 +141,8 @@ public sealed class WeeklyAccountingTests : IDisposable
             Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.Equal(16, Budget(store).GetProperty("usedTokens").GetInt64());
-            store.Dispatch.Observe(
-                store.Admission.Get("owner", run),
+            store.Commands.Observe(
+                store.GetRun("owner", run),
                 "completed",
                 JsonSerializer.SerializeToElement("done"));
         }
@@ -246,7 +246,7 @@ index++)
             string run = Admit(store, "interrupt");
             attempt = Reserve(store, run, "interrupt").Attempt;
             Assert.Throws<ApiError>(() => store.Budget.VerifyUsage(attempt, 0, 0));
-            store.Dispatch.Observe(store.Admission.Get("owner", run), "interrupted");
+            store.Commands.Observe(store.GetRun("owner", run), "interrupted");
         }
         using ApplicationRuntime recovered = Open();
         Assert.Equal(1, Budget(recovered).GetProperty("uncertain").GetInt64());

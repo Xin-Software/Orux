@@ -2,16 +2,17 @@ namespace Orux.Application.WorkflowExecution;
 
 internal sealed class BlockMutations(
     IExecutionChanges executionChanges,
-    IExecutionStore executionData,
+    IWorkflowStateStore workflowData,
+    IEvidenceStore evidenceData,
     OccurrenceRecords occurrenceRecords)
 {
     internal int SetReplyCore(string run, string visit, string? outcome)
     {
         var reply = new WorkflowReply(run, visit, outcome);
-        if (executionData.LoadReply(run) is { } prior)
+        if (workflowData.LoadReply(run) is { } prior)
             reply.ValidateReplay(prior);
         else
-            executionData.SaveReply(reply);
+            workflowData.SaveReply(reply);
         executionChanges.ChildProjectionChanged(run);
         return 0;
     }
@@ -19,7 +20,7 @@ internal sealed class BlockMutations(
     internal string? PriorMutation(string run, string visit, string key)
     {
         // Empty text cannot encode a JSON value. A retired receipt still prevents replay.
-        return executionData.PriorMutation(run, visit)
+        return workflowData.PriorMutation(run, visit)
             .Select(row => (Variable: row.Variable, Value: row.Value)).SingleOrDefault() switch
         {
             (null, _) => null,
@@ -37,7 +38,7 @@ internal sealed class BlockMutations(
         string resultCase)
     {
         long? payload = occurrenceRecords.EvidencePayload(visit, evidence.Body);
-        return executionData.WriteEvidence(
+        return evidenceData.WriteEvidence(
                    visit,
                    direction,
                    port,

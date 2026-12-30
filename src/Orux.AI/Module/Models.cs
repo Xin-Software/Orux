@@ -1,3 +1,6 @@
+using Orux.Application.Resources.Commands;
+using Orux.Application.Accounting;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Brain;
 using Orux.Application.Ports;
@@ -33,16 +36,19 @@ internal sealed record Model(
     internal GuardedClient Open(
         string run,
         IResourceUse resources,
-        IResourceAccounting accounting,
+        ICommandBus accounting,
+        ExecutionLimits runLimits,
         WorkflowRow row)
     {
         resources.RecordResource(run, Resource);
         return new(
             Client.Value,
             accounting,
+            runLimits,
             run,
             new(
                 accounting,
+                runLimits,
                 run,
                 OutputLimit(row),
                 InputCap,

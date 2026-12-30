@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Resolutions")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteExternalOperationStore
 {
     public List<ResolvedProjection> Resolved(string run) =>
         db.Query<ResolvedProjection>(

@@ -21,10 +21,10 @@ internal sealed partial class ExecutionRecords
             new HasOpenAttemptQuery(run)).Require();
     /// <summary>Returns recorded model usage for a run.</summary>
     public Usage GetUsage(string owner, string run, bool inclusive = true) =>
-        accounting.GetUsage(owner, run, inclusive);
+        queries.Get<GetUsageQuery, Usage>(new(owner, run, inclusive)).Require();
     /// <summary>Reserves input and output budget for a model attempt.</summary>
     public string Reserve(string run, int inputCap, int outputCap, int? estimatedBytes = null) =>
-        accounting.Reserve(run, inputCap, outputCap, estimatedBytes);
+        commands.Reserve(run, inputCap, outputCap, estimatedBytes);
     /// <summary>Settles a model attempt and records its reported usage.</summary>
     public bool Settle(
         string run,
@@ -36,7 +36,7 @@ internal sealed partial class ExecutionRecords
         double? elapsedMs = null,
         string? finish = null,
         bool estimatedInput = false) =>
-        accounting.Settle(
+        commands.Settle(
             run,
             attempt,
             input,

@@ -1,8 +1,8 @@
 namespace Orux.Application.Sessions;
 
 internal sealed class TaskSessionReader(
-    IExecutionStore executionData)
+    IInvocationReader invocationData)
 {
     internal bool ApprovedTaskSession(string run, string session) =>
-        executionData.IsTaskSession(run, session);
+        invocationData.IsTaskSession(run, session);
 }

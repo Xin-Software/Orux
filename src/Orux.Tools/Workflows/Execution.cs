@@ -1,7 +1,10 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application.Workflows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -14,7 +17,9 @@ namespace Orux.Workflows;
 public sealed partial class Execution(
     IServiceScopeFactory scopes,
     IHostApplicationLifetime lifetime,
-    IRunDispatch store,
+    ICommandBus commands,
+    IQueryBus queries,
+    IRunWake wake,
     ICheckpoints checkpoints,
     IBlockState blocks,
     IWorkflowInvocations calls,
@@ -52,7 +57,7 @@ public sealed partial class Execution(
             Enumerable.Range(0, slots).Select(
                 slot => Work(
                     slot == 0,
-                    slot == 0 && slots > 1 ? store.NextForeground : store.Next,
+                    slot == 0 && slots > 1 ? commands.NextForeground : commands.Next,
                     stoppingToken)));
     }
 
@@ -76,7 +81,7 @@ public sealed partial class Execution(
             (Run Run, string Prompt)? work = claim();
             if (work == null)
             {
-                await store.WaitForWork(stoppingToken);
+                await wake.WaitForWork(stoppingToken);
                 continue;
             }
             (Run? run, string? prompt) = work.Value;
@@ -87,7 +92,7 @@ public sealed partial class Execution(
 
     private async Task<bool> Process(Run run, string prompt, CancellationToken stoppingToken)
     {
-        InvocationOrigin origin = store.TraceParent(run.RunId);
+        InvocationOrigin origin = queries.TraceParent(run.RunId);
         using System.Diagnostics.Activity? trace = DispatchTrace.Start(origin);
         trace?.SetTag("orux.run.id", run.RunId);
         ActiveRunRegistry.Lease? active = null;
@@ -96,9 +101,9 @@ public sealed partial class Execution(
             active = activeRuns.Register(
                 run.RunId,
                 stoppingToken,
-                run.State == "cancelling" ? null : store.RemainingAge(run),
+                run.State == "cancelling" ? null : queries.RemainingAge(run),
                 interruptible: run.State != "cancelling");
-            if (run.State != "cancelling" && store.IsCancelling(run.RunId))
+            if (run.State != "cancelling" && queries.IsCancelling(run.RunId))
                 return true;
             await DispatchAsync(run, prompt, active.Token);
         }
@@ -116,12 +121,12 @@ public sealed partial class Execution(
                 "Execution {RunId} could not be reconciled ({Category})",
                 run.RunId,
                 ex.GetType().Name);
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
         }
         finally
         {
             active?.Dispose();
-            store.Release(run.RunId);
+            commands.Release(run.RunId);
         }
         return true;
     }

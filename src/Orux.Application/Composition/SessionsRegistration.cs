@@ -16,7 +16,7 @@ internal static class SessionsRegistration
         services.AddSingleton<BlockState>();
         services.AddSingleton(sp => new GrantAuthority(
             sp.GetRequiredService<ICommandBus>(),
-            sp.GetRequiredService<IExecutionStore>(),
+            sp.GetRequiredService<IExternalOperationStore>(),
             sp.GetRequiredService<IGrantStore>(),
             sp.GetRequiredService<ILedgerSynchronization>(),
             sp.GetRequiredService<BrainPolicy>(),

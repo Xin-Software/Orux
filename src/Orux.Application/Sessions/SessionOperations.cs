@@ -2,6 +2,6 @@ namespace Orux.Application.Sessions;
 
 internal sealed partial class SessionOperations(
     ICommandBus commands,
-    IQueryBus queries) : ISessionStore
+    IQueryBus queries) : ISessionCommands, ISessionQueries
 {
 }

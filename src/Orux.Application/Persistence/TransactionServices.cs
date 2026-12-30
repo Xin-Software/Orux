@@ -42,7 +42,7 @@ public interface IStorageStatistics
 
 internal static class BudgetLookup
 {
-    internal static string BudgetRoot(this IExecutionReader reader, string run) =>
+    internal static string BudgetRoot(this IInvocationReader reader, string run) =>
         reader.FindBudgetRoot(run) ?? run;
 }
 

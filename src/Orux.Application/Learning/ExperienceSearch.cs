@@ -8,7 +8,7 @@ namespace Orux.Application.Learning;
 
 internal sealed class ExperienceSearch(
     ILedgerSynchronization synchronization,
-    DocumentLibrary Documents,
+    IDocumentReader Documents,
     LearningReads learningReads,
     IConversationReader conversationData,
     ActivationReader activation)
@@ -32,7 +32,7 @@ internal sealed class ExperienceSearch(
                 return null;
             List<string> matches = Documents.MatchDocuments(new("local", true), topic, out _);
             IEnumerable<StoredDocument> candidates = matches
-                .Distinct().Select(id => Documents.ReadDocument("local", id))
+                .Distinct().Select(id => Documents.RequireDocument("local", id))
                 .Where(d => d.EvidenceEvents != null);
             StoredDocument[] documents = FitEvidence(candidates, limit, 8192);
             learningReads.RecordLearningReads(item, documents);

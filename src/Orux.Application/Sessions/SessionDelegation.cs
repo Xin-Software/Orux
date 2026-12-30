@@ -3,13 +3,14 @@ using static Orux.Application.Sessions.SessionOperations;
 namespace Orux.Application.Sessions;
 
 internal sealed class SessionDelegation(
-    IExecutionStore executionData,
+    IRunMetadataStore metadata,
+    IInvocationReader invocationData,
     BrainProfiles Profiles,
     Catalog Catalog,
     ISessionStateStore checkouts,
     SessionCheckouts sessionCheckouts,
     EnvironmentSelection environmentSelection,
-    IQueryBus queries,
+    ResourceAccessReader resources,
     SessionsReader sessionsReader,
     SessionContexts sessionContexts,
     SessionManagement sessionManagement)
@@ -23,12 +24,11 @@ internal sealed class SessionDelegation(
         string? profile = null)
     {
         string parentSession =
-            executionData.GetSessionById(sessionsReader.SessionRun(parent))
+            metadata.GetSessionById(sessionsReader.SessionRun(parent))
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
-        string? inherited = queries.Get<WorkspaceDirectoryQuery, string?>(
-            new(parent)).Require();
+        string? inherited = checkouts.ReadWorkspaceDirectory(sessionsReader.SessionRun(parent));
         // Child admission already owns the transaction for this resolution.
         string? selected = selection.InheritEnvironment || inherited != null
             ? environmentSelection.ResolveEnvironment(parent, record: true).Environment : null;
@@ -42,10 +42,8 @@ internal sealed class SessionDelegation(
         }
         if (environment != null)
         {
-            _ = queries.Get<DemandResourceQuery, Unit>(
-                new(parent, "environment", environment)).Require();
-            _ = queries.Get<DemandResourceQuery, Unit>(
-                new(child, "environment", environment)).Require();
+            _ = resources.Read(new(parent, "environment", environment));
+            _ = resources.Read(new(child, "environment", environment));
         }
         string? session =
             checkouts.ReadChildSessionsSession(parentSession, selection.Name);
@@ -63,10 +61,10 @@ internal sealed class SessionDelegation(
         }
         ValidateChildAccess(parent, child, session, directory, environment, readOnly);
         if (
-            executionData.HasOutstandingDelegate(session, root)
+            invocationData.HasOutstandingDelegate(session, root)
         )
             throw new InvalidOperationException("child_session_busy");
-        executionData.AssignSession(child, session);
+        metadata.AssignSession(child, session);
         if (profile != null)
             Profiles.PinProfile(session, profile);
         checkouts.RequestCheckout(root, session);
@@ -153,10 +151,8 @@ internal sealed class SessionDelegation(
                 throw new InvalidOperationException("child_workspace_required");
             if (resource.Capabilities is EnvironmentPolicy { Workspace: { } workspace })
             {
-                _ = queries.Get<DemandResourceQuery, Unit>(
-                    new(parent, "workspace", workspace)).Require();
-                _ = queries.Get<DemandResourceQuery, Unit>(
-                    new(child, "workspace", workspace)).Require();
+                _ = resources.Read(new(parent, "workspace", workspace));
+                _ = resources.Read(new(child, "workspace", workspace));
             }
         }
     }

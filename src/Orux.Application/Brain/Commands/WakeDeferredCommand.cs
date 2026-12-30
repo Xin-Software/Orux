@@ -1,0 +1,15 @@
+namespace Orux.Application.Brain.Commands;
+
+internal sealed record WakeDeferredCommand(string Now)
+    : ICommand<int>;
+
+internal sealed class WakeDeferredHandler(IBrainStore brainStore)
+    : ISyncCommandHandler<WakeDeferredCommand, int>
+{
+    /// <inheritdoc />
+    public Result<int> Handle(WakeDeferredCommand message, CancellationToken cancellation)
+    {
+        string now = message.Now;
+        return Result<int>.Success(brainStore.WakeDeferred(now));
+    }
+}

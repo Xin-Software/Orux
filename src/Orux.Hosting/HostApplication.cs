@@ -1,4 +1,4 @@
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application;
 using Microsoft.Extensions.Primitives;
 using Orux.Application.Administration;
@@ -605,12 +605,19 @@ internal static class ExecutionRoutes
     internal static Run Submit(
         HttpContext context,
         ICommandBus commands,
-        IRunAdmission store,
+        IQueryBus queries,
+        Catalog catalog,
         JsonElement request,
         string? fallback,
         string? key = null)
     {
-        Submission submission = GrantAccess.SubmissionFor(context, request, key, fallback, store);
+        Submission submission = GrantAccess.SubmissionFor(
+            context,
+            request,
+            key,
+            fallback,
+            queries,
+            catalog);
         return commands.Send<AdmitRun, Run>(
             new(Protocol.Owner, submission),
             context.RequestAborted).Require();
@@ -668,7 +675,7 @@ internal static class ExecutionRoutes
                 new(Protocol.Owner, id)).Require());
         app.MapPost(
             "/v1/runs",
-            async (HttpContext ctx, ICommandBus commands, IRunAdmission db) =>
+            async (HttpContext ctx, ICommandBus commands, IQueryBus queries, Catalog catalog) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -676,7 +683,8 @@ internal static class ExecutionRoutes
                 Run run = Submit(
                     ctx,
                     commands,
-                    db,
+                    queries,
+                    catalog,
                     body.RootElement,
                     fallback,
                     ctx.Request.Headers["Idempotency-Key"].FirstOrDefault());

@@ -10,7 +10,7 @@ public sealed record RunInput(
     string? Session,
     string? PolicyRevision);
 
-/// <summary>Owns a run's identity, admission and cancellation decisions.</summary>
+/// <summary>Owns a run's identity and lifecycle.</summary>
 public sealed class Run
 {
     private Run(string id, string owner, RunInput input, DateTimeOffset created, string state)
@@ -89,13 +89,90 @@ public sealed class Run
     public static string ExpirationState(string state) =>
         state == "queued" ? "failed" : CancellationState(state);
 
+    /// <summary>Gets the redacted result to persist with the transition.</summary>
+    public string? Result { get; private set; }
+
+    /// <summary>Applies a scheduler observation through the lifecycle rules.</summary>
+    public void Observe(string state, string? result = null)
+    {
+        switch (state)
+        {
+            case "running":
+                Start();
+                break;
+            case "suspended":
+                Suspend();
+                break;
+            case "resuming":
+                Resume();
+                break;
+            case "completed":
+                Complete(result);
+                break;
+            case "failed":
+                Fail();
+                break;
+            case "interrupted":
+                Interrupt();
+                break;
+            case "uncertain":
+                MarkUncertain();
+                break;
+            case "cancelled":
+                FinishCancellation();
+                break;
+            case "cancelling":
+                Cancel();
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(state));
+        }
+    }
+
+    /// <summary>Starts a claimed run or continues suspended work.</summary>
+    public void Start() => Move("running", State is "queued" or "resuming" or "suspended");
+
+    /// <summary>Waits for workflow input or an external operation.</summary>
+    public void Suspend() => Move("suspended", State is "running" or "resuming");
+
+    /// <summary>Makes work eligible for another dispatch.</summary>
+    public void Resume() => Move("resuming", State is "running" or "suspended");
+
+    /// <summary>Accepts the validated output of a run or its reconciliation.</summary>
+    public void Complete(string? result) => Move("completed", CanSettle, result);
+
+    /// <summary>Records a failure or expires work that never started.</summary>
+    public void Fail() => Move("failed", CanSettle || State == "queued");
+
+    /// <summary>Records a crash with no ambiguous effects.</summary>
+    public void Interrupt() => Move("interrupted", IsActive(State) && State != "queued");
+
+    /// <summary>Propagates uncertain effects even after a parent failed or was cancelled.</summary>
+    public void MarkUncertain() => Move("uncertain", State != "completed" && State != "queued");
+
+    /// <summary>Settles cancellation after the worker or operator confirms the outcome.</summary>
+    public void FinishCancellation() => Move("cancelled", CanSettle || State == "queued");
+
+    private bool CanSettle => State is "running" or "resuming" or "suspended"
+        or "cancelling" or "interrupted" or "uncertain";
+
+    private void Move(string next, bool allowed, string? result = null)
+    {
+        if (State == next)
+            return;
+        if (!allowed)
+            throw new InvalidOperationException($"Cannot change a run from {State} to {next}.");
+        State = next;
+        Result = result;
+    }
+
     /// <summary>Cancels queued work immediately and requests active work to stop.</summary>
     public RunCancellation? Cancel()
     {
         string next = CancellationState(State);
         if (next == State)
             return null;
-        State = next;
+        Move(next, true);
         return new(Id, State);
     }
 }

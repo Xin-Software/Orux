@@ -35,14 +35,11 @@ public sealed partial class ApplicationRuntime
         Share<IRunSetup, RunSetup>();
         Share<IObjectiveQueue, BudgetPolicy>();
         Share<IWorkflowInvocations, WorkflowCalls>();
-        Share<IRunAdmission, RunAdmission>();
         Share<ISessionQueries, SessionOperations>();
-        Share<ISessionStore, SessionOperations>();
-        Share<IResourceAccounting, ResourceAccounting>();
+        Share<ISessionCommands, SessionOperations>();
         Share<IExecutionRecords, ExecutionRecords>();
         Share<IManagedPublications, ManagedPublications>();
-        Share<IWorkflowDefinitions, WorkflowDefinitions>();
-        Share<IRunDispatch, RunDispatch>();
+        Share<IRunWake, RunSignals>();
         Share<IBlockState, BlockState>();
         Share<ICheckpoints, BlockState>();
         Share<IResourceUse, ToolOperations>();

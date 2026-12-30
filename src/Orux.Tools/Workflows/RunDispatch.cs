@@ -1,3 +1,8 @@
+using Orux.Application.Resources.Queries;
+using Orux.Application.ToolExecution.Queries;
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Ports;
 using Orux.Application.Workflows;
 using System.Text.Json;
@@ -19,15 +24,15 @@ public sealed partial class Execution
             ObserveCancellation(run, previous);
             return;
         }
-        if (!store.PolicyCurrent(run) || previous == null && UnsafeToStart(run))
+        if (!queries.PolicyCurrent(run) || previous == null && UnsafeToStart(run))
         {
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
             return;
         }
         WorkflowState state = previous ?? new WorkflowState(run.WorkflowVersion);
         WorkflowDesign graph = catalog.DesignFor(run.WorkflowVersion)
             ?? throw new InvalidDataException("Missing pinned workflow.");
-        while (!store.IsCancelling(run.RunId))
+        while (!queries.IsCancelling(run.RunId))
         {
             Bookmark? wait = state.Revision == 0 ? null : ResumeTarget(run, state);
             if (wait == null && state.Revision > 0)
@@ -42,14 +47,14 @@ public sealed partial class Execution
 
     private void ObserveCancellation(Run run, WorkflowState? state)
     {
-        string outcome = store.CancellationOutcome(run.RunId);
+        string outcome = queries.CancellationOutcome(run.RunId);
         if (state != null && outcome is "cancelled" or "failed")
         {
             state.SubStatus = outcome == "cancelled"
                 ? WorkflowSubStatus.Cancelled : WorkflowSubStatus.Faulted;
             Save(run, state);
         }
-        store.Observe(run, outcome);
+        commands.Observe(run, outcome);
     }
 
     private void ObserveTerminal(Run run, WorkflowState state)
@@ -57,21 +62,21 @@ public sealed partial class Execution
         if (state.SubStatus == WorkflowSubStatus.Finished)
             ObserveFinished(run, state);
         else
-            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "failed");
+            commands.Observe(run, queries.Ambiguous(run.RunId) ? "uncertain" : "failed");
     }
 
     private bool UnsafeToStart(Run run)
     {
-        if (run.State != "running" || calls.HasCalls(run.RunId) || store.HasAttempts(run.RunId))
+        if (run.State != "running" || calls.HasCalls(run.RunId) || queries.HasAttempts(run.RunId))
             return true;
-        return store.LocalUncertain(run.RunId) || store.HasExternalIntent(run.RunId);
+        return queries.LocalUncertain(run.RunId) || queries.HasExternalIntent(run.RunId);
     }
 
     private Bookmark? ResumeTarget(Run run, WorkflowState state)
     {
         if (!CanResume(run, state))
         {
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
             return null;
         }
         string[] ordinary = OrdinaryVisits(run, state.Bookmarks).ToArray();
@@ -107,7 +112,7 @@ public sealed partial class Execution
         catch (Exception error) when (
             error is ApiError or InvalidOperationException or InvalidDataException
                 or WriteRolledBackException
-            && !store.Ambiguous(run.RunId))
+            && !queries.Ambiguous(run.RunId))
         {
             state.SubStatus = WorkflowSubStatus.Faulted;
         }
@@ -147,15 +152,15 @@ public sealed partial class Execution
     {
         if (state.Bookmarks.Any(
             b => SettlementBookmark(run, b) || OperationBookmark(run, b))
-                && store.Ambiguous(run.RunId))
+                && queries.Ambiguous(run.RunId))
         {
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
             return;
         }
         blocks.WaitQuestions(run, ordinary, ordinary.Length == state.Bookmarks.Count);
         // A receipt may have committed between NextVisit and the suspension transaction.
         if (state.Bookmarks.Any(b => HasReceipt(run, b)))
-            store.ResumeOperation(run.RunId);
+            commands.ResumeOperation(run.RunId);
     }
 
     private void ObserveOperation(Run run, object? terminal)
@@ -165,7 +170,7 @@ public sealed partial class Execution
                 terminal is JsonElement text ? text.GetString()! : (string)terminal!,
                 WorkflowDesign.Json);
         string status = operation is OperationalCancelled ? "cancelled" : "failed";
-        store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : status);
+        commands.Observe(run, queries.Ambiguous(run.RunId) ? "uncertain" : status);
     }
 
     private void ObserveFinished(Run run, WorkflowState state)
@@ -177,9 +182,9 @@ public sealed partial class Execution
         }
         if (!state.Output.TryGetValue("result", out object? value))
         {
-            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "failed");
+            commands.Observe(run, queries.Ambiguous(run.RunId) ? "uncertain" : "failed");
             return;
         }
-        store.Observe(run, "completed", JsonSerializer.SerializeToElement(value));
+        commands.Observe(run, "completed", JsonSerializer.SerializeToElement(value));
     }
 }

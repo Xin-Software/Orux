@@ -1,3 +1,5 @@
+using Orux.Application.Workflows.Queries;
+using Orux.Application;
 using Orux.Application.Resources;
 using Orux.Application.Workflows;
 using static Orux.Workflows.WorkflowDefinitionFiles;
@@ -15,7 +17,8 @@ public sealed partial class WorkflowLibrary
         lock (cached)
             if (cached.TryGetValue(version, out Catalog.LoadedWorkflow? hit))
                 return hit.Contract;
-        if (store.RevisionBody(version) is not { } body || Hash(body) != version)
+        if (queries.Get<RevisionBodyQuery, string?>(
+                new(version)).Require() is not { } body || Hash(body) != version)
             return null;
         try
         {
@@ -50,7 +53,7 @@ public sealed partial class WorkflowLibrary
             if (cached.TryGetValue(version, out Catalog.LoadedWorkflow? hit))
                 return hit;
         // Admission may own the ledger writer. Give up the cache lock before acquiring it.
-        string? body = store.RevisionBody(version);
+        string? body = queries.Get<RevisionBodyQuery, string?>(new(version)).Require();
         if (body == null)
             return null;
         try

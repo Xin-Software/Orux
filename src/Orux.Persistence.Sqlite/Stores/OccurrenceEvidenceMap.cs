@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("OccurrenceEvidence")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteEvidenceStore
 {
     public List<EvidenceValueProjection> EvidenceValue(
         string occurrence,

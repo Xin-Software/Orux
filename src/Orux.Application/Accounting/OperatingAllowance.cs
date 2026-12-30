@@ -3,7 +3,7 @@ namespace Orux.Application.Accounting;
 internal sealed class OperatingAllowance(
     IUsageStore usageData,
     IBrainReader brainData,
-    IExecutionStore executionData,
+    IInvocationReader invocationData,
     AccountingReader accountingReader,
     ExecutionLimits limits)
 {
@@ -23,7 +23,7 @@ internal sealed class OperatingAllowance(
     {
         if (limits.Weekly is not { Operating: true } policy)
             return true;
-        string root = executionData.GetRootByChild(run) ?? run;
+        string root = invocationData.GetRootByChild(run) ?? run;
         if (usageData.HasRoot(root))
             return true;
         string stimulus =

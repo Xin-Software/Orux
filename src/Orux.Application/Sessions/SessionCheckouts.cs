@@ -3,9 +3,10 @@ namespace Orux.Application.Sessions;
 internal sealed class SessionCheckouts(
     ICommitActions commits,
     IExecutionChanges executionChanges,
-    IExecutionStore executionData,
+    IRunMetadataStore metadata,
     ISessionStateStore checkouts,
-    IQueryBus queries,
+    InvocationOriginReader origins,
+    AmbiguityReader ambiguity,
     RunSignals runSignals,
     SessionContexts sessionContexts,
     SessionManagement sessionManagement)
@@ -13,10 +14,9 @@ internal sealed class SessionCheckouts(
     // Part of Next's write transaction. No partial checkout survives a conflict.
     internal void Acquire(string run, bool dispatch = true)
     {
-        string root = queries.Get<TraceParentQuery, InvocationOrigin>(
-            new(run)).Require().Root;
+        string root = origins.Read(new(run)).Root;
         if (dispatch)
-            executionData.ClearQuiet(run);
+            metadata.ClearQuiet(run);
         if (checkouts.AcquireCheckout(root))
         {
             sessionContexts.AcquireContext(root);
@@ -28,12 +28,11 @@ internal sealed class SessionCheckouts(
     private bool HoldsCheckout((string Id, string State, bool Quiet, bool Busy) member)
     {
         return Checkout.RequiresOwnership(member.State, member.Quiet, member.Busy)
-            || queries.Get<AmbiguousQuery, bool>(
-                new(member.Id)).Require();
+            || ambiguity.Ambiguous(member.Id);
     }
 
     internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
-        executionData.CheckoutTree(root).Select(r =>
+        metadata.CheckoutTree(root).Select(r =>
             (
                 Id: r.Id,
                 State: r.State,

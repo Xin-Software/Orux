@@ -1,0 +1,36 @@
+namespace Orux.Application.Resources.Commands;
+
+internal sealed record RecordResourceCommand(
+    string Run,
+    Resource Resource)
+    : ICommand<int>;
+
+internal sealed class RecordResourceHandler(
+    IRunMetadataReader metadata,
+    ISessionStateStore sessionStore,
+    EnvironmentSelection environmentSelection,
+    ResourceAccessReader reader)
+    : ISyncCommandHandler<RecordResourceCommand, int>
+{
+    /// <inheritdoc />
+    public Result<int> Handle(RecordResourceCommand message, CancellationToken cancellation)
+    {
+        string run = message.Run;
+        Resource resource = message.Resource;
+        _ = reader.Read(new(run, resource.Type, resource.Id));
+        if (resource.Type == "provider" && resource.Capabilities != null &&
+            metadata.GetSessionById(run) is string session)
+        {
+            sessionStore.PinProvider(
+                session,
+                resource.Id,
+                resource.Revision);
+            if (!Equals(
+                sessionStore.ReadRecordResource(session, resource.Id),
+                resource.Revision))
+                throw new InvalidDataException("provider_binding_changed");
+        }
+        environmentSelection.WriteResolution(run, resource);
+        return Result<int>.Success(0);
+    }
+}

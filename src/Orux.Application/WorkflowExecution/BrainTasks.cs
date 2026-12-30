@@ -15,6 +15,6 @@ internal sealed partial class WorkflowCalls
                     [request],
                     true,
                     permit)).Require().Single();
-        return JsonSerializer.Deserialize<JsonElement>(AdmissionReceipt(receipt).Output!);
+        return JsonSerializer.Deserialize<JsonElement>(admissions.Project(receipt).Output!);
     }
 }

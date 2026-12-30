@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Invocations")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteInvocationStore
 {
     public List<CancelChildrenProjection> CancelChildren(string id) =>
         db.Query<CancelChildrenProjection>(

@@ -5,7 +5,7 @@ using System.Text;
 namespace Orux.Application.Accounting;
 
 internal sealed class RecallTracking(
-    IExecutionStore executionData,
+    IInvocationReader invocationData,
     IUsageStore usageData)
 {
     internal static string RecallDigest(string value) =>
@@ -16,7 +16,7 @@ internal sealed class RecallTracking(
     {
         if (prompt == null)
             return;
-        string root = executionData.BudgetRoot(run);
+        string root = invocationData.BudgetRoot(run);
         if (!usageData.HasRecallReceipts(root))
             return;
         foreach (PromptPart part in prompt)

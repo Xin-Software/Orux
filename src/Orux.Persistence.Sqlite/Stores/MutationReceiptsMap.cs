@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("MutationReceipts")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteWorkflowStateStore
 {
     public List<PriorMutationProjection> PriorMutation(string run, string visit) =>
         db.Query<PriorMutationProjection>(

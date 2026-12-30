@@ -51,7 +51,7 @@ public sealed class AdministrationPipelineTests : IDisposable
             () => commands.Send<RemoveProvider, bool>(request));
         Assert.Equal(3, conflict.ExitCode);
         Assert.Equal(0, saves);
-        db.Admission.Cancel(Protocol.Owner, run.RunId);
+        db.CancelRun(Protocol.Owner, run.RunId);
         Assert.True(queries.Get<RequireIdleLedger, bool>(new()).Require());
         Assert.True(commands.Send<RemoveProvider, bool>(request).Require());
         Assert.Equal(1, saves);

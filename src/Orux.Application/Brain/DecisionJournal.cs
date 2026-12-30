@@ -6,13 +6,12 @@ internal sealed class DecisionJournal(
     Catalog Catalog,
     CommitmentSettlement commitments,
     BrainInbox Inbox,
-    IQueryBus queries)
+    AmbiguityReader ambiguity)
 {
     internal bool SaveDecision(BrainReceipt item, string decision)
     {
         Catalog.Secrets.Reject(decision);
-        if (queries.Get<AmbiguousQuery, bool>(
-            new(item.RunId!)).Require())
+        if (ambiguity.Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
         brainData.SaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)

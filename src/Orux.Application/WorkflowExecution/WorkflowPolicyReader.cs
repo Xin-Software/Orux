@@ -4,7 +4,8 @@ namespace Orux.Application.WorkflowExecution;
 
 internal sealed class WorkflowPolicyReader(
     IBrainReader brainData,
-    IExecutionReader executionData,
+    IInvocationReader invocationData,
+    IRunMetadataReader metadata,
     Catalog Catalog,
     GrantAccessReader grantAccessReader,
     ProcedureAuthorityReader procedureAuthorityReader)
@@ -14,7 +15,7 @@ internal sealed class WorkflowPolicyReader(
         if (!grantAccessReader.RunGrantCurrent(run))
             return false;
         List<(string Binding, string Revision, string Owner, string Parent)> bindings =
-            executionData.InvocationPolicyCurrent(run).Select(r => (
+            invocationData.InvocationPolicyCurrent(run).Select(r => (
                 Binding: r.Binding,
                 Revision: r.Contract,
                 Owner: r.Owner,
@@ -28,12 +29,12 @@ internal sealed class WorkflowPolicyReader(
     }
 
     internal long TreeActivityCharges(string run) => Convert.ToInt64(
-        executionData.ReadTreeActivityCharges(executionData.BudgetRoot(run)));
+        metadata.ReadTreeActivityCharges(invocationData.BudgetRoot(run)));
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     internal long TreeToolAdmissions(string run) => Convert.ToInt64(
-        executionData.CountTreeToolAdmissions(executionData.BudgetRoot(run)));
+        invocationData.CountTreeToolAdmissions(invocationData.BudgetRoot(run)));
 
     internal Initiator? FindInitiator(string run) =>
         brainData.FindInitiator(run)

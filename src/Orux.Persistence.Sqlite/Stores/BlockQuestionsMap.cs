@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("BlockQuestions")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteInteractionStore
 {
     public List<AnsweredProjection> Answered(string run) =>
         db.Query<AnsweredProjection>(

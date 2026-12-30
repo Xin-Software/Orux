@@ -1,3 +1,7 @@
+using Xin.Libs.Framework;
+using Orux.Application.Sessions.Commands;
+using Orux.Application.Workflows.Queries;
+using Orux.Application.Workflows.Commands;
 using Orux.Application;
 using Orux.Application.Brain;
 using Orux.Application.Ports;
@@ -29,11 +33,12 @@ public sealed partial class WorkflowLibrary
         try
         {
             await Refresh();
-            WorkflowDraft? current = store.Draft(id);
+            WorkflowDraft? current = queries.Get<DraftQuery, WorkflowDraft?>(new(id)).Require();
             if (catalog.Active.ContainsKey(id) || current?.Revision != existing?.Revision)
                 throw new ApiError(409, "workflow_changed");
-            WorkflowDesign model = new DraftEditor(catalog, store).Decode(design, id);
-            WorkflowDraft draft = current ?? store.SaveDraft(id, 0, null, design);
+            WorkflowDesign model = new DraftEditor(catalog, commands).Decode(design, id);
+            WorkflowDraft draft = current ?? commands.Send<SaveDraftCommand, WorkflowDraft>(
+                    new(id, 0, null, design)).Require();
             try
             {
                 using IDisposable? publication = BeginPublication(catalog);
@@ -42,7 +47,7 @@ public sealed partial class WorkflowLibrary
             catch (ApiError)
             {
                 if (discardOnFailure)
-                    store.DiscardDraft(id, draft.Revision);
+                    commands.Send<DiscardDraftCommand, int>(new(id, draft.Revision)).Require();
                 throw;
             }
         }
@@ -59,7 +64,8 @@ public sealed partial class WorkflowLibrary
         string? environment = null)
     {
         string version = await StageDraft(file);
-        return sessions.CreateSession(owner, file.Id, version, workspace, environment);
+        return commands.Send<CreateSessionCommand, RunSession>(
+            new(owner, file.Id, version, workspace, environment)).Require();
     }
 
     private DefinitionFile PrepareDraft(WorkflowDesign model)
@@ -70,7 +76,8 @@ public sealed partial class WorkflowLibrary
         string body = WorkflowRevision.Create(model, catalog);
         if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
             throw new ApiError(422, "definition_too_large");
-        string path = store.Files().SingleOrDefault(f => f.Id == model.Id)?.Path
+        string path = queries.Get<FilesQuery, List<WorkflowFileReference>>(
+                new()).Require().SingleOrDefault(f => f.Id == model.Id)?.Path
             ?? Path.Combine(location.Directory, model.Id + ".json");
         return new(model.Id, Hash(body), body, path);
     }
@@ -78,7 +85,7 @@ public sealed partial class WorkflowLibrary
     private Task<string> StageDraft(DefinitionFile file)
     {
         Catalog.LoadedWorkflow prepared = Parse(file.Body, file.Version);
-        store.RecordDefinition(file, false);
+        commands.Send<RecordDefinitionCommand, int>(new(file, false)).Require();
         Remember(file.Version, prepared);
         return Task.FromResult(file.Version);
     }
@@ -112,7 +119,7 @@ public sealed partial class WorkflowLibrary
             return action switch
             {
                 "bindings" or "contracts" => editor.Inspect(action, p, owner),
-                "list" => editor.List(owner, store, diagnostics),
+                "list" => editor.List(owner, queries, diagnostics),
                 "tool-test-session" => await TestSession(
                     PrepareDraft(editor.ToolTest(p, owner)),
                     owner,
@@ -135,7 +142,7 @@ public sealed partial class WorkflowLibrary
     {
         string id = Id(p);
         string? active = catalog.Active.GetValueOrDefault(id);
-        WorkflowDraft? draft = store.Draft(id);
+        WorkflowDraft? draft = queries.Get<DraftQuery, WorkflowDraft?>(new(id)).Require();
         long expected = Fields.Number(p, "revision", 0);
         string? basis =
             p.TryGetProperty("published", out JsonElement pv) && pv.ValueKind == JsonValueKind.Null
@@ -148,14 +155,15 @@ public sealed partial class WorkflowLibrary
         if ((draft?.Revision ?? 0) != expected || basis != active)
             throw new ApiError(409, "workflow_changed");
         if (action == "save")
-            return new DraftEditor(catalog, store).Save(p, id, draft, active, expected);
+            return new DraftEditor(catalog, commands).Save(p, id, draft, active, expected);
         if (action == "discard")
         {
-            store.DiscardDraft(id, expected);
+            commands.Send<DiscardDraftCommand, int>(new(id, expected)).Require();
             return new { discarded = true };
         }
         if (action == "rebase" && draft != null)
-            return store.SaveDraft(id, expected, active, draft.Design);
+            return commands.Send<SaveDraftCommand, WorkflowDraft>(
+                    new(id, expected, active, draft.Design)).Require();
         if (action == "unpublish")
             return await Unpublish(id, draft, active, expected);
         return await RunOrPublish(
@@ -178,14 +186,14 @@ public sealed partial class WorkflowLibrary
                 active ?? (catalog.ShowExamples ? catalog.Builtins.GetValueOrDefault(id) : null)),
             models = catalog.Models.Where(
                 m => WorkflowDesign.ModelAllowed(m, id)).Select(m => m.Id).ToArray(),
-            history = store.HistoryVersions(id),
+            history = queries.Get<HistoryVersionsQuery, List<string>>(new(id)).Require(),
         };
     }
 
     private object Revision(JsonElement p, string id)
     {
         string v = Fields.Text(p, "version", 100) ?? "";
-        if (!store.IsPublished(id, v))
+        if (!queries.Get<IsPublishedQuery, bool>(new(id, v)).Require())
             throw new ApiError(404, "unknown_revision");
         Catalog.LoadedWorkflow loaded = catalog.Revision(v)
             ?? throw new ApiError(422, "workflow_projection_unavailable");
@@ -200,7 +208,8 @@ public sealed partial class WorkflowLibrary
         long expected)
     {
         WorkflowFileReference file =
-            store.Files().SingleOrDefault(f => f.Id == id)
+            queries.Get<FilesQuery, List<WorkflowFileReference>>(
+                    new()).Require().SingleOrDefault(f => f.Id == id)
             ?? throw new ApiError(404, "unknown_workflow");
         JsonElement design =
             draft?.Design
@@ -210,7 +219,7 @@ public sealed partial class WorkflowLibrary
                 WorkflowDesign.Json);
         if (invalidIds.Contains(id) || diagnostics.ContainsKey(file.Path))
             throw new ApiError(409, "file_changed");
-        store.SaveDraft(id, expected, null, design);
+        commands.Send<SaveDraftCommand, WorkflowDraft>(new(id, expected, null, design)).Require();
         File.Delete(file.Path);
         await Refresh();
         return new { unpublished = true };
@@ -264,7 +273,8 @@ public sealed partial class WorkflowLibrary
                         publication,
                         replace);
                 replace();
-                return store.PublishDraft(file, draft);
+                return commands.Send<PublishDraftCommand, WorkflowDraft>(
+                        new(file, draft)).Require();
             });
         Remember(version, prepared);
         catalog.Active[id] = version;
@@ -273,7 +283,7 @@ public sealed partial class WorkflowLibrary
     }
 }
 
-internal sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
+internal sealed class DraftEditor(Catalog catalog, ICommandBus commands)
 {
     internal object Save(
         JsonElement p,
@@ -283,11 +293,11 @@ internal sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
         long expected)
     {
         WorkflowDesign graph = Read(p, id, draft, active);
-        return store.SaveDraft(
+        return commands.Send<SaveDraftCommand, WorkflowDraft>(new(
             id,
             expected,
             draft == null ? active : draft.Basis,
-            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json));
+            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json))).Require();
     }
 
     internal WorkflowDesign Read(
@@ -417,12 +427,13 @@ file sealed class WorkflowEditor(Catalog catalog)
 
     internal object List(
         string owner,
-        IWorkflowQueries store,
+        IQueryBus queries,
         Dictionary<string, string> diagnostics)
     {
         return new
         {
-            workflows = catalog.Names.Concat(store.DraftIds()).Distinct().Order().ToArray(),
+            workflows = catalog.Names.Concat(queries.Get<DraftIdsQuery, List<string>>(
+                    new()).Require()).Distinct().Order().ToArray(),
             diagnostics,
             blocks = BlockDescriptor.Available(catalog),
             providers = catalog.Discover(owner)

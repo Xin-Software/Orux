@@ -6,7 +6,9 @@ using static Orux.Application.Records.ExecutionRecords;
 namespace Orux.Application.Records;
 
 internal sealed class OccurrenceRecords(
-    IExecutionStore executionData,
+    IRunMetadataStore metadata,
+    IActivityStore activities,
+    IEvidenceStore evidenceData,
     Catalog Catalog,
     ExecutionLimits Limits,
     WorkflowPolicyReader workflowReader)
@@ -15,7 +17,7 @@ internal sealed class OccurrenceRecords(
     {
         if (workflowReader.TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
-        executionData.ChargeActivation(run);
+        metadata.ChargeActivation(run);
     }
 
     // Only captured, redacted bodies enter this lookup. The digest narrows the search.
@@ -24,10 +26,10 @@ internal sealed class OccurrenceRecords(
         if (body == null || Encoding.UTF8.GetByteCount(body) < SharedEvidenceBytes)
             return null;
         string run =
-            executionData.GetRunByVisit(visit)
+            activities.GetRunByVisit(visit)
                 ?? throw new InvalidDataException("Unknown evidence visit.");
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(body));
-        return executionData.StoreEvidence(run, digest, body);
+        return evidenceData.StoreEvidence(run, digest, body);
     }
     internal void RecordOccurrenceSemantics(string run, string visit, string type, object data)
     {
@@ -38,17 +40,17 @@ internal sealed class OccurrenceRecords(
                     JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
         if (type == "inference.bound")
-            executionData.SetBinding(
+            activities.SetBinding(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "block.routed" && payload.TryGetProperty("exit", out JsonElement outcome))
-            executionData.AddOutcome(
+            activities.AddOutcome(
                 run,
                 visit,
                 outcome.GetString());
         if (type is "operation.cancellation_settled" or "cancellation.requested")
-            executionData.SetProvenanceField(
+            activities.SetProvenanceField(
                 run,
                 visit,
                 type == "cancellation.requested"
@@ -56,17 +58,17 @@ internal sealed class OccurrenceRecords(
                     : "$.cancellationSettlement",
                 payload.GetRawText());
         if (type == "operation.continuation")
-            executionData.SetContinuation(
+            activities.SetContinuation(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.recovering")
-            executionData.SetBehavior(
+            activities.SetBehavior(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.unsuccessful_inputs")
-            executionData.RecordSemantics(
+            activities.RecordSemantics(
                 run,
                 visit,
                 payload.GetRawText());

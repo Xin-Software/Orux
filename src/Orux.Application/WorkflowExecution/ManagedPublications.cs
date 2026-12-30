@@ -38,7 +38,7 @@ internal sealed class ManagedPublications(
 }
 
 internal sealed class PublicationPolicy(
-    IQueryBus queries,
+    ProcedureGrantReader grants,
     GrantAuthority Access,
     ProcedureAuthority Procedures,
     ProcedureAuthorityReader authorityReader)
@@ -57,8 +57,7 @@ internal sealed class PublicationPolicy(
             throw new ApiError(403, "forbidden");
         if (publication.BrainRun is not { } run)
             return;
-        if (queries.Get<ProcedureGrantQuery, string>(
-            new ProcedureGrantQuery(run, id, create)).Require() != publication.Author)
+        if (grants.Read(new(run, id, create)) != publication.Author)
             throw new ApiError(403, "forbidden");
         Procedures.StageProcedure(run, publication.Author, file);
     }

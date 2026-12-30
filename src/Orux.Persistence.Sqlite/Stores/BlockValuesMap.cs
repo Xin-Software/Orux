@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("BlockValues")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteWorkflowStateStore
 {
     public string? ReadAssignTypedVariable(string run, string? variableKey) =>
         db.Scalar<string>(

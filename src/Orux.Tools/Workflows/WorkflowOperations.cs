@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
 using Orux.Application.Workflows;
@@ -89,7 +92,7 @@ public partial class WorkflowBlock
         IBlockState db = c.GetRequiredService<IBlockState>();
         string run = c.ExecutionRunId();
         WorkflowDesign graph = c.GetRequiredService<Catalog>().DesignFor(db.BlockVersion(run))!;
-        if (c.GetRequiredService<IRunDispatch>().OperationUncertain(
+        if (c.GetRequiredService<IQueryBus>().OperationUncertain(
             run,
             c.Id))
             throw new InvalidOperationException(

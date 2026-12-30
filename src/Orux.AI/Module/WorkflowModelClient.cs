@@ -1,3 +1,6 @@
+using Orux.Application.Resources.Commands;
+using Orux.Application.Accounting;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Ports;
 using Orux.Application.Workflows;
@@ -36,7 +39,7 @@ internal sealed partial class WorkflowModel
             resources.DemandResource(run, "model", alias);
         }
         Model model = models.Resolve(alias);
-        GuardedClient profile = model.Open(run, resources, accounting, row);
+        GuardedClient profile = model.Open(run, resources, accounting, runLimits, row);
         ModelChoice choice = catalog.Models.Single(candidate => candidate.Id == alias);
         db.BlockEvent(
             run,
@@ -106,6 +109,7 @@ internal sealed partial class WorkflowModel
             run,
             resources,
             accounting,
+            runLimits,
             revision =>
             {
                 var binding = new

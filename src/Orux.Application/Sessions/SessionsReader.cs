@@ -5,7 +5,9 @@ namespace Orux.Application.Sessions;
 
 internal sealed class SessionsReader(
     IContextReader contextData,
-    IExecutionReader executionData,
+    IRunMetadataReader metadata,
+    IInvocationReader invocationData,
+    IInteractionReader questions,
     Catalog Catalog,
     ISessionStateReader checkouts)
 {
@@ -13,7 +15,7 @@ internal sealed class SessionsReader(
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(executionData.GetVersionById(run)!) is not { } graph)
+        if (Catalog.DesignFor(metadata.GetVersionById(run)!) is not { } graph)
             return run;
         if (block == null)
         {
@@ -36,14 +38,14 @@ internal sealed class SessionsReader(
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
     internal string SessionRun(string run) =>
-        executionData.ReadSessionRun(run)
-        ?? executionData.TraceParent(run).SingleOrDefault()?.Root ?? run;
+        invocationData.ReadSessionRun(run)
+        ?? invocationData.TraceParent(run).SingleOrDefault()?.Root ?? run;
 
     internal bool DelegatedReadOnly(string run) =>
         checkouts.IsReadOnly(SessionRun(run));
 
     internal List<AnsweredQuestion> Answered(string run) =>
-        executionData.Answered(run)
+        questions.Answered(run)
             .Select(r => new AnsweredQuestion(r.Description, r.Answer)).ToList();
 
     internal string CheckpointKey(string run, string activity) =>
@@ -51,8 +53,8 @@ internal sealed class SessionsReader(
             new[]
     {
                 "agent",
-                executionData.GetWorkflowById(run),
-                executionData.GetVersionById(run)!,
+                metadata.GetWorkflowById(run),
+                metadata.GetVersionById(run)!,
                 activity,
     });
 }

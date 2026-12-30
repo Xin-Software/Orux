@@ -9,10 +9,6 @@ public sealed partial class ApplicationRuntime : IDisposable
     internal IServiceProvider Services => messages;
     private readonly ServiceProvider messages;
 
-    /// <summary>Gets the resource accounting service used by the store.</summary>
-    public IResourceAccounting Accounting => Resolve<ResourceAccounting>();
-    /// <summary>Gets the workflow definition store.</summary>
-    public IWorkflowDefinitions Definitions => Resolve<WorkflowDefinitions>();
     /// <summary>Gets the checkpoint contract for workflow extensions.</summary>
     public ICheckpoints Checkpoints => Blocks;
 

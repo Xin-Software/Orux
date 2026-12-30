@@ -17,7 +17,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     {
         Run run =
             store.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
-        store.Dispatch.Next();
+        store.Commands.Next();
         return run.RunId;
     }
     /// <summary>A failed evidence write rolls back the attempt and its prompt history.</summary>
@@ -26,9 +26,9 @@ public sealed class ExecutionAccountingTests : IDisposable
     {
         using ApplicationRuntime store = SqliteDatabase.Open(Path);
         string run = Admit(store);
-        string Reserve() => store.Accounting.Reserve(run, 20, 10, prompt: [new("user", "hello")]);
+        string Reserve() => store.Commands.Reserve(run, 20, 10, prompt: [new("user", "hello")]);
         string first = Reserve();
-        store.Accounting.Settle(run, first, 10, 6);
+        store.Commands.Settle(run, first, 10, 6);
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
         db.Open();
         using SqliteCommand command = db.CreateCommand();
@@ -70,19 +70,19 @@ public sealed class ExecutionAccountingTests : IDisposable
         command.ExecuteNonQuery();
         JsonElement retained = JsonSerializer.SerializeToElement(
             new { InvocationRun = child, Result = new { value = "{}" } });
-        string attempt = store.Accounting.Reserve(
+        string attempt = store.Commands.Reserve(
             run,
             20,
             10,
             prompt: [new("tool", "Tool result", retained)]);
-        store.Accounting.Settle(run, attempt, 10, 6);
+        store.Commands.Settle(run, attempt, 10, 6);
         command.CommandText = "SELECT count(*) FROM recall_deliveries";
         Assert.Equal(1L, command.ExecuteScalar());
         command.CommandText = """
             SELECT visit FROM recall_deliveries JOIN recall_receipts ON receipt=id
             """;
         Assert.Equal("second", command.ExecuteScalar());
-        store.Accounting.Reserve(run, 20, 10, prompt: [new("user", "{}")]);
+        store.Commands.Reserve(run, 20, 10, prompt: [new("user", "{}")]);
         command.CommandText = "SELECT count(*) FROM recall_deliveries";
         Assert.Equal(1L, command.ExecuteScalar());
         command.CommandText = "SELECT count(*) FROM recall_ambiguities";
@@ -213,13 +213,13 @@ public sealed class ExecutionAccountingTests : IDisposable
         string run = Admit(store);
         using var first = new OperationScope(run, "first", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-a", "first");
-        string attempt = store.Accounting.Reserve(run, 10, 10);
+        string attempt = store.Commands.Reserve(run, 10, 10);
         DeleteEvidence();
         using var second = new OperationScope(run, "second", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-b", "second");
-        string other = store.Accounting.Reserve(run, 10, 10);
-        Assert.True(store.Dispatch.OperationUncertain(run, "first"));
-        Assert.False(store.Dispatch.OperationUncertain(run, "unrelated"));
+        string other = store.Commands.Reserve(run, 10, 10);
+        Assert.True(store.Queries.OperationUncertain(run, "first"));
+        Assert.False(store.Queries.OperationUncertain(run, "unrelated"));
         Assert.True(store.Records.Settle(run, attempt, 1, 1));
         Assert.True(store.Records.Settle(run, other, 1, 1));
     }

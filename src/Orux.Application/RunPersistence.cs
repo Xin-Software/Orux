@@ -28,6 +28,9 @@ public interface IRunStore
     /// <summary>Loads a run only if the principal owns it.</summary>
     Aggregate? Load(string owner, string id);
 
+    /// <summary>Loads an internal scheduler target inside the current transaction.</summary>
+    Aggregate LoadForUpdate(string id);
+
     /// <summary>Inserts the newly admitted aggregate.</summary>
     void Add(Aggregate run);
 

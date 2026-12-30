@@ -14,6 +14,44 @@ public sealed class RunPortTests
     private static readonly Submission Input =
         new("echo", "orux-echo-v1", "hello", "k", null, "fp");
 
+    /// <summary>Only active work can resume and a completed run cannot restart.</summary>
+    [Fact]
+    public void RunOwnsTransitions()
+    {
+        Aggregate run = Aggregate.Admit(
+            "owner",
+            new("echo", "v1", "hello", "key", "fingerprint", null, null),
+            DateTimeOffset.UtcNow);
+        Assert.Throws<InvalidOperationException>(run.Resume);
+        Assert.Throws<ArgumentOutOfRangeException>(() => run.Observe("unknown"));
+        run.Start();
+        run.Suspend();
+        run.Resume();
+        run.Start();
+        run.Complete("42");
+        Assert.Null(run.Cancel());
+        Assert.Throws<InvalidOperationException>(run.Start);
+        Assert.Throws<InvalidOperationException>(run.MarkUncertain);
+        Assert.Equal("completed", run.State);
+        Assert.Equal("42", run.Result);
+    }
+
+    /// <summary>An uncertain child can reopen a failed parent for reconciliation.</summary>
+    [Fact]
+    public void ReconcileUncertainOutcome()
+    {
+        Aggregate run = Aggregate.Admit(
+            "owner",
+            new("echo", "v1", "hello", "key", "fingerprint", null, null),
+            DateTimeOffset.UtcNow);
+        run.Start();
+        run.Fail();
+        run.MarkUncertain();
+        Assert.Throws<InvalidOperationException>(run.Resume);
+        run.Complete("verified");
+        Assert.Equal("completed", run.State);
+    }
+
     /// <summary>Retries precede capacity checks and do not emit events.</summary>
     [Fact]
     public void RetryAndReadThroughPorts()
@@ -68,7 +106,7 @@ public sealed class RunPortTests
         Assert.Equal(Input.Prompt, original.Input.Prompt);
         Assert.Equal(Input.Fingerprint, original.Input.Fingerprint);
         Assert.Equal(run.CreatedAt, original.Created.ToString("O"));
-        Assert.Equal("cancelled", db.Admission.Cancel("owner", run.RunId).State);
+        Assert.Equal("cancelled", db.CancelRun("owner", run.RunId).State);
         Assert.NotNull(original.Cancel());
         Assert.Throws<InvalidOperationException>(() => store.Save(original));
         Assert.Equal("cancelled", reader.Prior("owner", Input.Key)?.Run.State);
@@ -93,6 +131,9 @@ public sealed class RunPortTests
             Adds++;
         }
 
+        public Aggregate LoadForUpdate(string id) => throw new NotSupportedException();
+
+        /// <inheritdoc />
         public void Save(Aggregate run)
         {
             current = run;

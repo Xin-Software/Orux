@@ -8,14 +8,8 @@ public sealed partial class ApplicationRuntime
     /// <summary>Gets the read bus for this application instance.</summary>
     public IQueryBus Queries => Resolve<IQueryBus>();
 
-    /// <summary>Gets the handler for run lookups and cancellations.</summary>
-    public IRunAdmission Admission => Resolve<RunAdmission>();
-
-    /// <summary>Gets the scheduler and recovery contract.</summary>
-    public IRunDispatch Dispatch => Resolve<RunDispatch>();
-
-    /// <summary>Gets the session query and command contracts.</summary>
-    public ISessionStore SessionStore => Sessions;
+    /// <summary>Gets the scheduler wake signal.</summary>
+    public IRunWake Wake => Resolve<RunSignals>();
 
     /// <summary>Gets the execution history and evidence reader.</summary>
     public IExecutionRecords ExecutionRecords => Records;

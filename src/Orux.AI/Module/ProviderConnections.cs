@@ -1,3 +1,5 @@
+using Orux.Application.Resources.Commands;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Accounting;
 using Orux.Application.Ports;
@@ -183,7 +185,8 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         Dictionary<string, JsonElement>? providerOptions,
         string run,
         IResourceUse resources,
-        IResourceAccounting accounting,
+        ICommandBus accounting,
+        ExecutionLimits runLimits,
         Action<string> recordBinding)
     {
         if (!connections.TryGetValue(name, out Connection? connection))
@@ -230,9 +233,11 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
             return new(
                 entry.Client,
                 accounting,
+                runLimits,
                 run,
                 new(
                     accounting,
+                    runLimits,
                     run,
                     output,
                     null,

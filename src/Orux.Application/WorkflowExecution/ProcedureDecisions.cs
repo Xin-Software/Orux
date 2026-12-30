@@ -5,7 +5,7 @@ using static Orux.Application.Brain.BrainInbox;
 namespace Orux.Application.WorkflowExecution;
 
 internal sealed partial class ProcedureAuthority(
-    IQueryBus queries,
+    ActivationReader activations,
     ITransactionPreview preview,
     IWorkflowStore workflowData,
     DecisionJournal Journal)
@@ -27,10 +27,7 @@ internal sealed partial class ProcedureAuthority(
     private void ApplyProcedure(string run, string decision)
     {
         BrainReceipt pending =
-            queries.Get<
-                ActivationQuery,
-                (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(run)).Require().Item;
+            activations.Read(new(run)).Item;
         if (pending.RunId != run || !IsOperatorEvent(pending.EventId))
             throw new ApiError(403, "forbidden");
         Journal.SaveDecision(pending, decision);

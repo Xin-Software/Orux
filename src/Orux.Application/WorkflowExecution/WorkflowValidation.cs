@@ -3,23 +3,24 @@ using System.Text.Json;
 namespace Orux.Application.WorkflowExecution;
 
 internal sealed class WorkflowValidation(
-    IExecutionStore executionData,
+    IInvocationReader invocationData,
+    IWorkflowStateReader workflowData,
     Catalog Catalog,
     ExecutionLimits Limits,
-    IQueryBus queries,
+    ResourceAccessReader resources,
     WorkflowPolicyReader workflowReader,
     ProcedureAuthorityReader authorityReader)
 {
     internal bool ValidOutput(string run, string? result)
     {
-        if (executionData.GetBindingByChild(run) is not string key)
+        if (invocationData.GetBindingByChild(run) is not string key)
             return true;
         try
         {
             if (result == null || !Catalog.TryCallable(key, out CallableWorkflow? target))
                 return false;
             target.ValidateResult(
-                executionData.ReplyOutcome(run),
+                workflowData.ReplyOutcome(run),
                 result);
             return true;
         }
@@ -34,14 +35,14 @@ internal sealed class WorkflowValidation(
         if (
             depth > Catalog.CallLimits.Depth
             || Convert.ToInt32(
-                executionData.CountDescendants(root)) >= Catalog.CallLimits.Total
+                invocationData.CountDescendants(root)) >= Catalog.CallLimits.Total
             || Convert.ToInt32(
-                executionData.CountActiveDescendants(root))
+                invocationData.CountActiveDescendants(root))
                     >= Catalog.CallLimits.Outstanding
         )
             throw new InvalidOperationException("invocation_limit");
         if (
-            executionData.HasStoppedAncestor(parent)
+            invocationData.HasStoppedAncestor(parent)
         )
             throw new InvalidOperationException("ancestor_unavailable");
         if (tools && workflowReader.TreeToolAdmissions(parent) >= Limits.Tools)
@@ -57,8 +58,7 @@ internal sealed class WorkflowValidation(
             || !authorityReader.CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
-        _ = queries.Get<DemandResourceQuery, Unit>(
-            new(parent, "workflow", target.Name)).Require();
+        _ = resources.Read(new(parent, "workflow", target.Name));
         target.Input.Validate(call.Input, Capacity.Current);
         Catalog.Secrets.Reject(call.Input);
         return target;
@@ -72,18 +72,18 @@ internal sealed class WorkflowValidation(
         CallableWorkflow target)
     {
         if (
-            executionData.ReadExistingCallChild(parent, visit, call.Key)
+            invocationData.ReadExistingCallChild(parent, visit, call.Key)
             is string prior
         )
         {
             if (
-                !executionData.HasInvocation(
+                !invocationData.HasInvocation(
                     prior,
                     target.Binding,
                     call.Input,
                     target.Revision,
                     bookmark)
-                || executionData.ReadExistingCallBlockValues(prior)
+                || workflowData.ReadExistingCallBlockValues(prior)
                     != call.Delegation?.GetRawText()
             )
                 throw new InvalidDataException("invocation_conflict");

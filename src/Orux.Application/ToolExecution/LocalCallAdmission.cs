@@ -1,21 +1,21 @@
-using static Orux.Application.RunManagement.RunDispatch;
+using static Orux.Application.Runs.RunFacts;
 
 namespace Orux.Application.ToolExecution;
 
 internal sealed class LocalCallAdmission(
     IExecutionChanges executionChanges,
     IDispatchStore dispatchData,
-    IExecutionStore executionData,
+    IRunMetadataReader metadata,
     Catalog Catalog,
     ExecutionLimits Limits,
     CommitmentPlanning commitments,
-    IQueryBus queries,
+    ResourceAccessReader resources,
     WorkflowPolicyReader workflowReader)
 {
     internal bool OperationAdmitted(string run) => workflowReader.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
-            executionData.GetStateById(run));
+            metadata.GetStateById(run));
 
     internal string AdmitLocalCall(string run, string? toolName)
     {
@@ -47,8 +47,7 @@ internal sealed class LocalCallAdmission(
 
     internal string InvokeServiceName(string run)
     {
-        _ = queries.Get<DemandResourceQuery, Unit>(
-            new(run, "tool", "service_name")).Require();
+        _ = resources.Read(new(run, "tool", "service_name"));
         string call = AdmitLocalCall(run, "service_name");
         dispatchData.CompleteService(call, Now());
         const string result = "orux";

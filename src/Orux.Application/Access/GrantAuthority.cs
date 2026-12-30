@@ -4,7 +4,7 @@ namespace Orux.Application.Access;
 public sealed partial class GrantAuthority
 {
     private readonly ICommandBus commands;
-    private readonly IExecutionStore executionData;
+    private readonly IExternalOperationStore executionData;
     private readonly IGrantStore grantData;
     private readonly ILedgerSynchronization synchronization;
     private readonly BrainPolicy Policy;
@@ -13,7 +13,7 @@ public sealed partial class GrantAuthority
 
     internal GrantAuthority(
         ICommandBus commands,
-        IExecutionStore executionData,
+        IExternalOperationStore executionData,
         IGrantStore grantData,
         ILedgerSynchronization synchronization,
         BrainPolicy Policy,

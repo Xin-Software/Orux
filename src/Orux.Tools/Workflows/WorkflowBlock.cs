@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
@@ -135,7 +138,7 @@ public partial class WorkflowBlock : Activity
                         or ActivityStatus.Faulted))
             throw new InvalidOperationException("return_has_outstanding_execution");
         string run = context.ExecutionRunId();
-        IRunDispatch dispatch = context.GetRequiredService<IRunDispatch>();
+        IQueryBus dispatch = context.GetRequiredService<IQueryBus>();
         if (dispatch.IsCancelling(
             run) || dispatch.Ambiguous(
             run) || context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
@@ -168,7 +171,7 @@ public partial class WorkflowBlock : Activity
             "block.failed",
             new { row.Title, reason });
         if (reason is "child_uncertain" or "child_interrupted"
-            || c.GetRequiredService<IRunDispatch>().IsCancelling(run))
+            || c.GetRequiredService<IQueryBus>().IsCancelling(run))
             throw new InvalidOperationException("Child execution has not safely settled.");
         await Propagate(c, row, Failure(c, code, diagnostic), true);
     }

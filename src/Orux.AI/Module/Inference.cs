@@ -1,8 +1,11 @@
+using Orux.Application.Resources.Commands;
+using Orux.Application.Accounting;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Brain;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application.Workflows;
 using System.ClientModel;
 using System.Diagnostics;
@@ -14,7 +17,8 @@ namespace Orux.AI;
 
 internal sealed class GuardedClient(
     IChatClient client,
-    IResourceAccounting store,
+    ICommandBus store,
+    ExecutionLimits runLimits,
     string run,
     RequestAdmission admission,
     Action? release = null,
@@ -58,7 +62,7 @@ internal sealed class GuardedClient(
         span?.SetTag("orux.input.reserved", reservation);
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(store.Limits.ProviderSeconds));
+        deadline.CancelAfter(TimeSpan.FromSeconds(runLimits.ProviderSeconds));
         long started = Stopwatch.GetTimestamp();
         ChatResponse response;
         try
@@ -268,7 +272,8 @@ file sealed class ResponsePreview
 }
 
 internal sealed class RequestAdmission(
-    IResourceAccounting store,
+    ICommandBus store,
+    ExecutionLimits runLimits,
     string run,
     int? outputCap,
     int? inputCap,
@@ -290,7 +295,7 @@ internal sealed class RequestAdmission(
         CancellationToken cancellationToken)
     {
         InferenceCapabilities model = await discover(cancellationToken);
-        if (store.Limits.Weekly != null && model.UsageReporting != "reported")
+        if (runLimits.Weekly != null && model.UsageReporting != "reported")
         {
             store.SetReason(run, "weekly_unsupported_provider");
             throw new InvalidOperationException("weekly_unsupported_provider");
@@ -331,7 +336,7 @@ internal sealed class RequestAdmission(
     private OutputLimit SelectOutput(InferenceCapabilities model)
     {
         var output = new OutputLimit(outputCap, outputCap == null ? "provider" : "configured");
-        bool bounded = store.Limits.CumulativeOutput != null || store.Limits.Weekly != null;
+        bool bounded = runLimits.CumulativeOutput != null || runLimits.Weekly != null;
         if (outputCap != null || model.RequiresOutputLimit || bounded)
             output = output.Narrow(model.MaxOutputTokens, "model");
         if (model.RequiresOutputLimit && output.Tokens == null && model.ContextTokens == null
@@ -378,7 +383,7 @@ internal sealed class RequestAdmission(
 }
 
 file sealed class RequestContext(
-    IResourceAccounting store,
+    ICommandBus store,
     string run,
     int contextBytes,
     int? inputCap,

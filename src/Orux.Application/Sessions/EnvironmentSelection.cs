@@ -2,11 +2,14 @@ namespace Orux.Application.Sessions;
 
 internal sealed class EnvironmentSelection(
     IExecutionChanges executionChanges,
-    IExecutionStore executionData,
+    IRunMetadataReader metadata,
+    IExternalOperationStore externalData,
     ILedgerSynchronization synchronization,
     BrainProfiles Profiles,
     Catalog Catalog,
-    IQueryBus queries,
+    ResourceAccessReader resources,
+    InvocationOriginReader origins,
+    WorkspaceAccessReader workspaces,
     ISessionStateStore checkouts,
     SessionsReader sessionsReader)
 {
@@ -14,15 +17,13 @@ internal sealed class EnvironmentSelection(
     {
         if (policy.Workspace == null)
             return false;
-        if (queries.Get<SelectedWorkspaceQuery, string>(
-            new(run, false)).Require() != policy.Workspace)
+        if (workspaces.Read(new(run, false)) != policy.Workspace)
             throw new InvalidOperationException("environment_workspace_mismatch");
         if (policy.Access != "write")
             return false;
         try
         {
-            _ = queries.Get<DemandResourceQuery, Unit>(
-                new(run, "workspace-write", policy.Workspace)).Require();
+            _ = resources.Read(new(run, "workspace-write", policy.Workspace));
             return true;
         }
         catch (InvalidOperationException ex) when (ex.Message == "resource_grant_denied")
@@ -35,10 +36,9 @@ internal sealed class EnvironmentSelection(
     {
         lock (synchronization.Sync)
         {
-            string root = queries.Get<TraceParentQuery, InvocationOrigin>(
-                new(run)).Require().Root;
+            string root = origins.Read(new(run)).Root;
             (string Session, string Id, string Revision) row =
-                executionData.ResolveEnvironment(sessionsReader.SessionRun(run))
+                metadata.ResolveEnvironment(sessionsReader.SessionRun(run))
                     .Select(r => (Session: r.Session, Id: r.Environment, Revision: r.Revision))
                         .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
@@ -56,8 +56,7 @@ internal sealed class EnvironmentSelection(
                 || resource.Capabilities is not EnvironmentPolicy policy
             )
                 throw new InvalidOperationException("environment_revision_changed");
-            _ = queries.Get<DemandResourceQuery, Unit>(
-                new(run, resource.Type, resource.Id)).Require();
+            _ = resources.Read(new(run, resource.Type, resource.Id));
             if (record)
                 WriteResolution(run, resource);
             bool write = CanWriteProject(run, policy);
@@ -68,8 +67,7 @@ internal sealed class EnvironmentSelection(
                 policy.Workspace,
                 write && !sessionsReader.DelegatedReadOnly(run),
                 status.PotentiallyModified,
-                queries.Get<WorkspaceDirectoryQuery, string?>(
-                    new(run)).Require())
+                checkouts.ReadWorkspaceDirectory(sessionsReader.SessionRun(run)))
             {
                 Network = policy.Network,
             };
@@ -78,7 +76,7 @@ internal sealed class EnvironmentSelection(
 
     internal void WriteResolution(string run, Resource resource)
     {
-        executionData.WriteResolution(
+        externalData.WriteResolution(
             run,
             resource.Type,
             resource.Id,

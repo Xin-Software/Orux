@@ -6,7 +6,6 @@ internal static class RunsRegistration
 {
     internal static void Register(IServiceCollection services)
     {
-        services.AddSingleton<RunAdmission>();
         services.AddSingleton<DiscoveryDispatch>();
         services.AddSingleton<BlockMutations>();
         services.AddSingleton<OccurrenceRecords>();
@@ -15,7 +14,7 @@ internal static class RunsRegistration
         services.AddSingleton<ExecutionLifecycle>();
         services.AddSingleton<ExecutionRecovery>();
         services.AddSingleton<RunSetup>();
-        services.AddSingleton<RunDispatch>();
+        services.AddSingleton<AdmissionReceipts>();
         services.AddSingleton(sp => new EventIngressStore(
             sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<IQueryBus>()));

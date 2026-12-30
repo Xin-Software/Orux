@@ -24,8 +24,7 @@ public sealed class DatabaseCompositionTests
             database.ToolOperations.Credentials);
         Assert.NotNull(services.GetRequiredService<IBrainGuidance>());
         Assert.NotNull(services.GetRequiredService<IDiscoveryDispatch>());
-        Assert.IsNotAssignableFrom<IDiscoveryDispatch>(database.Dispatch);
-        Assert.IsNotAssignableFrom<IRunAdmission>(database);
+        Assert.IsNotAssignableFrom<IDiscoveryDispatch>(database.Wake);
         Assert.IsNotAssignableFrom<IToolOperations>(database);
     }
 
@@ -43,9 +42,9 @@ public sealed class DatabaseCompositionTests
             Assert.Equal(run.RunId, queries.Get<GetRunQuery, Run>(query).Require().RunId);
             _ = host.GetRequiredService<IStorageStatistics>().Read();
         }
-        Assert.NotNull(database.Dispatch.Next());
+        Assert.NotNull(database.Commands.Next());
         Assert.Equal("running", database.Queries.Get<GetRunQuery, Run>(query).Require().State);
-        database.Dispatch.Release(run.RunId);
+        database.Commands.Release(run.RunId);
     }
 
     /// <summary>Preserves field names for embedded and hosted readers.</summary>
@@ -74,11 +73,11 @@ public sealed class DatabaseCompositionTests
         var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
         Run run = database.Admit("owner", input);
         Assert.Equal(run.RunId, database.Admit("owner", input).RunId);
-        (Run Run, string Prompt)? claim = database.Dispatch.Next();
+        (Run Run, string Prompt)? claim = database.Commands.Next();
         Assert.NotNull(claim);
         Assert.Equal(run.RunId, claim.Value.Run.RunId);
-        Assert.Equal("running", database.Admission.Get("owner", run.RunId).State);
-        database.Dispatch.Release(run.RunId);
+        Assert.Equal("running", database.GetRun("owner", run.RunId).State);
+        database.Commands.Release(run.RunId);
     }
 
     /// <summary>Uses the same handlers for embedded and hosted calls within a database.</summary>
@@ -101,8 +100,8 @@ public sealed class DatabaseCompositionTests
         }
         Assert.Null(services.GetService<Func<DiscoveryAdministration>>());
         Assert.Same(database.Access, services.GetRequiredService<GrantAuthority>());
-        Assert.Same(database.Sessions, services.GetRequiredService<ISessionStore>());
-        Assert.Same(database.Admission, services.GetRequiredService<IRunAdmission>());
+        Assert.Same(database.Sessions, services.GetRequiredService<ISessionQueries>());
+        Assert.Same(database.Commands, services.GetRequiredService<ICommandBus>());
     }
 
     /// <summary>Limits database and provider access to startup code.</summary>
@@ -138,8 +137,8 @@ public sealed class DatabaseCompositionTests
         using ApplicationRuntime second = SqliteDatabase.Open(":memory:");
         using ServiceProvider other = Register(second);
         first.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
-        Assert.Null(other.GetRequiredService<IRunDispatch>().Next());
-        Assert.NotNull(first.Dispatch.Next());
+        Assert.Null(other.GetRequiredService<ICommandBus>().Next());
+        Assert.NotNull(first.Commands.Next());
     }
 
     private static ServiceProvider Register(ApplicationRuntime database)

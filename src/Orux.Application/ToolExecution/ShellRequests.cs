@@ -7,7 +7,7 @@ namespace Orux.Application.ToolExecution;
 internal sealed class ShellRequests(
     ShellAccess access,
     ICommandBus commands,
-    IExecutionStore executionData,
+    IInvocationReader invocationData,
     IQueryBus queries,
     ILedgerSynchronization synchronization,
     DocumentLibrary Documents,
@@ -49,7 +49,7 @@ internal sealed class ShellRequests(
     // A subscription alone does not confer access to another execution's result.
 
     private object TaskInteractions(long offset) =>
-        executionData.TaskInteractions(offset).Select(r => new
+        invocationData.TaskInteractions(offset).Select(r => new
         {
             runId = r.Id,
             interactionId = r.Question,
@@ -60,7 +60,7 @@ internal sealed class ShellRequests(
         }).ToList();
 
     private object TaskStatus(long offset, string? parent, string? key) =>
-        executionData.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
+        invocationData.TaskStatus(offset, WorkflowPrefix, parent, key).Select(r => new
         {
             runId = r.Id,
             workflow = r.Workflow,

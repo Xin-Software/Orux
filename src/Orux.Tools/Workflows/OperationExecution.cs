@@ -1,6 +1,9 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application.Workflows;
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -143,7 +146,7 @@ public sealed class AsyncOperationBlock : Activity
                 catch (OperationCanceledException) when (token.IsCancellationRequested &&
                     !context.CancellationToken.IsCancellationRequested)
                 {
-                    IRunDispatch dispatch = context.GetRequiredService<IRunDispatch>();
+                    IQueryBus dispatch = context.GetRequiredService<IQueryBus>();
                     if (dispatch.OperationUncertain(
                         run,
                         owner.Id))
@@ -244,7 +247,7 @@ public partial class WorkflowBlock
             // Leave the instance suspended for CancelAsync instead of scheduling a Return.
             if (
                 result is OperationalCancelled
-                && context.GetRequiredService<IRunDispatch>().IsCancelling(context.ExecutionRunId())
+                && context.GetRequiredService<IQueryBus>().IsCancelling(context.ExecutionRunId())
             )
             {
                 context.CreateBookmark(

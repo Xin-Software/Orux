@@ -13,7 +13,6 @@ internal static class Registration
         services.AddScoped<DocumentSearchReader>();
         services.AddScoped<HistoryReader>();
         services.AddScoped<SnapshotReader>();
-        services.AddScoped<ActivationReader>();
         services.AddScoped<AttentionReader>();
         services.AddScoped<BeliefsReader>();
         services.AddScoped<HasExplicitRouteReader>();
@@ -21,8 +20,6 @@ internal static class Registration
         services.AddScoped<TaskHistory>();
         services.AddScoped<ExperienceSearch>();
         services.AddScoped<ProcedureEffortReader>();
-        services.AddScoped<ProcedureGrantReader>();
-        services.AddScoped<PromisesReader>();
         services.AddScoped<ReferencesReader>();
         services.AddMessaging(typeof(Registration).Assembly, configure: configure);
     }
@@ -46,7 +43,6 @@ internal static class ExecutionReaderRegistration
         services.AddScoped<OccurrenceReader>();
         services.AddScoped<ExecutionDetailsReader>();
         services.AddScoped<InteractionReader>();
-        services.AddScoped<AmbiguityReader>();
         services.AddScoped<DiscoveryBudgetAvailableReader>();
         services.AddScoped<ReadInvocationsReader>();
     }

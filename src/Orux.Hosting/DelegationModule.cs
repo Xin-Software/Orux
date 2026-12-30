@@ -60,7 +60,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
             sp.GetRequiredService<EventIngressStore>(),
-            sp.GetRequiredService<IRunDispatch>(),
+            sp.GetRequiredService<ICommandBus>(),
             sp.GetRequiredService<Catalog>().Secrets,
             endpoint,
             sp.GetRequiredService<ILogger<DelegationModule>>()));
@@ -119,7 +119,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
 
     private sealed class ExternalPolling(
         EventIngressStore events,
-        IRunDispatch runs,
+        ICommandBus commands,
         ProtectedValues secrets,
         Delegation? endpoint,
         ILogger logger) : IExecutionMaintenance
@@ -130,7 +130,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 return;
             if (endpoint?.Revision != external.Revision)
             {
-                runs.Observe(external.Run, "uncertain");
+                commands.Observe(external.Run, "uncertain");
                 return;
             }
             try

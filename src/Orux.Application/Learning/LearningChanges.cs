@@ -25,8 +25,7 @@ public sealed record Replacement(
 
 internal sealed class LearningChanges(
     IDocumentStore documentData,
-    IExecutionReader executionData,
-    DocumentLibrary Documents,
+    IRunMetadataReader metadata,
     ExperienceSources Effort,
     CueIndex Memory,
     DiscoveryQueue discoveryQueue,
@@ -46,7 +45,7 @@ internal sealed class LearningChanges(
             return null;
         }
         return documentData.ReplayLearning(activation, operation)
-            .Select(r => Documents.ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
+            .Select(r => documentData.RequireDocument("local", r.Id, r.Revision)).ToList().ToArray();
     }
 
     internal StoredDocument LearnDocument(
@@ -58,13 +57,13 @@ internal sealed class LearningChanges(
     {
         learningTypes.PrepareLearningType(item, change);
         StoredDocument? prior =
-            change.Id == null ? null : Documents.ReadDocument("local", change.Id);
+            change.Id == null ? null : documentData.RequireDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
         if (!documentData.HasName(change.Name))
             throw new ApiError(403, "protected_definition");
         foreach (DocumentLink link in change.Links ?? [])
-            if (link == null || !Documents.ReadDocument("local", link.Id).Personal)
+            if (link == null || !documentData.RequireDocument("local", link.Id).Personal)
                 throw new ApiError(403, "protected_document");
         var edit = new DocumentEdit(
             change.Name,
@@ -76,7 +75,7 @@ internal sealed class LearningChanges(
             change.Links,
             true);
         StoredDocument document = documentData.WriteDocument(
-            executionData,
+            metadata,
             "local",
             edit,
             prior != null && prior.Version != change.Version,

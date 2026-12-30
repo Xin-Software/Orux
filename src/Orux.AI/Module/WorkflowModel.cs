@@ -1,3 +1,6 @@
+using Orux.Application.Resources.Commands;
+using Orux.Application.Accounting;
+using Xin.Libs.Framework;
 using Orux.Application;
 using Orux.Application.Ports;
 using Orux.Application.Resources;
@@ -15,9 +18,11 @@ internal sealed partial class WorkflowModel(
     Models models,
     ProviderConnections connections,
     ModelMessages composer,
-    ISessionStore sessions,
+    ISessionQueries sessions,
+    ISessionCommands checkpoints,
     IResourceUse resources,
-    IResourceAccounting accounting,
+    ICommandBus accounting,
+    ExecutionLimits runLimits,
     IEnumerable<AgentTool> registrations,
     IEnumerable<IRegisteredTool> registeredTools) : IWorkflowModel
 {
@@ -138,7 +143,11 @@ internal sealed partial class WorkflowModel(
         if (!row.History)
             return;
         catalog.Secrets.Reject(checkpoint);
-        sessions.StageCheckpoint(context.ExecutionRunId(), row.Id, SessionBinding(row), checkpoint);
+        checkpoints.StageCheckpoint(
+            context.ExecutionRunId(),
+            row.Id,
+            SessionBinding(row),
+            checkpoint);
     }
 
     internal AITool Bind(string grant, ActivityExecutionContext context)
@@ -283,7 +292,7 @@ file static class AgentHistory
         ChatClientAgent agent,
         AgentSession session,
         string run,
-        IResourceAccounting accounting,
+        ICommandBus accounting,
         bool compactTools,
         CancellationToken token)
     {

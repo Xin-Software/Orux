@@ -158,7 +158,7 @@ public sealed class AggregateTests
             () =>
             {
                 Assert.Throws<InvalidOperationException>(() => Nested());
-                Assert.Null(db.Admission.Prior("owner", "unknown", "fingerprint"));
+                Assert.Null(db.PriorRun("owner", "unknown", "fingerprint"));
                 return Result<int>.Success(2);
             },
             default,

@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("Inbox")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteExternalOperationStore
 {
     public string? GetEventByRun(string run) =>
         db.Scalar<string>("SELECT event FROM inbox WHERE run=@run", new { run });

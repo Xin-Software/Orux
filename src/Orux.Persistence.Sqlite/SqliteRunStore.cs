@@ -8,16 +8,23 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
 {
     /// <inheritdoc />
     public RunCapacity Capacity() => new(
-        db.Scalar<long>($"SELECT count(*) FROM runs WHERE {SqliteExecutionStore.Unfinished}"),
+        db.Scalar<long>($"SELECT count(*) FROM runs WHERE {SqliteRunMetadataStore.Unfinished}"),
         db.Scalar<long>("SELECT count(*) FROM runs"));
 
     /// <inheritdoc />
     public Run? Load(string owner, string id)
+        => Read(owner, id);
+
+    /// <inheritdoc />
+    public Run LoadForUpdate(string id) => Read(null, id)
+        ?? throw new InvalidOperationException("Missing run during transition.");
+
+    private Run? Read(string? owner, string id)
     {
         Row? row = db.Query<Row>(
             """
-            SELECT workflow,version,prompt,key,fingerprint,session,policy_revision AS Policy,
-                state,created FROM runs WHERE owner=@owner AND id=@id
+            SELECT owner,workflow,version,prompt,key,fingerprint,session,policy_revision AS Policy,
+                state,created FROM runs WHERE id=@id AND (@owner IS NULL OR owner=@owner)
             """,
             new { owner, id }).SingleOrDefault();
         if (row == null)
@@ -30,7 +37,7 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
             row.Fingerprint,
             row.Session,
             row.Policy);
-        return Run.Restore(id, owner, input, DateTimeOffset.Parse(row.Created), row.State);
+        return Run.Restore(id, row.Owner, input, DateTimeOffset.Parse(row.Created), row.State);
     }
 
     /// <inheritdoc />
@@ -67,7 +74,7 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
             return;
         int changed = db.Execute(
             """
-            UPDATE runs SET state=@State,result=NULL,updated=@Updated
+            UPDATE runs SET state=@State,result=@Result,updated=@Updated
             WHERE owner=@Owner AND id=@Id AND state=@OriginalState
             """,
             new
@@ -76,14 +83,16 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
                 run.Id,
                 run.State,
                 run.OriginalState,
+                run.Result,
                 Updated = DateTimeOffset.UtcNow.ToString("O"),
             });
         if (changed != 1)
-            throw new InvalidOperationException("Run changed during cancellation.");
+            throw new InvalidOperationException("Run changed during transition.");
     }
 
     private sealed class Row
     {
+        public string Owner { get; init; } = null!;
         public string Workflow { get; init; } = null!;
         public string Version { get; init; } = null!;
         public string Prompt { get; init; } = null!;

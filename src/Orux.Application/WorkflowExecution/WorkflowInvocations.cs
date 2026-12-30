@@ -39,7 +39,7 @@ internal sealed partial class WorkflowCalls
         catch (InvalidOperationException ex) when (ex.Message is "tool_limit" or "invocation_limit")
         {
             // The failed admission transaction has rolled back all proposed child effects.
-            accounting.SetReason(parent, ex.Message);
+            commands.SetReason(parent, ex.Message);
             throw;
         }
     }
@@ -74,33 +74,6 @@ internal sealed partial class WorkflowCalls
             version,
             correlationId = runId,
         };
-
-    internal Invocation AdmissionReceipt(Invocation receipt)
-    {
-        string output =
-            executionData.AdmissionReceipt(receipt.Child, receipt.Parent)
-                .Select(r => JsonSerializer.Serialize(
-                    AcceptedTask(
-                        receipt.Child,
-                        receipt.Parent,
-                        r.Session,
-                        r.ParentSession,
-                        r.Version))).Single();
-        return receipt with
-        {
-            State = "completed",
-            Output = output,
-            Outcome = null,
-            Operational = null,
-            InvalidOutput = false,
-        };
-    }
-
-    internal void ArmCalls(string run, IEnumerable<string> visits)
-    {
-        foreach (string visit in visits)
-            executionData.ArmCalls(run, visit);
-    }
 
     /// <summary>Checks the parent run tree for unsettled child calls.</summary>
     public bool HasUnsettledChildren(string parent) =>

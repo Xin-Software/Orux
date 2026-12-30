@@ -18,7 +18,7 @@ public sealed class ExecutionRecordTests : IDisposable
     private static string Admit(ApplicationRuntime store, string key = "key")
     {
         Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
-        store.Dispatch.Next();
+        store.Commands.Next();
         return run.RunId;
     }
 
@@ -165,7 +165,7 @@ i++)
         string run = Admit(store);
         void Record(params PromptPart[] parts)
         {
-            string id = store.Accounting.Reserve(run, 20, 10, prompt: parts);
+            string id = store.Commands.Reserve(run, 20, 10, prompt: parts);
             Assert.True(store.Records.Settle(run, id, 10, 5));
         }
 
@@ -193,7 +193,7 @@ i++)
         using ApplicationRuntime store = Store();
         string run = Admit(store);
         store.Catalog.Secrets.Register("secret-with-\"-quote");
-        string attempt = store.Accounting.Reserve(
+        string attempt = store.Commands.Reserve(
             run,
             20,
             10,
@@ -201,7 +201,7 @@ i++)
         Assert.Equal(
             "redacted",
             store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
-        store.Accounting.RecordModelResponse(
+        store.Commands.RecordModelResponse(
             run,
             attempt,
             [new(
@@ -215,8 +215,8 @@ i++)
         Assert.Throws<ApiError>(
             () => store.Records.ModelEvidence("other", run, attempt, "response"));
         Assert.True(store.Records.Settle(run, attempt, 10, 5));
-        store.Dispatch.Observe(
-            store.Admission.Get("owner", run),
+        store.Commands.Observe(
+            store.GetRun("owner", run),
             "completed",
             JsonSerializer.SerializeToElement("done"));
         store.Blocks.ExpireEvidence("owner", run);
@@ -281,7 +281,7 @@ i++)
         store.Catalog.CurrentBlock.Value = (run, "agent", "owner-occurrence");
         try
         {
-            string attempt = store.Accounting.Reserve(run, 20, 10);
+            string attempt = store.Commands.Reserve(run, 20, 10);
             store.Records.Settle(run, attempt, 10, 5);
             string call = store.Tools.BeginLocalCall(run, "fixture");
             store.Tools.EndLocalCall(run, call, true);
@@ -340,8 +340,8 @@ i++)
             store.Blocks.VisitOutput("two", "2");
             Assert.Equal(0, PayloadCount(db));
             store.Blocks.VisitOutput("two", body);
-            store.Dispatch.Observe(
-                store.Admission.Get("owner", first),
+            store.Commands.Observe(
+                store.GetRun("owner", first),
                 "completed",
                 JsonSerializer.SerializeToElement(2));
             second = Admit(store, "second");

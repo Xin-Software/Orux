@@ -27,8 +27,29 @@ internal sealed partial class SqliteDispatchStore(SqliteWriteContext db)
 internal sealed partial class SqliteDocumentStore(SqliteWriteContext db)
     : IDocumentStore;
 
-internal sealed partial class SqliteExecutionStore(SqliteWriteContext db)
-    : IExecutionStore;
+internal sealed partial class SqliteRunMetadataStore(SqliteWriteContext db)
+    : IRunMetadataStore;
+
+internal sealed partial class SqliteInvocationStore(SqliteWriteContext db)
+    : IInvocationStore;
+
+internal sealed partial class SqliteInteractionStore(SqliteWriteContext db)
+    : IInteractionStore;
+
+internal sealed partial class SqliteActivityStore(SqliteWriteContext db)
+    : IActivityStore;
+
+internal sealed partial class SqliteWorkflowStateStore(SqliteWriteContext db)
+    : IWorkflowStateStore;
+
+internal sealed partial class SqliteEvidenceStore(SqliteWriteContext db)
+    : IEvidenceStore;
+
+internal sealed partial class SqliteExternalOperationStore(SqliteWriteContext db)
+    : IExternalOperationStore;
+
+internal sealed partial class SqliteRunRecordStore(SqliteWriteContext db)
+    : IRunRecordStore;
 
 internal sealed partial class SqliteGrantStore(SqliteWriteContext db)
     : IGrantStore;

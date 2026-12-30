@@ -1,5 +1,5 @@
 using Orux.Application.Resources;
-using Orux.Application.RunManagement;
+using Orux.Application.Runs;
 using Orux.Application;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,7 +38,14 @@ public sealed class SqliteStorage(string path, int databaseMiB)
         Add<IDiscoveryStore, IDiscoveryReader, SqliteDiscoveryStore>();
         Add<IDispatchStore, IDispatchReader, SqliteDispatchStore>();
         Add<IDocumentStore, IDocumentReader, SqliteDocumentStore>();
-        Add<IExecutionStore, IExecutionReader, SqliteExecutionStore>();
+        Add<IRunMetadataStore, IRunMetadataReader, SqliteRunMetadataStore>();
+        Add<IInvocationStore, IInvocationReader, SqliteInvocationStore>();
+        Add<IInteractionStore, IInteractionReader, SqliteInteractionStore>();
+        Add<IActivityStore, IActivityReader, SqliteActivityStore>();
+        Add<IWorkflowStateStore, IWorkflowStateReader, SqliteWorkflowStateStore>();
+        Add<IEvidenceStore, IEvidenceReader, SqliteEvidenceStore>();
+        Add<IExternalOperationStore, IExternalOperationReader, SqliteExternalOperationStore>();
+        Add<IRunRecordStore, IRunRecordReader, SqliteRunRecordStore>();
         Add<IGrantStore, IGrantReader, SqliteGrantStore>();
         Add<IMemoryStore, IMemoryReader, SqliteMemoryStore>();
         Add<IPromiseStore, IPromiseReader, SqlitePromiseStore>();
@@ -146,7 +153,7 @@ internal sealed class SqliteAdministration : IAdministrationReader, ICommandTran
     /// <inheritdoc />
     public LedgerStatus Status()
     {
-        StatusProjection counts = SqliteExecutionStore.ReadStatusCounts(Database);
+        StatusProjection counts = SqliteRunMetadataStore.ReadStatusCounts(Database);
         return new(counts.Published, counts.Active, counts.Pending);
     }
 
@@ -177,11 +184,11 @@ internal sealed class SqliteAdministration : IAdministrationReader, ICommandTran
     public bool HasCheckout() => SqliteSessionStore.HasHolder(Database);
 
     /// <inheritdoc />
-    public bool RequiresDrain() => SqliteExecutionStore.RequiresDrain(Database);
+    public bool RequiresDrain() => SqliteRunMetadataStore.RequiresDrain(Database);
 
     /// <inheritdoc />
     public bool ProtectsProvider(string name) =>
-        writer != null && new SqliteExecutionStore(writer).ProtectsProvider(name);
+        writer != null && new SqliteRunMetadataStore(writer).ProtectsProvider(name);
 
     /// <inheritdoc />
     public IEnumerable<string> PublishedBodies() =>

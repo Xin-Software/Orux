@@ -46,7 +46,7 @@ public sealed class CommandPipelineTests
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         string[] ids = Enumerable.Range(0, 8).AsParallel().Select(
             _ => commands.Send<AdmitRun, Run>(Request).Require().RunId).ToArray();
-        Run run = Assert.Single(db.Admission.List("owner"));
+        Run run = Assert.Single(db.ListRuns("owner"));
         Assert.Equal(run.RunId, Assert.Single(ids.Distinct()));
         Assert.Equal(1, probe.Count);
         Assert.Equal(1, probe.Followups);
@@ -63,7 +63,7 @@ public sealed class CommandPipelineTests
         AdmitRun denied = Request with { Input = Request.Input with { GrantId = "missing" } };
         Result<Run> result = commands.Send<AdmitRun, Run>(denied);
         Assert.Equal(new RequestError(401, "unauthorized"), result.Error);
-        Assert.Empty(db.Admission.List("owner"));
+        Assert.Empty(db.ListRuns("owner"));
         Assert.Equal(0, probe.Count);
         Assert.Null(commands.Send<AdmitRun, Run>(Request).Error);
         Assert.Equal(1, probe.Count);
@@ -91,19 +91,19 @@ public sealed class CommandPipelineTests
             Assert.Equal(
                 mode == "reject" ? "rejected" : "domain_event_cycle",
                 Send().Error?.Message);
-        Assert.Empty(db.Admission.List("owner"));
+        Assert.Empty(db.ListRuns("owner"));
         Assert.Equal(0, probe.Followups);
         using var waiting = new CancellationTokenSource();
-        Task wake = db.Dispatch.WaitForWork(waiting.Token);
+        Task wake = db.Wake.WaitForWork(waiting.Token);
         Assert.False(wake.IsCompleted);
         waiting.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wake);
         probe.Mode = "";
         Run run = commands.Send<AdmitRun, Run>(Request).Require();
-        Task committed = db.Dispatch.WaitForWork(CancellationToken.None);
+        Task committed = db.Wake.WaitForWork(CancellationToken.None);
         Assert.True(committed.IsCompletedSuccessfully);
         await committed;
-        Assert.Equal(run.RunId, Assert.Single(db.Admission.List("owner")).RunId);
+        Assert.Equal(run.RunId, Assert.Single(db.ListRuns("owner")).RunId);
         Assert.Equal(1, probe.Followups);
     }
 
@@ -167,7 +167,7 @@ public sealed class CommandPipelineTests
         Assert.Equal(new RequestError(409, "rejected"), result.Error);
         Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId))
             .Require().State);
-        ApiError error = Assert.Throws<ApiError>(() => db.Admission.Cancel("owner", run.RunId));
+        ApiError error = Assert.Throws<ApiError>(() => db.CancelRun("owner", run.RunId));
         Assert.Equal("rejected", error.Message);
         Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId))
             .Require().State);
@@ -298,6 +298,11 @@ public sealed class CommandPipelineTests
                 Assert.NotNull(instance);
                 Assert.Equal(request.Assembly, instance.GetType().Assembly);
                 Assert.Equal(typeof(object), instance.GetType().BaseType);
+                if (request.Namespace != typeof(AdministrationServices).Namespace)
+                {
+                    string suffix = definition == typeof(ICommand<>) ? ".Commands" : ".Queries";
+                    Assert.EndsWith(suffix, request.Namespace, StringComparison.Ordinal);
+                }
                 Assert.Equal(request.Namespace, instance.GetType().Namespace);
             }
         }

@@ -17,7 +17,7 @@ internal static class DocumentEdits
 
     internal static StoredDocument WriteDocument(
         this IDocumentStore store,
-        IExecutionReader execution,
+        IRunMetadataReader execution,
         string owner,
         DocumentEdit edit,
         bool migrate,

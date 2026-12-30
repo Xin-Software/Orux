@@ -29,7 +29,7 @@ internal static class MemoryRegistration
         services.AddSingleton<ReferenceCollection>();
         services.AddSingleton<ReviewQueue>();
         services.AddSingleton(sp => new PersonalLearning(
-            sp.GetRequiredService<DocumentLibrary>(),
+            sp.GetRequiredService<IDocumentReader>(),
             sp.GetRequiredService<ExperienceSources>(),
             sp.GetRequiredService<ReferenceCollection>(),
             sp.GetRequiredService<LearningReads>(),

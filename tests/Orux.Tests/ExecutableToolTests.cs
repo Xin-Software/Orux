@@ -242,7 +242,7 @@ public sealed class ExecutableToolTests
             store.Admit(
                 "owner",
                 new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k"));
-            string run = store.Dispatch.Next()!.Value.Run.RunId;
+            string run = store.Commands.Next()!.Value.Run.RunId;
             const string value = "a b; echo expanded && $(pwd)";
             JsonElement input = JsonSerializer.SerializeToElement(new { value });
             JsonElement result = await tool.InvokeValueAsync(input, run, store.Tools, default);

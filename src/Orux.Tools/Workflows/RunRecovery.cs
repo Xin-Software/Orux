@@ -1,3 +1,6 @@
+using Orux.Application.Runs.Commands;
+using Orux.Application.Runs.Queries;
+using Xin.Libs.Framework;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,20 +11,20 @@ public sealed partial class Execution
     private async Task Reconcile(IServiceProvider services, CancellationToken stoppingToken)
     {
         await services.GetRequiredService<WorkflowLibrary>().Initialize();
-        foreach (Run run in store.Suspended())
+        foreach (Run run in queries.Suspended())
         {
             WorkflowState? state = Restore(run);
             RecoverWaiting(run, state);
-            store.Release(run.RunId);
+            commands.Release(run.RunId);
         }
-        foreach (Run run in store.RunningRecoveries())
+        foreach (Run run in queries.RunningRecoveries())
         {
             WorkflowState? state = Restore(run);
             if (state?.SubStatus == WorkflowSubStatus.Executing)
-                store.Observe(run, "uncertain");
+                commands.Observe(run, "uncertain");
             else if (state == null || !RecoverRunning(run, state))
-                store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
-            store.Release(run.RunId);
+                commands.Observe(run, queries.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
+            commands.Release(run.RunId);
         }
     }
 
@@ -40,26 +43,26 @@ public sealed partial class Execution
     private void RecoverWaiting(Run run, WorkflowState? state)
     {
         if (state == null || !CanResume(run, state))
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
         else if (LostJob(run, state))
-            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
+            commands.Observe(run, queries.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
         else if (ReadyToResume(run, state))
-            store.Observe(run, "resuming");
+            commands.Observe(run, "resuming");
     }
 
     /// <summary>Checks independent terminal evidence without replaying a run.</summary>
     public void ReconcileTerminal(Run run)
     {
-        if (store.Ambiguous(run.RunId) || !store.PolicyCurrent(run))
+        if (queries.Ambiguous(run.RunId) || !queries.PolicyCurrent(run))
             throw new ApiError(409, "independent_evidence_required");
         WorkflowState state = LoadState(run)
             ?? throw new ApiError(409, "independent_evidence_required");
         if (state.DefinitionVersionId != run.WorkflowVersion)
             throw new ApiError(409, "version_mismatch");
         if (state.SubStatus == WorkflowSubStatus.Cancelled)
-            store.Observe(run, "cancelled");
+            commands.Observe(run, "cancelled");
         else if (state.SubStatus == WorkflowSubStatus.Faulted)
-            store.Observe(run, "failed");
+            commands.Observe(run, "failed");
         else if (!ObserveResult(run, state, manual: true))
             throw new ApiError(409, "independent_evidence_required");
     }
@@ -78,13 +81,13 @@ public sealed partial class Execution
                 throw new ApiError(409, "session_recovery_required");
             return false;
         }
-        store.Observe(run, "completed", JsonSerializer.SerializeToElement(output));
+        commands.Observe(run, "completed", JsonSerializer.SerializeToElement(output));
         return true;
     }
 
     private bool CanResume(Run run, WorkflowState state)
     {
-        if (!MatchCalls(run, state.Bookmarks) || !store.PolicyCurrent(run))
+        if (!MatchCalls(run, state.Bookmarks) || !queries.PolicyCurrent(run))
             return false;
         return state.SubStatus == WorkflowSubStatus.Suspended
             && state.DefinitionVersionId == run.WorkflowVersion
@@ -99,32 +102,32 @@ public sealed partial class Execution
     {
         if (!MatchCalls(run, state.Bookmarks))
         {
-            store.Observe(run, "uncertain");
+            commands.Observe(run, "uncertain");
             return true;
         }
         if (RecoverSuspended(run, state))
             return true;
-        if (store.PolicyCurrent(run) && state.DefinitionVersionId == run.WorkflowVersion
+        if (queries.PolicyCurrent(run) && state.DefinitionVersionId == run.WorkflowVersion
             && state.SubStatus == WorkflowSubStatus.Finished
             && state.Output.TryGetValue("operation", out object? terminal))
         {
             ObserveOperation(run, terminal);
             return true;
         }
-        return store.PolicyCurrent(run) && !store.Ambiguous(run.RunId)
+        return queries.PolicyCurrent(run) && !queries.Ambiguous(run.RunId)
             && ObserveResult(run, state, manual: false);
     }
 
     private bool RecoverSuspended(Run run, WorkflowState state)
     {
-        if (!store.PolicyCurrent(run) || state.DefinitionVersionId != run.WorkflowVersion
+        if (!queries.PolicyCurrent(run) || state.DefinitionVersionId != run.WorkflowVersion
             || state.SubStatus != WorkflowSubStatus.Suspended)
             return false;
-        if (state.Bookmarks.Count == 0 || LostJob(run, state) || store.Ambiguous(run.RunId)
+        if (state.Bookmarks.Count == 0 || LostJob(run, state) || queries.Ambiguous(run.RunId)
             || !KnownBookmarks(run, state.Bookmarks))
             return false;
         if (ReadyToResume(run, state))
-            store.Observe(run, "resuming");
+            commands.Observe(run, "resuming");
         else
             Wait(run, state, OrdinaryVisits(run, state.Bookmarks).ToArray());
         return true;

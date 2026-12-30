@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("WorkflowSubscriptions")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteWorkflowStateStore
 {
     public List<OutstandingWorkProjection> OutstandingWork(string thread) =>
         db.Query<OutstandingWorkProjection>(

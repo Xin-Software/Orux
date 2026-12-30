@@ -1,7 +1,7 @@
 namespace Orux.Persistence.Sqlite;
 
 [LedgerTable("EvidencePayloads")]
-internal sealed partial class SqliteExecutionStore
+internal sealed partial class SqliteEvidenceStore
 {
     private long ReadEvidencePayload(string run, byte[] digest, string body) =>
         db.Scalar<long>(
