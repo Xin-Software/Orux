@@ -65,6 +65,9 @@ class AnalyzerTests(unittest.TestCase):
         cls.addClassCleanup(temp.cleanup)
         cls.folder = Path(temp.name)
         (cls.folder / "Probe.csproj").write_text('''<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(ProbeApplication)' == 'true'">
+    <AssemblyName>Orux.Application</AssemblyName>
+  </PropertyGroup>
   <ItemGroup Condition="'$(ProbeLimits)' == 'true'">
     <AdditionalFiles Remove="$(MSBuildThisFileDirectory)../../SonarLint.xml" />
     <AdditionalFiles Include="SonarLint.xml" />
@@ -81,7 +84,7 @@ class AnalyzerTests(unittest.TestCase):
 </Project>''')
         subprocess.run(["dotnet", "restore", "-v:q"], cwd=cls.folder, check=True)
 
-    def build(self, files, *, lint=True, modified=False, success=True, tool=False, contracts="", assembly=None):
+    def build(self, files, *, lint=True, modified=False, success=True, tool=False, contracts="", application=False):
         for path in self.folder.glob("*.cs"):
             path.unlink()
         if contracts:
@@ -91,8 +94,8 @@ class AnalyzerTests(unittest.TestCase):
         command = ["dotnet", "build", "--no-restore", "--tl:off", "-v:q", "--no-dependencies",
                    f"-p:OruxLint={str(lint).lower()}", f"-p:ProbeLimits={str(modified).lower()}",
                    f"-p:CheckTool={str(tool).lower()}"]
-        if assembly:
-            command.append(f"-p:AssemblyName={assembly}")
+        if application:
+            command.append("-p:ProbeApplication=true")
         result = subprocess.run(command, cwd=self.folder, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         log = "\n".join(dict.fromkeys(result.stdout.splitlines()))
@@ -181,10 +184,10 @@ class AnalyzerTests(unittest.TestCase):
             }
         """
         log = self.build({"Nested": code}, contracts=contracts, success=False,
-                         assembly="Orux.Application")
+                         application=True)
         self.assertIn("error ORUX008:", log)
         self.build({"Read": code.replace("service.Dispatch()", "service.Read()")},
-                   contracts=contracts, assembly="Orux.Application")
+                   contracts=contracts, application=True)
 
     def test_execution_boundaries(self):
         cases = {

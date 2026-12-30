@@ -52,3 +52,4 @@ csharp_style_namespace_declarations = file_scoped:warning
 # END Xin.Libs/lint
 
 dotnet_diagnostic.ORUX007.severity = error
+dotnet_diagnostic.ORUX008.severity = error
