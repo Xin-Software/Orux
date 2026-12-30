@@ -20,26 +20,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
-      max-parallel: 20
+      max-parallel: 16
       fail-fast: false
       matrix:
         model: [gpt-6-luna, gpt-6-sol]
-        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, color_cube_rotation, basic_arithmetic]
-        include:
-          - {model: gpt-6-luna, family: rotten_oranges, start: 0, stop: 5}
-          - {model: gpt-6-sol, family: rotten_oranges, start: 0, stop: 5}
-          - {model: gpt-6-luna, family: rotten_oranges, start: 5, stop: 10}
-          - {model: gpt-6-sol, family: rotten_oranges, start: 5, stop: 10}
-          - {model: gpt-6-luna, family: rotten_oranges, start: 10, stop: 15}
-          - {model: gpt-6-sol, family: rotten_oranges, start: 10, stop: 15}
-          - {model: gpt-6-luna, family: rotten_oranges, start: 15, stop: 20}
-          - {model: gpt-6-sol, family: rotten_oranges, start: 15, stop: 20}
-          - {model: gpt-6-luna, family: rotten_oranges, start: 20, stop: 25}
-          - {model: gpt-6-sol, family: rotten_oranges, start: 20, stop: 25}
+        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic]
     env:
       PYTHONHASHSEED: "0"
-      START: ${{ matrix.start || '0' }}
-      STOP: ${{ matrix.stop || '25' }}
       MODEL: ${{ matrix.model }}
       FAMILY: ${{ matrix.family }}
       PROFILE: ${{ inputs.profile || 'quick' }}
@@ -76,10 +63,8 @@ jobs:
             python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
           }
           if [[ "$GITHUB_REF_NAME" == experiment/automatic-output ]]; then
-            if [[ "$START" == 0 ]]; then
-              run_suite --profile quick --arm managed fresh | tee quick.log
-            fi
-            run_suite --profile full --arm managed fresh --start "$START" --stop "$STOP" | tee full.log
+            run_suite --profile quick --arm managed fresh | tee quick.log
+            run_suite --profile full --arm managed fresh | tee full.log
             exit 0
           fi
           if [[ "$GITHUB_REF_NAME" == experiment/managed-agent-baseline ]]; then
@@ -94,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.model }}-${{ matrix.family }}-${{ matrix.start }}
+          name: ${{ matrix.model }}-${{ matrix.family }}
           path: |
             quick.log
             full.log

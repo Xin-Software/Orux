@@ -52,7 +52,8 @@ class Agent:
         if not self.result or run["state"] not in ("completed", "failed"):
             raise RuntimeError("Unsettled Managed Agent run")
         usage = self.result["usage"]
-        metrics.update(outputPolicy="automatic", maxCallOutput=usage["output_tokens"], calls=1, tokens=usage["total_tokens"], inputTokens=usage["input_tokens"],
+        metrics.update(outputPolicy="automatic", maxCallOutput=usage["output_tokens"], calls=1,
+                       tokens=usage["total_tokens"], inputTokens=usage["input_tokens"],
                        outputTokens=usage["output_tokens"], tools=[], status=self.result["status"],
                        limit=(self.result.get("incomplete_details") or {}).get("reason"))
         if run["state"] == "failed":

@@ -1,5 +1,7 @@
 # Reasoning Gym on Host — dev baseline
 
+Use the [automatic output baseline](../2026-12-30-automatic/README.md) for new comparisons.
+
 [Benchmark index](../../README.md) · [Harness](../../../tests/benchmarks/README.md) · [Full trials](full.log) · [Quick trials](quick.log)
 
 On 30 December 2026, both models earned less full credit with fresh Orux than with direct inference.

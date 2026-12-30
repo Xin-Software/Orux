@@ -14,6 +14,7 @@ def collect(lines, profile, families=FAMILIES, arms=ARMS, models=MODELS):
     seed, size, repeats = PROFILES[profile]
     expected = set(product(models, arms, families, range(size), range(repeats)))
     hashes = {}
+    policies = set()
     results = {}
     for line in lines:
         if not line.startswith("RESULT "):
@@ -25,6 +26,10 @@ def collect(lines, profile, families=FAMILIES, arms=ARMS, models=MODELS):
         if (not 0 <= row["score"] <= 1 or row["calls"] < 1 or row["tokens"] < 1
                 or row.get("transport") != "responses"):
             raise ValueError(f"Invalid trial {key}")
+        # Archived 2026-12-30 records predate the output policy field.
+        policies.add(row.get("outputPolicy", "legacy-768"))
+        if len(policies) != 1:
+            raise ValueError("Cannot compare different output policies in one report")
         expected.remove(key)
         pair = (row["promptHash"], row["referenceHash"])
         if hashes.setdefault(key[2:4], pair) != pair:
@@ -58,6 +63,9 @@ def summaries(results, reference="direct"):
             repeated_scores[r["family"], r["index"]].append(r["score"] == 1)
         consistent = sum(len(set(values)) == 1 for values in repeated_scores.values())
         yield dict(model=model, arm=arm, reference=reference, trials=len(rows), solved=solved,
+                   outputPolicy=rows[0].get("outputPolicy", "legacy-768"),
+                   outputLimitHits=sum(r.get("limit") == "max_output_tokens" for r in rows)
+                   if all("limit" in r for r in rows) else None,
                    consistentFraction=consistent / len(repeated_scores) if repeated else None,
                    meanReward=round(mean(r["score"] for r in rows), 4),
                    gained=gained, lost=lost,

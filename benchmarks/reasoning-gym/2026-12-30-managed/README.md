@@ -1,9 +1,10 @@
 # Managed Agent model baseline on Host
 
+Use the [automatic output baseline](../2026-12-30-automatic/README.md) for new comparisons.
+
 [Benchmark index](../../README.md) · [Full trials](full.log) · [Quick trials](quick.log) · [Original dev brain](../2026-12-30-dev/README.md)
 
-Use this 30 December 2026 record as the model baseline for independent Reasoning Gym questions.
-Compare each candidate brain with the Managed Agent on the same model and profile.
+This historical run used a 768-token limit.
 
 ## Full profile
 

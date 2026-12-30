@@ -16,6 +16,8 @@ python3 gym_run.py --model gpt-6-luna --family course_schedule
 ```
 
 The default run uses scripted answers. Discard scripted scores.
+For paired Managed Agent and fresh brain runs, use `experiment/automatic-output` with the commit prefix `[automatic-gym]`.
+This runs both profiles with automatic output length. Use a branch that contains the current harness.
 For live brain comparisons, use the Host Reasoning Gym workflow on `experiment/public-brain-benchmarks`.
 Start the push commit message with `[host-gym]` to run all quick conditions and the direct and fresh full conditions.
 For the model baseline, start a commit message with `[managed-gym]` on `experiment/managed-agent-baseline`.
@@ -52,7 +54,12 @@ The timer includes session creation and excludes initial service setup and workf
 
 Each question starts a separate conversation. The runner excludes Shell and external task tools.
 The relay permits only the listed internal cognitive calls.
-The Responses API uses low reasoning effort and 768 output tokens per call.
+The Responses API uses low reasoning effort. The harness omits `max_output_tokens` so the provider selects the output length.
+The provider can choose a default below the model maximum. Context and execution limits still apply.
+The Managed Agent has no configured output cap or simulated context window.
+The brain fixture retains its 32,768-token context window. Its relay sends no output cap to the provider.
+The report rejects mixed output policies. The archived records without an output policy used 768 tokens per call.
+The `limit` field records an incomplete response reason. The `maxCallOutput` field includes reasoning tokens.
 The relay stops at 24 calls per turn. This limit does not equalise total token costs.
 The runner measures response time after setup. Discovery time includes the queue drain.
 A zero queue count gives no evidence about the effect of active Discovery.

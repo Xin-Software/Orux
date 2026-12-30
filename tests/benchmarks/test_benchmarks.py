@@ -90,6 +90,30 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(paired_probability(0, 6), 1 / 32)
         self.assertEqual(paired_probability(4, 4), 1)
 
+    @patch("runner.forward")
+    def test_automatic_length_for_direct_and_review(self, forward):
+        reply = managed.completed(runner.MODEL.model, dict(content="ok"))
+        reply["usage"] = dict(input_tokens=20, output_tokens=1200, total_tokens=1220)
+        forward.return_value = reply
+        for arm in ("direct", "review"):
+            row = {}
+            with runner.session(arm, True) as state:
+                self.assertEqual(runner.ask(state, arm, "task", 0, row), "ok")
+            self.assertEqual(row["maxCallOutput"], 1200)
+            self.assertEqual(row["outputPolicy"], "automatic")
+        self.assertEqual(forward.call_count, 3)
+        for call in forward.call_args_list:
+            self.assertNotIn("max_output_tokens", call.args[0])
+
+    @patch("runner.forward")
+    def test_automatic_managed_body(self, forward):
+        agent = managed.Agent(True)
+        body = dict(model=runner.MODEL.model, store=False, reasoning=dict(effort="low"))
+        agent.send(body)
+        forward.assert_called_once_with(body)
+        self.assertNotIn("max_output_tokens", forward.call_args.args[0])
+        self.assertRaises(ValueError, runner.automatic_response, dict(body, max_output_tokens=768))
+
     def test_managed_reference(self):
         results = {("m", arm, "test", 0, 0): dict(score=score, tokens=10, calls=1,
                    family="test", index=0, repeat=0, seconds=1)
@@ -118,6 +142,7 @@ class PublicTests(unittest.TestCase):
 
         self.assertEqual(list(summaries(read(rows)))[1]["gained"], 3)
         for invalid in (rows[:-1], rows + rows, rows[:-1] + [dict(rows[-1], promptHash="x")],
+                        rows[:-1] + [dict(rows[-1], outputPolicy="automatic")],
                         rows[:-1] + [dict(rows[-1], live=False)]):
             self.assertRaises(ValueError, read, invalid)
 
