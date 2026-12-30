@@ -13,20 +13,26 @@ internal sealed class SqliteRunStore(SqliteWriteContext db) : IRunStore
 
     /// <inheritdoc />
     public Run? Load(string owner, string id)
-        => Read(owner, id);
+        => string.IsNullOrWhiteSpace(owner)
+            ? null
+            : Restore(
+                id,
+                db.Query<Row>(
+                    Columns + " WHERE id=@id AND owner=@owner",
+                    new { owner, id }).SingleOrDefault());
 
     /// <inheritdoc />
-    public Run LoadForUpdate(string id) => Read(null, id)
+    public Run LoadForUpdate(string id) =>
+        Restore(id, db.Query<Row>(Columns + " WHERE id=@id", new { id }).SingleOrDefault())
         ?? throw new InvalidOperationException("Missing run during transition.");
 
-    private Run? Read(string? owner, string id)
+    private const string Columns = """
+        SELECT owner,workflow,version,prompt,key,fingerprint,session,policy_revision AS Policy,
+            state,created FROM runs
+        """;
+
+    private static Run? Restore(string id, Row? row)
     {
-        Row? row = db.Query<Row>(
-            """
-            SELECT owner,workflow,version,prompt,key,fingerprint,session,policy_revision AS Policy,
-                state,created FROM runs WHERE id=@id AND (@owner IS NULL OR owner=@owner)
-            """,
-            new { owner, id }).SingleOrDefault();
         if (row == null)
             return null;
         var input = new RunInput(

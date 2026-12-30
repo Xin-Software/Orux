@@ -14,6 +14,25 @@ public sealed class RunPortTests
     private static readonly Submission Input =
         new("echo", "orux-echo-v1", "hello", "k", null, "fp");
 
+    /// <summary>Missing principals must never select the scheduler lookup.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("other")]
+    public void CancellationRequiresOwner(string? owner)
+    {
+        using ApplicationRuntime db = SqliteDatabase.Open(":memory:");
+        Run run = db.Admit("owner", Input);
+        IRunStore store = db.Services.GetRequiredService<IRunStore>();
+        Assert.Null(store.Load(owner!, run.RunId));
+        var result = db.Commands.Send<CancelRunCommand, Run>(new(owner!, run.RunId));
+        Assert.True(result.IsFailure);
+        Assert.Equal("unknown_run", result.Error?.Message);
+        Assert.Equal("queued", db.GetRun("owner", run.RunId).State);
+        Assert.Equal("cancelled", db.CancelRun("owner", run.RunId).State);
+    }
+
     /// <summary>Only active work can resume and a completed run cannot restart.</summary>
     [Fact]
     public void RunOwnsTransitions()

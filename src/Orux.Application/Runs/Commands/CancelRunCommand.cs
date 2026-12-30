@@ -9,6 +9,8 @@ internal sealed class CancelRunHandler(IRunStore store, IRunReader reader, IEven
     /// <inheritdoc />
     public Result<Run> Handle(CancelRunCommand message, CancellationToken cancellation)
     {
+        if (string.IsNullOrWhiteSpace(message.Owner))
+            return Result<Run>.Failure(new RequestError(404, "unknown_run"));
         Domain.Runs.Run? run = store.Load(message.Owner, message.Id);
         if (run == null)
             return Result<Run>.Failure(new RequestError(404, "unknown_run"));

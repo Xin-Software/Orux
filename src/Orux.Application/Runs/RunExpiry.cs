@@ -12,17 +12,10 @@ internal sealed class RunExpiry(
 {
     internal void ExpireExecutions()
     {
-        foreach ((string Id, string State) run in metadata.ExpiredRuns(
-                                DateTimeOffset.UtcNow.AddSeconds(
-                                    -Limits.RunAgeSeconds).ToString("O"))
-                                    .Select(r => (Id: r.Id, State: r.State)).ToList()
-            )
-        {
-            metadata.RecordTimeout(run.Id);
-            ExecutionLifecycle.CloseInteraction(run.Id, "expired");
-            ExecutionLifecycle.Change(run.Id, Domain.Runs.Run.ExpirationState(run.State));
-            commits.AfterCommit(() => Active.Signal(run.Id));
-        }
+        string cutoff = DateTimeOffset.UtcNow.AddSeconds(-Limits.RunAgeSeconds).ToString("O");
+        foreach (string id in metadata.ExpiredRuns(cutoff))
+            ExecutionLifecycle.Expire(id);
+
         List<string> expired = questions.RunsWithExpiredQuestions(Now());
         foreach (string id in expired)
         {

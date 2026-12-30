@@ -99,15 +99,6 @@ public sealed class CheckoutTreeProjection
     public bool Busy { get; init; }
 }
 
-/// <summary>Projects expire executions data from runs.</summary>
-public sealed class ExpireExecutionsProjection
-{
-    /// <summary>Gets the record identifier.</summary>
-    public string Id { get; init; } = null!;
-    /// <summary>Gets the state.</summary>
-    public string State { get; init; } = null!;
-}
-
 /// <summary>Provides pinned limits operations.</summary>
 public sealed class PinnedLimitsProjection
 {

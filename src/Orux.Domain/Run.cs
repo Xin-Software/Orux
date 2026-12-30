@@ -86,8 +86,13 @@ public sealed class Run
     };
 
     /// <summary>Queued work can fail immediately. Active work must settle first.</summary>
-    public static string ExpirationState(string state) =>
-        state == "queued" ? "failed" : CancellationState(state);
+    public bool Expire()
+    {
+        if (State != "queued")
+            return Cancel() != null;
+        Fail();
+        return true;
+    }
 
     /// <summary>Gets the redacted result to persist with the transition.</summary>
     public string? Result { get; private set; }

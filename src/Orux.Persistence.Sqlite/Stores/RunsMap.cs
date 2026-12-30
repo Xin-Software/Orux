@@ -85,10 +85,10 @@ internal sealed partial class SqliteRunMetadataStore
             """,
             new { owner, cursor, workflow, status, pageLimit });
 
-    public List<ExpireExecutionsProjection> ExpiredRuns(string cutoff) =>
-        db.Query<ExpireExecutionsProjection>(
+    public List<string> ExpiredRuns(string cutoff) =>
+        db.Query<string>(
             """
-            SELECT id,state FROM runs WHERE coalesce((SELECT released FROM operating_holds
+            SELECT id FROM runs WHERE coalesce((SELECT released FROM operating_holds
                 WHERE root=id),created)<@cutoff AND (state!='queued' OR NOT EXISTS(SELECT 1
                 FROM operating_holds WHERE root=id AND released IS NULL)) AND state IN
                 ('queued','running','suspended','resuming') LIMIT 16

@@ -42,6 +42,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.QUALIFICATION_SHA }}
+          submodules: true
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -103,6 +104,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.QUALIFICATION_SHA }}
+          submodules: true
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -161,6 +163,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.QUALIFICATION_SHA }}
+          submodules: true
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

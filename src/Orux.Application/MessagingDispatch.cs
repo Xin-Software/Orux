@@ -105,8 +105,7 @@ internal sealed class CommandUnitOfWork(
                 cancellationToken,
                 Recoverable));
         }
-        catch (InvalidOperationException error) when (error.Message ==
-            "Max dispatch iterations reached. Possible infinite loop in event handling.")
+        catch (Xin.Libs.Framework.Middleware.EventDispatchLimitException)
         {
             return Task.FromResult(Result<T>.Failure(new RequestError(500, "domain_event_cycle")));
         }

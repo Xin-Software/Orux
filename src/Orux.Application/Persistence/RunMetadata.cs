@@ -21,7 +21,7 @@ public interface IRunMetadataReader
         string? status,
         int pageLimit);
     /// <summary>Returns expire executions for runs.</summary>
-    List<ExpireExecutionsProjection> ExpiredRuns(string cutoff);
+    List<string> ExpiredRuns(string cutoff);
     /// <summary>Gets owner by identifier.</summary>
     string? GetOwnerById(string parent);
     /// <summary>Gets prompt by identifier.</summary>

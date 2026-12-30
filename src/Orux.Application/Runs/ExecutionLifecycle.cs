@@ -24,6 +24,19 @@ internal sealed class ExecutionLifecycle(
             executionChanges.DescendantProjectionChanged(run);
     }
 
+    internal void Expire(string id)
+    {
+        // Expiring an earlier parent in this batch may already have cancelled this child.
+        Domain.Runs.Run run = runs.LoadForUpdate(id);
+        if (!run.Expire())
+            return;
+        metadata.RecordTimeout(id);
+        CloseInteraction(id, "expired");
+        runs.Save(run);
+        AfterChange(id, run.State);
+        SignalAfterCommit(id);
+    }
+
     internal void Change(string id, string state, string? result = null)
     {
         Domain.Runs.Run run = runs.LoadForUpdate(id);

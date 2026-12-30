@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -46,6 +48,37 @@ public sealed class InvocationTests : IDisposable
     {
         store.Dispose();
         directory.Delete(true);
+    }
+
+    /// <summary>Expiring a tree must tolerate cancellation earlier in the same batch.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExpireTree(bool parentFirst)
+    {
+        store.Calls.BeginCalls(
+            parent.RunId,
+            "visit",
+            "mark",
+            [new("direct", target.Binding, "\"input\"")]);
+        store.Blocks.WaitQuestions(parent, ["visit"]);
+        string root = parent.RunId;
+        string child = store.ListRuns("owner").Single(r => r.RunId != root).RunId;
+        ExecutionLifecycle lifecycle = store.Services.GetRequiredService<ExecutionLifecycle>();
+        var writer = store.Services.GetRequiredService<ICommandTransaction>();
+        writer.ExecuteCommand(
+            () =>
+            {
+                lifecycle.Expire(parentFirst ? root : child);
+                lifecycle.Expire(parentFirst ? child : root);
+                lifecycle.Expire(child);
+                return Result<int>.Success(0);
+            },
+            default,
+            false).Require();
+
+        Assert.Equal("cancelling", store.GetRun("owner", root).State);
+        Assert.Equal(parentFirst ? "cancelled" : "failed", store.GetRun("owner", child).State);
     }
 
     /// <summary>A child cannot acquire providers added after its parent was admitted.</summary>
