@@ -2,7 +2,6 @@ name: Host Reasoning Gym
 on:
   push:
     branches: [experiment/public-brain-benchmarks]
-    paths: [.github/workflows/public-reasoning.yml]
   workflow_dispatch:
     inputs:
       profile:
@@ -13,21 +12,22 @@ permissions:
   contents: read
 jobs:
   sample:
-    if: github.ref == 'refs/heads/experiment/public-brain-benchmarks'
+    if: >-
+      github.ref == 'refs/heads/experiment/public-brain-benchmarks' &&
+      (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[host-gym]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       max-parallel: 16
       fail-fast: false
       matrix:
-        include: [{"model":"gpt-6-luna","family":"course_schedule","arm":"direct","start":21,"stop":25},{"model":"gpt-6-luna","family":"course_schedule","arm":"fresh","start":0,"stop":13},{"model":"gpt-6-luna","family":"course_schedule","arm":"fresh","start":13,"stop":25}]
+        model: [gpt-6-luna, gpt-6-sol]
+        family: [course_schedule, shortest_path, knights_knaves, zebra_puzzles, calendar_arithmetic, rotten_oranges, color_cube_rotation, basic_arithmetic]
     env:
       PYTHONHASHSEED: "0"
       MODEL: ${{ matrix.model }}
       FAMILY: ${{ matrix.family }}
-      ARM: ${{ matrix.arm }}
-      START: ${{ matrix.start }}
-      STOP: ${{ matrix.stop }}
+      PROFILE: ${{ inputs.profile || 'quick' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,11 +43,12 @@ jobs:
         run: |
           python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
           dotnet build src/Orux.AI
-          python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm direct
+          python tests/benchmarks/test_benchmarks.py
       - name: Prepare Host
         run: |
           python tests/live_shell_probe.py
           bash tests/prepare_live_host.sh
+          ORUX_TEST_DEDICATED_HOST=1 python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --arm fresh >/dev/null
       - name: Evaluate
         env:
           ORUX_TEST_DEDICATED_HOST: "1"
@@ -57,11 +58,14 @@ jobs:
           run_suite() {
             python tests/benchmarks/gym_run.py --model "$MODEL" --family "$FAMILY" --live "$@"
           }
-          run_suite --profile full --arm "$ARM" --start "$START" --stop "$STOP" | tee full.log
+          run_suite --profile "$PROFILE" | tee "$PROFILE.log"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            run_suite --profile full --arm direct fresh | tee full.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.model }}-${{ matrix.family }}-${{ matrix.arm }}-${{ matrix.start }}
+          name: ${{ matrix.model }}-${{ matrix.family }}
           path: |
             quick.log
             full.log
