@@ -114,14 +114,14 @@ def score(actions, state):
 
 
 def trial(root, args, case, known, replacement, row, *, evidence=None, message=None,
-          probe_factory=Probe, template=None, install=None, observe=None):
+          probe_factory=Probe, template=None, install=None, observe=None, extra_workflows=()):
     variant, changed, check = case
     current = replacement if changed else known
     probe = probe_factory(args.live, known, current, check)
     role = SHARED
     if check:
         role = role.replace("No flags", "MODE inspect reads the current profile without publishing. No flags")
-    with service(root, args.profile, probe, True, role=role, template=template, window=32768) as (api, work):
+    with service(root, args.profile, probe, True, role=role, template=template, window=32768, extra_workflows=extra_workflows) as (api, work):
         if install:
             install(api, row)
         row["workflow"] = api("brain/status")["version"]

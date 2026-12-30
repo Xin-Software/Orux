@@ -30,8 +30,6 @@ def install(api, result):
     child = json.loads((Path(__file__).parent / "fixtures/decide.json").read_text())
     reflect = api("workflow/manage/get", id="reflect")["draft"]["design"]
     model_row = next(r for r in reflect["rows"] if r["kind"] == "Managed Inference")
-    if result["model"] == "scripted":
-        print("BINDING", sorted(reflect), sorted(model_row), model_row.get("model"), reflect["callable"]["grants"])
     child = {**reflect, **child}
     child["rows"][1] = {**model_row, **child["rows"][1]}
     child["callable"]["grants"] = reflect["callable"]["grants"]
@@ -116,7 +114,8 @@ def main():
         try:
             with tempfile.TemporaryDirectory() as folder:
                 trial(Path(folder), args, case, *modes, row, message=message,
-                      probe_factory=lambda *a: Native(*a, result=row), install=install, observe=observe)
+                      probe_factory=lambda *a: Native(*a, result=row), install=install, observe=observe,
+                      extra_workflows=("decide",))
             assess(row)
             if row["stage"] == "2.3b":
                 first = row["firstExecuted"]

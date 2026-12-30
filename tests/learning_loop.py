@@ -160,7 +160,7 @@ class Probe:
 
 
 @contextmanager
-def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192, policy=None):
+def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192, policy=None, extra_workflows=()):
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
@@ -181,6 +181,11 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
     with provider(state, chat=probe.chat, window=window, live_subjects=live) as (config, _):
         config.update(Brain__HostAccount=account,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
+        if extra_workflows:
+            path = Path(config["ORUX_MODEL_PROFILES"])
+            profiles = json.loads(path.read_text())
+            profiles[0]["Workflows"].extend(extra_workflows)
+            path.write_text(json.dumps(profiles))
         if policy is not None:
             limits = state / "evaluation-limits.json"
             limits.write_text(json.dumps(policy))
