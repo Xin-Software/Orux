@@ -14,6 +14,7 @@ from evolution_cases import SEEDS
 from evolution_host import (Evolution, ROLE, MODELS, configure, drain, emit, exchange,
                             fingerprint, service)
 from managed import managed
+from scale_host import Meter
 from runner import MODEL
 from unified_cases import POINTS, cold, history
 
@@ -65,6 +66,7 @@ def run(args,root):
 
     point=0
     if not enabled:
+        meter=Meter(False)
         for model in MODELS:
             MODEL.model=model
             with managed(True,role=ROLE) as (agent,api):
@@ -81,6 +83,7 @@ def run(args,root):
                     answer=answer[:120],correct=answer==expected,**meter.counts())
                 shutil.rmtree(state)
 
+        meter=Evolution(False)
     seen={}
     for point in range(8,129,8):
         meter.begin("script","foreground")
