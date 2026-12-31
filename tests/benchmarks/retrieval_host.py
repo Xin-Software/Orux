@@ -91,6 +91,21 @@ class Trace(Meter):
                     contextSeconds=round(self.first, 3))
 
 
+def diagnose(state, size, i):
+    print("scripted failure", size, i, flush=True)
+    with closing(sqlite3.connect(f"file:{state}/orux.db?mode=ro", uri=True)) as db:
+        for sql in (
+            "select state, reason, run from brain_inbox where event='ask'",
+            "select workflow,state,run_reason,substr(result,1,180) from runs order by rowid desc limit 5",
+            "select block,status,result_case,duration from activity_occurrences order by rowid desc limit 8",
+            "select state,finish from attempts order by rowid desc limit 4",
+            "select substr(body,1,200) from operation_receipts order by rowid desc limit 3",
+            "pragma page_count",
+        ):
+            print(db.execute(sql).fetchall())
+    print((state/"service.log").read_text()[-1000:])
+
+
 def trial(args, root):
     meter = Trace(False)
     state = root / "state"
@@ -143,7 +158,12 @@ def trial(args, root):
                 with host() as (api, work):
                     task = tasks[i]
                     meter.started = time.monotonic()
-                    reply = exchange(api, work, meter, "ask", "fresh", task.message)
+                    try:
+                        reply = exchange(api, work, meter, "ask", "fresh", task.message)
+                    except RuntimeError:
+                        if not args.live:
+                            diagnose(state, size, i)
+                        raise
                     seconds = round(time.monotonic()-meter.started, 3)
                 shutil.rmtree(state)
                 assert not meter.views[0]["experience"]["recent"]
