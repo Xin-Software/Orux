@@ -92,9 +92,7 @@ internal sealed class OrientationRecords(
 
     private void AddDialogue(JsonObject view, BrainReceipt item, BrainSettings settings)
     {
-        int bytes = ExperiencePolicy.HistoryBytes(settings);
-        if (bytes > 0 && queries.Get<ExperienceQuery, object?>(
-            new ExperienceQuery(item, bytes)).Require() is { } transcript)
+        if (ExperiencePolicy.Read(queries, item, settings) is { } transcript)
         {
             view["experience"] = JsonSerializer.SerializeToNode(
                 transcript,

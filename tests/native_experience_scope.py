@@ -27,7 +27,14 @@ def check(root):
 
     def send(event,text="Check",thread="first"):
         api("brain/send",conversationId=thread,eventId=event,text=text)
-        return wait(api,thread,event)
+        try:
+            return wait(api,thread,event)
+        except AssertionError:
+            receipt = next(r for r in api("brain/history",conversationId=thread) if r["eventId"]==event)
+            print("State",receipt["state"],"view",seen.get(event),"result",results.get(event))
+            run = api("run/get",runId=receipt["runId"])
+            print("Run",run.get("state"),run.get("reason"))
+            raise
 
     with provider(root,chat=chat,window=32768) as (config,_):
         config["ORUX_EXPERIMENT_EXPERIENCE_BYTES"]="512"

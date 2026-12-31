@@ -85,9 +85,7 @@ internal sealed class RecallRecords(
         BrainSettings settings,
         string query)
     {
-        int bytes = ExperiencePolicy.HistoryBytes(settings);
-        if (bytes == 0 || queries.Get<ExperienceQuery, object?>(
-            new ExperienceQuery(item, bytes, query)).Require() is not { } records)
+        if (ExperiencePolicy.Read(queries, item, settings, query) is not { } records)
             yield break;
         JsonNode? value = JsonSerializer.SerializeToNode(records, JsonSerializerOptions.Web);
         evidence["experience"] = value;

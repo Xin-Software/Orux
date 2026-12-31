@@ -4,7 +4,20 @@ namespace Orux.Hosting;
 
 internal static class ExperiencePolicy
 {
-    internal static int HistoryBytes(BrainSettings settings)
+    internal static object? Read(
+        IQueryBus queries,
+        BrainReceipt item,
+        BrainSettings settings,
+        string? search = null)
+    {
+        int bytes = HistoryBytes(settings);
+        if (bytes == 0 || !BrainInbox.IsOperatorEvent(item.EventId))
+            return null;
+        return queries.Get<ExperienceQuery, object?>(
+            new ExperienceQuery(item, bytes, search)).Require();
+    }
+
+    private static int HistoryBytes(BrainSettings settings)
     {
         if (settings.HistoryLimit == 0 || settings.RecallLimit == 0)
             return 0;
