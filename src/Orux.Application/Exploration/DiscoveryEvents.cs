@@ -5,9 +5,12 @@ namespace Orux.Application.Exploration;
 /// <summary>Identifies discovery events and their source activations.</summary>
 public static class DiscoveryEvents
 {
+    /// <summary>Enables local experimental graph storage and retrieval.</summary>
+    public static bool Unified => ExperienceWindows.IndexPolicy == "unified";
+
     /// <summary>Enables the experimental retrieval maintenance policy.</summary>
     public static bool Maintenance =>
-        ExperienceWindows.IndexPolicy == "maintenance" || Progressive;
+        ExperienceWindows.IndexPolicy == "maintenance" || Progressive || Unified;
 
     /// <summary>Enables progressive memory navigation for the experiment.</summary>
     public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive" || LocalIndex;

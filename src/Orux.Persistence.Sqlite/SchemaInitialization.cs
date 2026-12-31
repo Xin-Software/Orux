@@ -114,6 +114,8 @@ internal sealed partial class SchemaInitialization(
         InitializeDocumentStore();
         InitializeReferences();
         InitializeMemoryGraph();
+        if (Orux.Application.Exploration.DiscoveryEvents.Unified)
+            InitializeExperimentalGraph();
         InitializeWorkflows();
         InitializeUsage();
         InitializeCheckouts();

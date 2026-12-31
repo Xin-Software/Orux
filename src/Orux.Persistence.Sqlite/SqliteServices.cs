@@ -1,3 +1,4 @@
+using Orux.Application.Exploration;
 using Orux.Application.Administration;
 using Orux.Application.Resources;
 using Orux.Application.Runs;
@@ -35,6 +36,7 @@ public sealed class SqliteStorage(string path, int databaseMiB)
         ExecutionStores.Register(services);
         WorkflowStores.Register(services);
         CognitionStores.Register(services);
+        services.AddStore<IGraphStore, IGraphReader, GraphStore>();
         return services;
 
         static SqliteWriteContext Writer(IServiceProvider sp) =>
