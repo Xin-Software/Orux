@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace Orux.Application.Conversations.Queries;
 
 /// <summary>Projects local operator history and restores eligible evidence.</summary>
-public sealed record ExperienceQuery(BrainReceipt Item, int Bytes, string? Search = null)
+public sealed record ExperienceQuery(
+    BrainReceipt Item,
+    int Bytes,
+    string? Search = null,
+    IReadOnlyDictionary<string, long>? Selected = null)
     : IQuery<object?>;
 
 internal sealed class ExperienceHandler(
@@ -31,17 +35,30 @@ internal sealed class ExperienceHandler(
         long? boundary = WorkerBoundary(item, message.Search);
         if (boundary == null && !CanRead(item))
             return Result<object?>.Success(null);
-        object result = message.Search switch
+        object result = Read(message, boundary ?? long.MaxValue);
+        return Result<object?>.Success(result);
+    }
+
+    private object Read(ExperienceQuery message, long ceiling)
+    {
+        if (DiscoveryEvents.LocalIndex && message.Search != null)
         {
-            null => Orient(item, message.Bytes),
+            var directory = new MemoryDirectory(documents, reader, discovery, ceiling);
+            if (message.Selected != null)
+                return directory.Describe(message.Selected);
+            if (message.Search.StartsWith("revision:", StringComparison.Ordinal))
+                return directory.Revision(message.Search);
+        }
+        return message.Search switch
+        {
+            null => Orient(message.Item, message.Bytes),
             _ when ExperienceWindows.KnowledgeOnly => Array.Empty<object>(),
             string query when query.StartsWith("experience:", StringComparison.Ordinal) =>
-                Restore(query, boundary ?? long.MaxValue),
+                Restore(query, ceiling),
             string query when IsEventAddress(query) =>
-                RestoreEvent(query, boundary ?? long.MaxValue),
-            string query => Search(query, boundary ?? long.MaxValue),
+                RestoreEvent(query, ceiling),
+            string query => Search(query, ceiling),
         };
-        return Result<object?>.Success(result);
     }
 
     private static bool IsEventAddress(string query) =>
@@ -71,14 +88,20 @@ internal sealed class ExperienceHandler(
         return new
         {
             recent,
-            compacted = displaced == 0 ? null : Experience.Describe(turns[..displaced]),
+            compacted = displaced == 0 ? null : CompactRange(turns[..displaced]),
             memoryIndex = Index(item.Text, active),
             navigation = Navigation(),
         };
     }
 
+    private static object CompactRange(Experience[] turns) =>
+        DiscoveryEvents.LocalIndex ? MemoryReference.Range(turns) : Experience.Describe(turns);
+
     private static string Navigation()
     {
+        if (DiscoveryEvents.LocalIndex)
+            return ExperienceWindows.Navigation + " Use open:ID for sources, neighbours and " +
+                "revisions. Previews are not citations. Open original evidence before citing.";
         if (DiscoveryEvents.Progressive)
             return ExperienceWindows.Navigation;
         return ExperienceWindows.Frequency > 0
@@ -91,13 +114,16 @@ internal sealed class ExperienceHandler(
     {
         if (ExperienceWindows.IndexPolicy == "empty")
             return [];
-        if (ExperienceWindows.IndexPolicy is "focused" or "maintenance" or "progressive")
+        if (ExperienceWindows.IndexPolicy == "focused" || DiscoveryEvents.Maintenance)
             text = string.Join(" ", Terms(text).Except(PresentationNoise).Take(12));
         IEnumerable<object> knowledge = ExperienceWindows.Cards(documents, text);
         if (ExperienceWindows.KnowledgeOnly)
             return knowledge.ToArray();
         int count = DiscoveryEvents.Maintenance ? 3 : 4;
-        return knowledge.Concat(Matches(text, active).Take(count).Select(t => t.Card())).ToArray();
+        IEnumerable<Experience> raw = Matches(text, active).Take(count);
+        if (DiscoveryEvents.LocalIndex)
+            return knowledge.Concat(raw.Select(t => MemoryReference.Exchange(t))).ToArray();
+        return knowledge.Concat(raw.Select(t => t.Card())).ToArray();
     }
 
     private List<ExperienceProjection> Page(
@@ -125,9 +151,41 @@ internal sealed class ExperienceHandler(
             .Select(Project).ToArray();
         if (turns.Length == 0 || turns[0].Sequence != first || turns[^1].Sequence != last)
             return new { unavailable = true };
+        if (DiscoveryEvents.LocalIndex)
+            return Open(query, turns, origin.Thread, ceiling);
         if (turns.Length == 1)
             return Detail(turns[0]);
         return new { id = query, children = Experience.Children(turns) };
+    }
+
+    private object Open(string query, Experience[] turns, string thread, long ceiling)
+    {
+        if (turns.Length > 1)
+            return new { id = query, children = MemoryReference.Children(turns) };
+        Experience turn = turns[0];
+        if (Detail(turn) is not Experience)
+            return Detail(turn);
+        return new
+        {
+            turn.Id,
+            turn.Sequence,
+            turn.EventId,
+            turn.RunId,
+            turn.Message,
+            turn.Reply,
+            turn.Tools,
+            neighbours = Neighbours(thread, turn.Sequence, ceiling),
+        };
+    }
+
+    private IEnumerable<object> Neighbours(string thread, long seq, long ceiling)
+    {
+        if (Page(thread, 1, seq - 1, 1).SingleOrDefault() is { } before)
+            yield return MemoryReference.Exchange(Project(before), "previous").Present();
+        if (reader.FollowingTurn(thread, null, seq).SingleOrDefault() is { } next
+            && next.Seq <= ceiling
+            && Page(thread, next.Seq, next.Seq, 1).SingleOrDefault() is { } after)
+            yield return MemoryReference.Exchange(Project(after), "next").Present();
     }
 
     private static object Detail(Experience turn)
@@ -195,7 +253,7 @@ internal sealed class ExperienceHandler(
             .Where(w => w.Length >= 3 && !CommonWords.Contains(w))
             .ToHashSet();
 
-    private static Experience Project(ExperienceProjection row) => new(
+    internal static Experience Project(ExperienceProjection row) => new(
         row.Seq,
         row.Event,
         row.Run,

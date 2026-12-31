@@ -7,10 +7,13 @@ public static class DiscoveryEvents
 {
     /// <summary>Enables the experimental retrieval maintenance policy.</summary>
     public static bool Maintenance =>
-        ExperienceWindows.IndexPolicy is "maintenance" or "progressive";
+        ExperienceWindows.IndexPolicy == "maintenance" || Progressive;
 
     /// <summary>Enables progressive memory navigation for the experiment.</summary>
-    public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive";
+    public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive" || LocalIndex;
+
+    /// <summary>Enables reference navigation with or without descriptive labels.</summary>
+    public static bool LocalIndex => ExperienceWindows.IndexPolicy is "descriptive" or "pointers";
 
     internal static int Interval
     {

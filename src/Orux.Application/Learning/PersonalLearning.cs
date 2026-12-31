@@ -5,6 +5,9 @@ namespace Orux.Application.Learning;
 /// <summary>Provides personal learning operations.</summary>
 public sealed class PersonalLearning
 {
+    /// <summary>Identifies a consolidated experience with separate navigation fields.</summary>
+    public const string OverviewType = "orux.overview";
+
     private readonly IDocumentReader Documents;
     private readonly ExperienceSources Effort;
     private readonly ReferenceCollection ResearchQueries;

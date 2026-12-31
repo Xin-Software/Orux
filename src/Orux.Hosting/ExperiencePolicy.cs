@@ -8,14 +8,15 @@ internal static class ExperiencePolicy
         IQueryBus queries,
         BrainReceipt item,
         BrainSettings settings,
-        string? search = null)
+        string? search = null,
+        IReadOnlyDictionary<string, long>? selected = null)
     {
         int bytes = HistoryBytes(settings);
         bool worker = DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId);
         if (bytes == 0 || (!worker && !BrainInbox.IsOperatorEvent(item.EventId)))
             return null;
         return queries.Get<ExperienceQuery, object?>(
-            new ExperienceQuery(item, bytes, search)).Require();
+            new ExperienceQuery(item, bytes, search, selected)).Require();
     }
 
     private static int HistoryBytes(BrainSettings settings)

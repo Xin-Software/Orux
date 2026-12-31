@@ -64,6 +64,8 @@ internal static class ExperienceWindows
     private static IEnumerable<object> Starters(IDocumentReader documents, string text)
     {
         string[] types = [PersonalLearning.KnowledgeType, PersonalLearning.FindingType];
+        if (DiscoveryEvents.LocalIndex)
+            types = [PersonalLearning.OverviewType, .. types];
         List<StoredDocument> matches = types.SelectMany(type => documents.MatchDocuments(
                 new DocumentFilter("local", true, type),
                 text,
@@ -72,7 +74,11 @@ internal static class ExperienceWindows
             .Where(doc => doc.EvidenceEvents != null).ToList();
         HashSet<string> replaced = matches.SelectMany(doc => doc.Links)
             .Where(link => link.Kind == "supersedes").Select(link => link.Id).ToHashSet();
-        return matches.Where(doc => !replaced.Contains(doc.Id)).Take(3).Select(doc => new
+        IEnumerable<StoredDocument> chosen = matches
+            .Where(doc => !replaced.Contains(doc.Id)).Take(3);
+        if (DiscoveryEvents.LocalIndex)
+            return chosen.Select(doc => MemoryReference.Document(doc));
+        return chosen.Select(doc => new
         {
             id = doc.Id,
             title = Clip(doc.Payload.GetProperty("scope").GetString(), 80),
@@ -115,6 +121,12 @@ internal static class ExperienceWindows
 
     private static string Guide()
     {
+        if (DiscoveryEvents.LocalIndex)
+            return "Keep useful memories, changes and exceptions. Skip routine work. " +
+                "For consolidated experience use encode with name orux.overview, version 1, " +
+                "payload {title, description, content}. Describe what the content covers. " +
+                "Keep sources and links outside payload. Cite individual experience:NUMBER IDs. " +
+                Navigation;
         if (DiscoveryEvents.Progressive)
             return "Maintain useful memories for future work. Preserve details, changes and " +
                 "exceptions. Search, create, revise or connect memories when useful. You may " +

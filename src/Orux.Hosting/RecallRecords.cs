@@ -101,6 +101,8 @@ internal sealed class RecallRecords(
     {
         if (ExperiencePolicy.Read(queries, item, settings, query) is not { } records)
             yield break;
+        if (DiscoveryEvents.LocalIndex && evidence["documents"] is JsonArray matches)
+            AddDirectory(matches, item, settings, query);
         JsonNode? value = JsonSerializer.SerializeToNode(records, JsonSerializerOptions.Web);
         evidence["experience"] = value;
         IEnumerable<JsonNode?> rows = value is JsonArray array
@@ -108,6 +110,30 @@ internal sealed class RecallRecords(
         foreach (JsonNode? row in rows)
             if (row?["runId"] is { } run && row["eventId"] is { } source)
                 yield return new(run.GetValue<string>(), 1) { EventId = source.GetValue<string>() };
+    }
+
+    private void AddDirectory(
+        JsonArray matches,
+        BrainReceipt item,
+        BrainSettings settings,
+        string query)
+    {
+        Dictionary<string, long> selected = [];
+        foreach (JsonObject match in matches.OfType<JsonObject>())
+            selected[match["id"]!.GetValue<string>()] = (long)match["revision"]!;
+        if (selected.Count == 0)
+            return;
+        object? data = ExperiencePolicy.Read(queries, item, settings, query, selected);
+        if (data is not Dictionary<string, object> directory)
+            return;
+        foreach (JsonObject match in matches.OfType<JsonObject>())
+        {
+            if (!directory.TryGetValue(match["id"]!.GetValue<string>(), out object? fields))
+                continue;
+            JsonObject view = RecordJson.Object(RecordJson.Encode(fields));
+            foreach ((string name, JsonNode? value) in view)
+                match[name] = value?.DeepClone();
+        }
     }
 
     private void PrepareEvidence(
