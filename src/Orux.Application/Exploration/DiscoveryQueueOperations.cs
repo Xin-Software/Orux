@@ -55,7 +55,10 @@ internal sealed class DiscoveryQueue(
     private bool PendingInvestigation(string origin) =>
         discoveryData.HasPendingInvestigation(origin);
 
-    internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
+    internal void OfferExperience(
+        BrainReceipt item,
+        BrainDisposition disposition,
+        BrainSettings settings)
     {
         if (disposition.State != "handled"
             || !discoveryData.IsConfigured())
@@ -69,6 +72,11 @@ internal sealed class DiscoveryQueue(
             return;
         if (AgentIntake())
             RecordOpportunity(item);
+        else if (ExperienceWindows.Frequency is > 0 and var size)
+        {
+            if (settings.HistoryLimit > 0 && settings.RecallLimit > 0)
+                SealWindow(size);
+        }
         else if (Conversation.ClosedBlock(item.EventId))
         {
             if (!PendingInvestigation(item.EventId))
@@ -81,6 +89,19 @@ internal sealed class DiscoveryQueue(
         else if (HasCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
+    }
+
+    // Membership is the durable intake cursor. The same transaction admits the work.
+    private void SealWindow(int size)
+    {
+        List<ExperienceProjection> rows = discoveryData.WindowMembers(null, size);
+        if (rows.Count < size)
+            return;
+        string reference = ExperienceWindows.Prefix + rows[0].Seq;
+        string? id = OfferDiscovery(new(rows[^1].Event, "experience", reference));
+        if (id != null)
+            foreach (ExperienceProjection row in rows)
+                discoveryData.QueueEpisode(row.Event, id);
     }
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
@@ -118,7 +139,7 @@ internal sealed class DiscoveryQueue(
 
     internal void OfferReduction(string id)
     {
-        if (AgentIntake())
+        if (AgentIntake() || ExperienceWindows.Frequency > 0)
             return;
         if (!discoveryData.IsConfigured())
             return;

@@ -35,7 +35,7 @@ internal sealed class CommitDispositionHandler(
             Journal.ApplyCommitments(pending, disposition);
         if (disposition.State == "deferred")
             allowance.CheckOperatingLease(run.RunId);
-        discoveryQueue.OfferExperience(pending, disposition);
+        discoveryQueue.OfferExperience(pending, disposition, config.Settings);
         brainStore.ClearDecision(run.RunId);
         if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
             brainStore.Save(config with { Failures = 0 });

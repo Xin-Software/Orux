@@ -3,6 +3,25 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DiscoveryMembers")]
 internal sealed partial class SqliteDiscoveryStore
 {
+    public List<ExperienceProjection> WindowMembers(string? item, int limit) =>
+        db.Query<ExperienceProjection>(
+            """
+            SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply,
+                CASE WHEN @item IS NULL THEN '[]' ELSE (
+                    SELECT json_group_array(json_object('name',c.tool,'status',c.status,
+                        'result',json(c.result)) ORDER BY c.rowid)
+                    FROM local_calls c WHERE c.run=b.run) END AS Tools
+            FROM dialogue_turns d JOIN brain_inbox b USING(event)
+            LEFT JOIN discovery_members m USING(event)
+            WHERE d.route IS NULL AND instr(d.event,' ')=0 AND b.state='handled'
+                AND b.reply IS NOT NULL AND b.run IS NOT NULL AND m.item IS @item
+                AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+                AND NOT EXISTS(SELECT 1 FROM operator_memories o WHERE o.run=b.run
+                    AND o.revision>1)
+            ORDER BY d.seq LIMIT @limit
+            """,
+            new { item, limit });
+
     public List<DiscoveryMembersDiscoveryViewProjection> DiscoveryViewDiscoveryMembers(
         string sourceId,
         string origin) =>

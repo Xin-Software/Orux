@@ -3,6 +3,8 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads discovery projections.</summary>
 public interface IDiscoveryReader
 {
+    /// <summary>Reads unclaimed experiences or the eligible members of a sealed window.</summary>
+    List<ExperienceProjection> WindowMembers(string? item, int limit);
     /// <summary>Returns opportunities for opportunity cues.</summary>
     List<OpportunityCuesOpportunitiesProjection> OpportunitiesOpportunityCues();
     /// <summary>Loads the installed policy, if any.</summary>

@@ -40,6 +40,13 @@ internal sealed class DiscoveryEvidence(
                 Run = r.Run,
                 Previous = r.Previous,
             }).SingleOrDefault() ?? throw new ApiError(409, "discovery_inactive");
+            if (source.Reference.StartsWith(ExperienceWindows.Prefix, StringComparison.Ordinal)
+                && source.Reason == "experience")
+                return ExperienceWindows.View(
+                    source.Id,
+                    source.Origin,
+                    discoveryData.WindowMembers(source.Id, 4),
+                    documentData);
             return new
             {
                 stage = "discovery",
