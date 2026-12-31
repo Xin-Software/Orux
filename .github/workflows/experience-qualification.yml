@@ -1,0 +1,28 @@
+name: Native experience qualification
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths: ['src/**', 'tests/Orux.Tests/**', '.github/workflows/experience-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - run: dotnet test tests/Orux.Tests --filter FullyQualifiedName~ExperienceTests
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: ./scripts/qualify.sh full
+        env:
+          ORUX_NATIVE_SHELL_TEST: "1"

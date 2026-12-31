@@ -103,3 +103,22 @@ public sealed class ExtractBlockProjection
     /// <summary>Gets the reply.</summary>
     public string Reply { get; init; } = null!;
 }
+
+/// <summary>Reads settled evidence from the original ledger without copying its payloads.</summary>
+public sealed class ExperienceProjection
+{
+    /// <summary>Gets the settlement sequence.</summary>
+    public long Seq { get; init; }
+    /// <summary>Gets the source event.</summary>
+    public string Event { get; init; } = null!;
+    /// <summary>Gets the execution identifier.</summary>
+    public string Run { get; init; } = null!;
+    /// <summary>Gets the source conversation.</summary>
+    public string Thread { get; init; } = null!;
+    /// <summary>Gets the operator request.</summary>
+    public string Message { get; init; } = null!;
+    /// <summary>Gets the completed reply.</summary>
+    public string Reply { get; init; } = null!;
+    /// <summary>Gets the ordered call receipts and captured results.</summary>
+    public string Tools { get; init; } = null!;
+}

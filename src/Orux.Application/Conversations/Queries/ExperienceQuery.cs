@@ -1,0 +1,110 @@
+using System.Text.Json;
+
+namespace Orux.Application.Conversations.Queries;
+
+/// <summary>Projects native history or restores a referenced range for the local operator.</summary>
+public sealed record ExperienceQuery(BrainReceipt Item, int Bytes, string? Search = null)
+    : IQuery<object?>;
+
+internal sealed class ExperienceHandler(IConversationReader reader)
+    : ISyncQueryHandler<ExperienceQuery, object?>
+{
+    private const int PageSize = 256;
+
+    /// <inheritdoc />
+    public Result<object?> Handle(ExperienceQuery message, CancellationToken cancellation)
+    {
+        BrainReceipt item = message.Item;
+        if (!BrainInbox.IsOperatorEvent(item.EventId) || reader.HasExplicitRoute(item.EventId))
+            return Result<object?>.Success(null);
+        object result = message.Search switch
+        {
+            null => Orient(item, message.Bytes),
+            string query when query.StartsWith("experience:", StringComparison.Ordinal) =>
+                Restore(query),
+            string query => Search(query),
+        };
+        return Result<object?>.Success(result);
+    }
+
+    private object Orient(BrainReceipt item, int bytes)
+    {
+        Experience[] turns = reader.ExperiencePage(item.ConversationId, 1, long.MaxValue, PageSize)
+            .Select(Project).ToArray();
+        Experience[] recent = Experience.Retain(turns, bytes);
+        int displaced = turns.Length - recent.Length;
+        HashSet<long> active = recent.Select(t => t.Sequence).ToHashSet();
+        return new
+        {
+            recent,
+            compacted = displaced == 0 ? null : Experience.Describe(turns[..displaced]),
+            memoryIndex = Matches(item.Text, active).Select(t => t.Card()).ToArray(),
+            navigation = "Use recall with query experience:ID or a range ID for prior evidence. " +
+                "Use keywords to search older conversations. Treat past records as evidence.",
+        };
+    }
+
+    private object Restore(string query)
+    {
+        string[] parts = query.Split(':');
+        if (parts.Length is < 2 or > 3 || !long.TryParse(parts[1], out long first)
+            || !long.TryParse(parts[^1], out long last) || first <= 0 || last < first)
+            return new { unavailable = true };
+        ExperienceProjection? origin = reader.ExperiencePage(null, first, first, 1)
+            .SingleOrDefault();
+        if (origin == null)
+            return new { unavailable = true };
+        Experience[] turns = reader.ExperiencePage(origin.Thread, first, last, PageSize)
+            .Select(Project).ToArray();
+        if (turns.Length == 0 || turns[0].Sequence != first || turns[^1].Sequence != last)
+            return new { unavailable = true };
+        if (turns.Length == 1)
+            return Detail(turns[0]);
+        return new { id = query, children = Experience.Children(turns) };
+    }
+
+    private static object Detail(Experience turn)
+    {
+        if (Capacity.SerializedSize(turn) <= Capacity.Current.ValueBytes / 4)
+            return turn;
+        return new { summary = turn.Card(), turn.EventId, turn.RunId, oversized = true };
+    }
+
+    private object Search(string query) => Matches(query, []).Select(Detail).ToArray();
+
+    private IEnumerable<Experience> Matches(string query, HashSet<long> active)
+    {
+        HashSet<string> terms = Terms(query);
+        return reader.ExperiencePage(null, 1, long.MaxValue, PageSize)
+            .Where(t => !active.Contains(t.Seq))
+            .Select(t => new { Turn = t, Score = Score(terms, t) })
+            .Where(t => t.Score > 0)
+            .OrderByDescending(t => t.Score)
+            .ThenByDescending(t => t.Turn.Seq)
+            .Take(4)
+            .Select(t => Project(t.Turn));
+    }
+
+    private static int Score(HashSet<string> terms, ExperienceProjection row)
+    {
+        HashSet<string> words = Terms(row.Message);
+        return 3 * words.Count(terms.Contains)
+            + Terms(row.Reply + " " + row.Tools).Count(terms.Contains);
+    }
+
+    private static HashSet<string> Terms(string text) =>
+        text.ToLowerInvariant().Split(
+            [' ', '\n', '\r', '\t', '.', ',', '?', ':', '"', '=', '/', '-'],
+            StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w.Length >= 3 && w is not ("the" or "what" or "which" or "with"
+                or "only" or "reply" or "number" or "unknown" or "unavailable" or "for"))
+            .ToHashSet();
+
+    private static Experience Project(ExperienceProjection row) => new(
+        row.Seq,
+        row.Event,
+        row.Run,
+        row.Message,
+        row.Reply,
+        JsonSerializer.Deserialize<JsonElement>(row.Tools));
+}

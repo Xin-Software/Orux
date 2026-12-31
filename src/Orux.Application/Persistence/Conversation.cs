@@ -3,6 +3,8 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads conversation projections.</summary>
 public interface IConversationReader
 {
+    /// <summary>Reads only eligible local operator evidence in the specified range.</summary>
+    List<ExperienceProjection> ExperiencePage(string? thread, long first, long last, int limit);
     /// <summary>Returns limits for attention for attention limits.</summary>
     List<LimitsForAttentionProjection> LimitsForAttention();
     /// <summary>Returns activate dialogue for dialogue turns.</summary>

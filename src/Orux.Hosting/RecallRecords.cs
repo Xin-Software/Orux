@@ -72,9 +72,25 @@ internal sealed class RecallRecords(
             evidence["assessments"] = JsonSerializer.SerializeToNode(
                 queries.Get<FindAssessmentsQuery, List<Assessment>>(new(query)).Require(),
                 JsonSerializerOptions.Web);
+        if (retrieve && request["name"] == null)
+            AddExperience(evidence, item, settings, query);
         string result = evidence.ToJsonString();
         _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
+    }
+
+    private void AddExperience(
+        JsonObject evidence,
+        BrainReceipt item,
+        BrainSettings settings,
+        string query)
+    {
+        int bytes = ExperiencePolicy.HistoryBytes(settings);
+        if (bytes > 0 && queries.Get<ExperienceQuery, object?>(
+            new ExperienceQuery(item, bytes, query)).Require() is { } records)
+            evidence["experience"] = JsonSerializer.SerializeToNode(
+                records,
+                JsonSerializerOptions.Web);
     }
 
     private void PrepareEvidence(

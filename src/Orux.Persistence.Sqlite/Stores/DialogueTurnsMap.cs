@@ -3,6 +3,32 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
+    public List<ExperienceProjection> ExperiencePage(
+        string? thread,
+        long first,
+        long last,
+        int limit) =>
+        db.Query<ExperienceProjection>(
+            """
+            WITH page AS (
+                SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply FROM dialogue_turns d
+                JOIN brain_inbox b USING(event)
+                WHERE d.seq BETWEEN @first AND @last AND d.route IS NULL
+                AND (@thread IS NULL OR d.thread=@thread) AND instr(d.event,' ')=0
+                AND b.state='handled' AND b.run IS NOT NULL AND b.reply IS NOT NULL
+                AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+                AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
+                    m.revision>1)
+                ORDER BY d.seq DESC LIMIT @limit
+            )
+            SELECT p.*, (SELECT json_group_array(json_object(
+                'id',c.id,'name',c.tool,'status',c.status,'availability',c.evidence_availability,
+                'result',json(c.result)) ORDER BY c.rowid)
+                FROM local_calls c WHERE c.run=p.run) AS Tools
+            FROM page p ORDER BY p.seq
+            """,
+            new { thread, first, last, limit });
+
     public List<ActivateDialogueProjection> ActivateDialogue(
         string thread,
         string? route,
