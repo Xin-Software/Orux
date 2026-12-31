@@ -64,13 +64,13 @@ internal static class ExperienceWindows
     private static IEnumerable<object> Starters(IDocumentReader documents, string text)
     {
         string[] types = [PersonalLearning.KnowledgeType, PersonalLearning.FindingType];
-        var matches = types.SelectMany(type => documents.MatchDocuments(
+        List<StoredDocument> matches = types.SelectMany(type => documents.MatchDocuments(
                 new DocumentFilter("local", true, type),
                 text,
                 out _).Take(6))
             .Distinct().Select(id => documents.Personal(id))
             .Where(doc => doc.EvidenceEvents != null).ToList();
-        var replaced = matches.SelectMany(doc => doc.Links)
+        HashSet<string> replaced = matches.SelectMany(doc => doc.Links)
             .Where(link => link.Kind == "supersedes").Select(link => link.Id).ToHashSet();
         return matches.Where(doc => !replaced.Contains(doc.Id)).Take(3).Select(doc => new
         {

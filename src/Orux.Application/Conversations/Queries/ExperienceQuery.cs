@@ -160,7 +160,7 @@ internal sealed class ExperienceHandler(
                 ExperienceWindows.Compact,
                 match,
                 earliest: true));
-        var ranked = candidates
+        IEnumerable<Experience> ranked = candidates
             .Concat(Page(null, 1, ceiling, PageSize))
             .DistinctBy(t => t.Seq)
             .Where(t => !active.Contains(t.Seq))
