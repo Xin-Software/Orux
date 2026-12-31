@@ -18,19 +18,11 @@ internal sealed class GraphOperationHandler(
     ActivationReader activations,
     Catalog catalog) : ISyncCommandHandler<GraphOperationCommand, string>
 {
-    private sealed record Proposal(
-        MemoryBody? Payload,
-        string? Id,
-        long ExpectedRevision,
-        string[]? Sources,
-        string? Finding,
-        string? Scope,
-        string? Uncertainty);
-
     /// <inheritdoc />
     public Result<string> Handle(GraphOperationCommand message, CancellationToken cancellation)
     {
-        var (item, settings, external) = activations.Read(new(message.Run));
+        (BrainReceipt item, BrainSettings settings, bool external) =
+            activations.Read(new(message.Run));
         if (!DiscoveryEvents.Unified || external || settings.HistoryLimit == 0
             || settings.RecallLimit == 0)
             throw new ApiError(403, "graph_unavailable");
@@ -39,7 +31,11 @@ internal sealed class GraphOperationHandler(
         using JsonDocument input = JsonDocument.Parse(message.Input);
         string result = message.Method == "retrieveGraph"
             ? Recall(message.Run, input.RootElement, ceiling, Math.Min(4, settings.RecallLimit))
-            : Write(message, input.RootElement, item, ceiling);
+            : new GraphWriter(graph, discovery, catalog).Write(
+                message,
+                input.RootElement,
+                item,
+                ceiling);
         return Result<string>.Success(result);
     }
 
@@ -78,8 +74,20 @@ internal sealed class GraphOperationHandler(
             new { documents = matches.Select(n => GraphDirectory.Full(graph, n, ceiling)) },
             JsonSerializerOptions.Web);
     }
+}
 
-    private string Write(
+internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery, Catalog catalog)
+{
+    private sealed record Proposal(
+        MemoryBody? Payload,
+        string? Id,
+        long ExpectedRevision,
+        string[]? Sources,
+        string? Finding,
+        string? Scope,
+        string? Uncertainty);
+
+    internal string Write(
         GraphOperationCommand command,
         JsonElement input,
         BrainReceipt item,
@@ -112,11 +120,7 @@ internal sealed class GraphOperationHandler(
         Dictionary<string, long> seen = graph.Reads(item.RunId!);
         bool worker = DiscoveryEvents.IsDiscovery(item.EventId);
         long now = DiscoveryEvents.DiscoveryTime;
-        GraphMemory? prior = edit.Id == null ? null : Current(id, ceiling, seen);
-        if (prior != null && (!prior.Editable(edit.ExpectedRevision) || graph.InUse(id)))
-            throw new ApiError(409, "graph_conflict");
-        if (prior != null && id.StartsWith('m'))
-            throw new ApiError(409, "merge_original_instead");
+        GraphMemory? prior = Prior(edit, id, ceiling, seen);
         AddWindow(item, worker, seen);
         string[] replace = Replacements(input);
         if (!worker && replace.Length != 0)
@@ -135,6 +139,20 @@ internal sealed class GraphOperationHandler(
         foreach (string source in replace)
             graph.Retire(source, id, now);
         return node;
+    }
+
+    private GraphMemory? Prior(
+        Proposal edit,
+        string id,
+        long ceiling,
+        Dictionary<string, long> seen)
+    {
+        GraphMemory? prior = edit.Id == null ? null : Current(id, ceiling, seen);
+        if (prior != null && (!prior.Editable(edit.ExpectedRevision) || graph.InUse(id)))
+            throw new ApiError(409, "graph_conflict");
+        if (prior != null && id.StartsWith('m'))
+            throw new ApiError(409, "merge_original_instead");
+        return prior;
     }
 
     private static string[] Replacements(JsonElement input) =>

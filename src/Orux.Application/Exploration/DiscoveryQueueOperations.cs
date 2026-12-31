@@ -61,10 +61,10 @@ internal sealed class DiscoveryQueue(
         BrainDisposition disposition,
         BrainSettings? settings = null)
     {
-        if (Unified && disposition.State == "handled" && IsOperatorEvent(item.EventId))
-            Capture(item, settings);
-        if (disposition.State != "handled"
-            || !discoveryData.IsConfigured())
+        if (disposition.State != "handled")
+            return;
+        Capture(item, settings);
+        if (!discoveryData.IsConfigured())
             return;
         if (IsReview(item.EventId))
         {
@@ -96,6 +96,8 @@ internal sealed class DiscoveryQueue(
 
     private void Capture(BrainReceipt item, BrainSettings? settings)
     {
+        if (!Unified || !IsOperatorEvent(item.EventId))
+            return;
         if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
         if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
