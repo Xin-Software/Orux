@@ -8,7 +8,7 @@ from discovery import until
 from workflow_invocation import host
 
 
-def exercise(root):
+def exercise(root, progressive=False):
     saved, seen, failures = [], {}, []
     def chat(request):
         messages = request["messages"]
@@ -16,6 +16,12 @@ def exercise(root):
         if view["stage"] != "discovery":
             event = view["eventId"]
             seen[event] = view
+            if progressive and event == "check":
+                try:
+                    return navigate(view, messages)
+                except Exception as ex:
+                    failures.append(repr(ex))
+                    return dict(role="assistant", content="Failed")
             if event == "excluded" and messages[-1]["role"] != "tool":
                 return call("attend", contextId="private", objective="Test", retain=False)
             return dict(role="assistant", content="OK")
@@ -29,6 +35,31 @@ def exercise(root):
             print("fixture failure", str(ex)[:500], flush=True)
         return dict(role="assistant", content="Done")
 
+    def navigate(view, messages):
+        history = view["experience"]
+        step = sum(m["role"] == "tool" for m in messages)
+        def read(query):
+            result = call("recall", query=query)
+            result["tool_calls"][0]["id"] += str(step)
+            return result
+        if not step:
+            assert "search:" in history["navigation"]
+            return read("open:" + history["compacted"]["id"])
+        result = json.loads(json.loads(messages[-1]["content"])["value"])
+        if step == 1:
+            data = result["experience"]
+            assert data.get("children") or data.get("eventId") == "old", data
+            return read("search:Larch")
+        if step == 2:
+            assert result["experience"], result
+            return read("open:" + saved[-1]["id"])
+        if step == 3:
+            doc = next(d for d in result["documents"] if d["id"] == saved[-1]["id"])
+            assert doc["links"][0]["id"] == saved[0]["id"], doc
+            return read("open:event:" + doc["evidenceEvents"][-1])
+        assert result["experience"]["eventId"] == "last", result
+        return dict(role="assistant", content="OK")
+
     def worker(view, messages):
         rows = view["window"]
         step = sum(m["role"] == "tool" for m in messages)
@@ -41,22 +72,23 @@ def exercise(root):
                         uncertainty="Observed", sources=sources, **extra)
         if view["origin"] == "old":
             if not step:
-                return write(["old"])
+                return write([rows[0]["id"] if progressive else "old"])
         elif view["origin"] == "new":
             if step == 0:
-                return write(["old", "new"])
+                return write(["event:old" if progressive else "old", "new"])
             if step == 1:
                 assert not value["persisted"] and value["error"] == "evidence_unavailable", value
                 return call("recall", query="event:excluded")
             if step == 2:
                 assert value["experience"].get("unavailable"), value
-                return call("recall", query="event:old")
+                return call("recall", query="open:event:old" if progressive else "event:old")
             if step == 3:
                 assert value["experience"]["eventId"] == "old", value
                 return call("recall", query=saved[0]["id"])
             if step == 4:
                 assert saved[0]["id"] in str(value), value
-                return write(["old", "new"], links=[dict(kind="supports", id=saved[0]["id"])])
+                sources = ["event:old", rows[0]["id"]] if progressive else ["old", "new"]
+                return write(sources, links=[dict(kind="supports", id=saved[0]["id"])])
         else:
             if step == 0:
                 return call("recall", query=saved[-1]["id"])
@@ -72,6 +104,8 @@ def exercise(root):
     with provider(root, chat=chat, window=32768) as (config, _):
         config.update(ORUX_EXPERIMENT_WINDOW_TURNS="8", ORUX_EXPERIMENT_FLUSH_SECONDS="2",
                       ORUX_EXPERIMENT_EXPERIENCE_BYTES="16384", ORUX_EXPERIMENT_INDEX="maintenance")
+        if progressive:
+            config.update(ORUX_EXPERIMENT_EXPERIENCE_BYTES="512", ORUX_EXPERIMENT_INDEX="progressive")
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Engineer", instructions="Help.")
             api("brain/discovery-install", intake="automatic")
@@ -90,6 +124,10 @@ def exercise(root):
             assert saved[2]["id"] == saved[1]["id"] and saved[2]["revision"] == 2
             send("check", "What Larch pool applies?")
             cards = seen["check"]["experience"]["memoryIndex"]
+            if progressive:
+                assert not failures, failures
+                assert any(c["id"] == saved[-1]["id"] and "links" not in c for c in cards), cards
+                return
             assert any("event:last" in c.get("sources", []) and c["links"] for c in cards), cards
 
 

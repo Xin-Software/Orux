@@ -106,15 +106,19 @@ def diagnose(state, size, i):
     print((state/"service.log").read_text()[-1000:])
 
 
-def trial(args, root):
-    meter = Trace(False)
+def trial(args, root, *, trace=Trace, expand=None):
+    meter = trace(False)
     state = root / "state"
     policy = args.policy
     index = "maintenance" if policy == "maintenance" else "focused"
+    if policy in ("progressive", "navigation"):
+        index = "progressive"
     history = list(stream(args.seed))
     chosen = list(range(24)) + [48, 67, 102, 132, 186, 226, 275] + list(range(250, 267))
     assert len(chosen) == 48
     tasks = questions(args.seed, 288)
+
+    cases = expand(tasks, history, args.seed) if expand else CASES
 
     def host(fresh=False):
         return service(root, "host", meter, fresh, template=None, role=ROLE, window=32768,
@@ -126,14 +130,14 @@ def trial(args, root):
 
     meter.begin("script", "foreground")
     with host(True) as (api, work):
-        if policy != "experience":
+        if args.worker != "none":
             api("brain/discovery-install", intake="automatic", hourly=500)
         for i, original in enumerate(chosen):
             text, fixture = history[original]
             meter.begin("script", "foreground", fixture)
             exchange(api, work, meter, f"train-{i}", f"work-{i//8}", text, fixture)
     metrics = {}
-    if policy != "experience":
+    if args.worker != "none":
         meter.begin(args.worker if args.live else "script", "discovery")
         with host() as (api, _):
             items = drain(api, meter)
@@ -152,7 +156,7 @@ def trial(args, root):
             continue
         pad(snapshot, size)
         for model in MODELS if args.live else ["script"]:
-            for i in CASES if args.live else (24, 39):
+            for i in cases if args.live else (24, 39):
                 shutil.copytree(snapshot, state)
                 meter.begin(model, "foreground")
                 with host() as (api, work):
