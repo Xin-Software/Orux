@@ -32,6 +32,7 @@ jobs:
           python tests/benchmarks/graph_scale.py
           python tests/benchmarks/graph_isolation.py
           python tests/benchmarks/frozen_host.py
+          HORIZON=1 python tests/benchmarks/frozen_host.py
       - id: selection
         shell: python
         run: |
@@ -40,6 +41,8 @@ jobs:
           with open(os.environ["GITHUB_EVENT_PATH"]) as f:
               text = json.load(f)["head_commit"]["message"].splitlines()[0]
           pairs = list(product(["luna","sol"],[601,602,603],[64,128]))
+          if text.startswith("[host-horizon]"):
+              pairs = [(m,s,p) for m,s,p in pairs if p==128]
           if text.startswith("[host-frozen] only "):
               keys = set(text.split()[2:])
               pairs = [(m,s,p) for m,s,p in pairs if f"{m}-{s}-{p}" in keys]
@@ -48,7 +51,7 @@ jobs:
               print("jobs="+json.dumps([dict(model=m,seed=s,point=p) for m,s,p in pairs]),file=f)
   context:
     needs: checks
-    if: startsWith(github.event.head_commit.message, '[host-frozen]')
+    if: startsWith(github.event.head_commit.message, '[host-frozen]') || startsWith(github.event.head_commit.message, '[host-horizon]')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -58,6 +61,7 @@ jobs:
     env:
       SEED: ${{ matrix.seed }}
       LIVE: "1"
+      HORIZON: ${{ startsWith(github.event.head_commit.message, '[host-horizon]') && '1' || '0' }}
       POINT: ${{ matrix.point }}
       WORKER: ${{ matrix.model }}
       PYTHONHASHSEED: "0"

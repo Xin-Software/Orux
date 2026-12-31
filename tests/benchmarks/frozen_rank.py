@@ -80,7 +80,11 @@ def embed(texts):
 def semantic(graph, questions):
     texts = ["\n".join(n["Body"][k] for k in ("Title","Description","Content")) for n in graph.values()]
     texts.extend(q.split(" Reply only")[0] for q,_ in questions.values())
-    vectors, tokens = embed(texts)
+    vectors, tokens = [], 0
+    for start in range(0,len(texts),1024):
+        batch, usage = embed(texts[start:start+1024])
+        vectors.extend(batch)
+        tokens += usage
     docs = dict(zip(graph,vectors[:len(graph)],strict=True))
     def rank(query):
         return sorted(graph,key=lambda k:-sum(a*b for a,b in zip(query,docs[k],strict=True)))
@@ -101,7 +105,8 @@ def rankings(graph, redirects, lexical_ids, dense):
         for i,k in enumerate(order,1):
             scores[k] += 1/(10+i)
     hybrid = sorted(graph,key=scores.get,reverse=True)
-    temporal = {k:v*(1+.25*max(graph[k]["Sources"])/max(max(n["Sources"]) for n in graph.values()))
+    latest = max(max(n["Sources"]) for n in graph.values())
+    temporal = {k:v*(1+.25*max(graph[k]["Sources"])/latest)
                 for k,v in scores.items()}
     boosted = temporal.copy()
     for k in hybrid[:6]:
