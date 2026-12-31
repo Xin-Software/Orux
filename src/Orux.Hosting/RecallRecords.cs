@@ -74,11 +74,20 @@ internal sealed class RecallRecords(
                 JsonSerializerOptions.Web);
         if (retrieve && SearchDialogue(request, evidenceOrder, order))
             sources = sources.Union(AddExperience(evidence, item, settings, query)).ToArray();
-        if (retrieve && DiscoveryEvents.Preview && BrainInbox.IsOperatorEvent(item.EventId))
-            ExperiencePolicy.Preview(evidence, query);
-        string result = evidence.ToJsonString();
+        string result = RenderEvidence(item, evidence, query, retrieve);
         _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
+    }
+
+    private static string RenderEvidence(
+        BrainReceipt item,
+        JsonObject evidence,
+        string query,
+        bool retrieve)
+    {
+        if (retrieve && DiscoveryEvents.Preview && BrainInbox.IsOperatorEvent(item.EventId))
+            ExperiencePolicy.Preview(evidence, query);
+        return evidence.ToJsonString();
     }
 
     private static string NavigationQuery(BrainReceipt item, JsonObject request, bool retrieve)
