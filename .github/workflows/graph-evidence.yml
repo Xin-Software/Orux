@@ -1,0 +1,28 @@
+name: Check unified graph evidence
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths:
+      - 'benchmarks/unified-memory/**'
+      - 'tests/benchmarks/graph_report.py'
+      - 'tests/benchmarks/test_graph_report.py'
+      - '.github/workflows/graph-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python tests/benchmarks/test_graph_report.py
+          dir=benchmarks/unified-memory/2026-12-31-host
+          python tests/benchmarks/graph_report.py "$dir"/initial/*.jsonl
+          python tests/benchmarks/graph_report.py "$dir"/*.jsonl
+          test -z "$(git status --porcelain -- "$dir")"
