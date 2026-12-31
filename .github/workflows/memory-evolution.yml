@@ -9,6 +9,8 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      jobs: ${{ steps.selection.outputs.jobs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,6 +26,21 @@ jobs:
           python -m pip install -q websocket-client==1.9.0 reasoning-gym==0.1.25
           dotnet build src/Orux.AI
           python tests/benchmarks/evolution_host.py --worker gpt-6-luna --seed 601
+          python tests/benchmarks/test_evolution.py
+      - id: selection
+        shell: python
+        run: |
+          import json, os
+          from itertools import product
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              text = json.load(f)["head_commit"]["message"].splitlines()[0]
+          pairs = list(product(["gpt-6-luna","gpt-6-sol","none"],[601,602,603]))
+          if text.startswith("[host-evolution] only "):
+              keys = set(text.split()[2:])
+              pairs = [(m,s) for m,s in pairs if f"{m}-{s}" in keys]
+              assert len(pairs) == len(keys) and pairs
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("jobs="+json.dumps([dict(model=m,seed=s) for m,s in pairs]),file=f)
   context:
     needs: checks
     if: startsWith(github.event.head_commit.message, '[host-evolution]')
@@ -32,8 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [gpt-6-luna, gpt-6-sol, none]
-        seed: [601, 602, 603]
+        include: ${{ fromJSON(needs.checks.outputs.jobs) }}
     env:
       SEED: ${{ matrix.seed }}
       MODEL: ${{ matrix.model }}

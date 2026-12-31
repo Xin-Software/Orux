@@ -116,10 +116,11 @@ def run(args, root):
                 items = drain(api,meter)
                 meter.check()
                 assert Counter(i["state"] for i in items) == {"done": point//8}
-            assert len(meter.inputs)==1 and meter.inputs[0]["events"] == [
-                f"train-{i}" for i in range(point-8,point)], meter.inputs
+            # Recovery can present a window again. Every delivery must cover exactly this batch.
+            expected_events = [f"train-{i}" for i in range(point-8,point)]
+            assert meter.inputs and all(v["events"] == expected_events for v in meter.inputs), meter.inputs
             writes = list(meter.attempts)
-            log("window", view=meter.inputs[0], offered=sorted(meter.offered),
+            log("window", view=meter.inputs[0], repeatedViews=meter.inputs[1:], offered=sorted(meter.offered),
                 attempts=len(writes), errors=dict(Counter(meter.observed.get(key,(None,"missing"))[1]
                                                           for key in writes)), **meter.counts())
         docs = records(state)
