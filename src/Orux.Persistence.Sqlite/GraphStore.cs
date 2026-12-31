@@ -53,7 +53,8 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             OR EXISTS(SELECT 1 FROM brain_promises WHERE state!='released')
             OR EXISTS(SELECT 1 FROM graph_visible g JOIN json_each(g.data,'$.Sources') j
             JOIN dialogue_turns d ON d.seq=j.value JOIN focus_episodes e USING(event)
-            JOIN focus_pins p ON p.focus=e.focus WHERE g.id=@id AND p.archived=0)
+            JOIN focus_pins p ON p.focus=e.focus JOIN brain_inbox b ON b.event=p.event
+            WHERE g.id=@id AND p.archived=0 AND b.state='running')
         """,
         new { id }) != 0;
 
