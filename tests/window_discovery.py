@@ -12,26 +12,39 @@ from workflow_invocation import host
 def exercise(root):
     windows = []
     views = {}
+    changes = []
 
     def chat(request):
         messages = request["messages"]
         view = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
         if view["stage"] == "discovery":
-            if messages[-1]["role"] == "tool":
-                print(messages[-1]["content"][:250])
-                return dict(role="assistant", content="Done")
             rows = view["window"]
-            windows.append([row["eventId"] for row in rows])
-            return call("remember", finding="Aurora uses 579.", scope="Aurora",
-                        sources=[rows[0]["eventId"]], uncertainty="Current setting")
+            if messages[-1]["role"] != "tool":
+                windows.append([row["eventId"] for row in rows])
+                if changes:
+                    assert view["knowledge"], view
+                    return call("recall", query="Aurora")
+                return call("encode", finding="Aurora uses 579.", scope="Aurora",
+                            sources=[rows[0]["eventId"]], uncertainty="Current setting")
+            if messages[-1]["tool_call_id"] == "call_recall":
+                original = changes[0]["id"]
+                assert original in messages[-1]["content"]
+                revision = (dict(id=original, expectedRevision=1) if len(changes) == 1
+                            else dict(links=[dict(id=original, kind="supersedes")]))
+                return call("encode", finding=rows[-1]["message"], scope="Aurora",
+                            sources=[rows[-1]["eventId"]], uncertainty="Revised", **revision)
+            result = json.loads(messages[-1]["content"])
+            assert result["outcome"] == "done", result
+            changes.append(json.loads(result["value"]))
+            return dict(role="assistant", content="Done")
         event = view["eventId"]
         views[event] = view
         if event == "skip" and messages[-1]["role"] != "tool":
             return call("attend", contextId="omit", objective="Test", retain=False)
         return dict(role="assistant", content="OK")
 
-    def send(event, thread="one"):
-        api("brain/send", eventId=event, conversationId=thread, text="Aurora uses 579.")
+    def send(event, thread="one", text="Aurora uses 579."):
+        api("brain/send", eventId=event, conversationId=thread, text=text)
         return wait(api, thread, event)
 
     with provider(root, chat=chat, window=32768) as (config, _):
@@ -55,6 +68,18 @@ def exercise(root):
             send("fresh", "other")
             index = views["fresh"]["experience"]["memoryIndex"]
             assert index and index[0]["id"] == docs[0]["id"], index
+            send("correct", text="Aurora now uses 681.")
+            until(lambda: len(changes) == 2)
+            assert changes[1]["revision"] == 2 and changes[1]["id"] == changes[0]["id"]
+            send("third")
+            send("replace", text="Aurora permanently replaced 681 with 754.")
+            until(lambda: len(changes) == 3)
+            assert changes[2]["links"][0]["kind"] == "supersedes", changes[2]
+            assert windows == [["first", "second"], ["fresh", "correct"], ["third", "replace"]]
+            send("verify", "final", "What setting does Aurora use?")
+            cards = views["verify"]["experience"]["memoryIndex"]
+            assert any(c.get("links") and "754" in c["description"] for c in cards), cards
+
 
 
 if __name__ == "__main__":
