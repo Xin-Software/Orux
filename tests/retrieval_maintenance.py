@@ -20,6 +20,8 @@ def exercise(root, progressive=False):
                 try:
                     return navigate(view, messages)
                 except Exception as ex:
+                    import traceback
+                    traceback.print_exc()
                     failures.append(repr(ex))
                     return dict(role="assistant", content="Failed")
             if event == "excluded" and messages[-1]["role"] != "tool":
@@ -110,7 +112,7 @@ def exercise(root, progressive=False):
             api("brain/setup", model="check", identity="Engineer", instructions="Help.")
             api("brain/discovery-install", intake="automatic")
             send("excluded", "Larch secret 111")
-            send("old", "Larch uses pool 42.")
+            send("old", "Larch uses pool 42." + (" Previous stable configuration." * 6 if progressive else ""))
             assert not api("brain/discovery")["items"]
         with host(root, True, configuration=config) as api:
             api("brain/discovery-control", action="resume")

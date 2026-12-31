@@ -13,13 +13,13 @@ QUESTIONS = {24:"control", 27:"revision", 28:"scope", 29:"revision",
              30:"tool", 32:"transfer", 35:"link", 39:"fact"}
 
 
-def validate(rows):
+def validate(rows, arms=ARMS, questions=QUESTIONS):
     expected = {}
-    for (policy, worker), seed in product(ARMS, SEEDS):
+    for (policy, worker), seed in product(arms, SEEDS):
         prefix = policy, worker, seed
         expected[*prefix, None, None, None] = "learning"
-        for model, size, case in product(MODELS, SIZES, QUESTIONS):
-            expected[*prefix, model, size, case] = QUESTIONS[case]
+        for model, size, case in product(MODELS, SIZES, questions):
+            expected[*prefix, model, size, case] = questions[case]
     for r in rows:
         key = tuple(r.get(k) for k in ("policy","worker","seed","model","size","case"))
         if expected.pop(key, None) != r["kind"]:
@@ -34,7 +34,7 @@ def validate(rows):
                 if metrics or inv["versions"]:
                     raise ValueError(f"Control has learned state {key}")
                 continue
-        elif r["cards"] > (6 if r["policy"] == "maintenance" else 10):
+        elif r["cards"] > (6 if r["policy"] in ("maintenance", "navigation", "progressive") else 10):
             raise ValueError(f"Card limit exceeded {key}")
         if metrics["tokens"] <= 0 or metrics["calls"] < 1:
             raise ValueError(f"Missing usage {key}")
