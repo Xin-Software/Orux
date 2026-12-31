@@ -1,0 +1,34 @@
+name: Verify memory evolution evidence
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths: ['benchmarks/memory-evolution/**', 'tests/benchmarks/evolution_archive.py', 'tests/benchmarks/evolution_report.py', '.github/workflows/evolution-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python tests/benchmarks/test_evolution.py
+          dir=benchmarks/memory-evolution/2026-12-31-host
+          python tests/benchmarks/evolution_report.py "$dir"/*.jsonl
+          python tests/benchmarks/evolution_audit.py "$dir"/{luna,sol}-*.jsonl
+          python tests/benchmarks/evolution_archive.py "$dir"/{luna,sol}-*.jsonl
+      - name: Export generated pages for initial review
+        if: startsWith(github.event.head_commit.message, '[render-evolution]')
+        shell: python
+        run: |
+          import json
+          from pathlib import Path
+          for page in Path("benchmarks/memory-evolution/2026-12-31-host").glob("*-6*.md"):
+              text = page.read_text()
+              for start in range(0,len(text),3800):
+                  print("PAGE "+json.dumps([page.name,text[start:start+3800]]))
