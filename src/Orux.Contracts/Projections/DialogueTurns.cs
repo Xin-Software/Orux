@@ -119,6 +119,10 @@ public sealed class ExperienceProjection
     public string Message { get; init; } = null!;
     /// <summary>Gets the completed reply.</summary>
     public string Reply { get; init; } = null!;
+    /// <summary>Gets the number of retrieval receipts for this exchange.</summary>
+    public int Searches { get; init; }
+    /// <summary>Gets how often a retrieval returned no sources.</summary>
+    public int EmptySearches { get; init; }
     /// <summary>Gets the ordered call receipts and captured results.</summary>
     public string Tools { get; init; } = null!;
 }

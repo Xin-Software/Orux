@@ -57,6 +57,9 @@ internal sealed partial class SqliteDiscoveryStore
                     SELECT json_group_array(json_object('name',c.tool,'status',c.status,
                         'result',json(c.result)) ORDER BY c.rowid)
                     FROM local_calls c WHERE c.run=b.run) END AS Tools
+                ,(SELECT count(*) FROM recall_receipts r WHERE r.root=b.run) AS Searches
+                ,(SELECT count(*) FROM recall_receipts r WHERE r.root=b.run
+                    AND json_array_length(r.sources)=0) AS EmptySearches
             FROM dialogue_turns d JOIN brain_inbox b USING(event)
             WHERE d.seq > CASE WHEN @item IS NULL THEN coalesce((
                 SELECT max(revision) FROM discovery_items

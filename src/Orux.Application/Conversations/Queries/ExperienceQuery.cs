@@ -89,7 +89,8 @@ internal sealed class ExperienceHandler(
         IEnumerable<object> knowledge = ExperienceWindows.Cards(documents, text);
         if (ExperienceWindows.KnowledgeOnly)
             return knowledge.ToArray();
-        return knowledge.Concat(Matches(text, active).Select(t => t.Card())).ToArray();
+        int count = DiscoveryEvents.Maintenance ? 3 : 4;
+        return knowledge.Concat(Matches(text, active).Take(count).Select(t => t.Card())).ToArray();
     }
 
     private List<ExperienceProjection> Page(
