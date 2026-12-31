@@ -23,7 +23,13 @@ def summary(rows):
             if any(len(r["actions"]) != r["tools"].get("recall", 0) for r in data):
                 raise ValueError("Untracked recall call")
             memory = [r for r in data if r["kind"] != "control"]
-            yield dict(policy=policy, worker=worker, model=model, **foreground(data),
+            sources = {30: 3, 31: 3, 40: 0, 41: 31}
+            probes = {}
+            for case, event in sources.items():
+                selected = [r for r in data if r["case"] == case]
+                probes[case] = dict(called=sum(bool(r["actions"]) for r in selected),
+                                    raw=sum(f"train-{event}" in r["evidence"] for r in selected))
+            yield dict(policy=policy, worker=worker, model=model, probes=probes, **foreground(data),
                        memory=sum(r["correct"] for r in memory),
                        original=sum(r["correct"] for r in data if r["case"] in QUESTIONS),
                        sizes=[sum(r["correct"] for r in data if r["size"] == n) for n in SIZES],
