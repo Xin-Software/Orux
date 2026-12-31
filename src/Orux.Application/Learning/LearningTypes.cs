@@ -51,8 +51,9 @@ internal sealed class LearningTypes(
     private void EnsureOverview(BrainReceipt item, Discovery change)
     {
         string[] fields = ["title", "description", "content"];
-        if (change.Version != 1 || change.Definition != null
-            || change.Payload.ValueKind != JsonValueKind.Object
+        if (change.Version != 1 || change.Definition != null)
+            throw new ApiError(422, "invalid_memory_definition");
+        if (change.Payload.ValueKind != JsonValueKind.Object
             || fields.Any(key => !HasText(change.Payload, key))
             || change.Payload.EnumerateObject().Count() != fields.Length)
             throw new ApiError(422, "invalid_memory_payload");

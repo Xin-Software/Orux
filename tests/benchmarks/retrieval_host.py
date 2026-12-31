@@ -106,13 +106,13 @@ def diagnose(state, size, i):
     print((state/"service.log").read_text()[-1000:])
 
 
-def trial(args, root, *, trace=Trace, expand=None):
+def trial(args, root, *, trace=Trace, expand=None, evaluate=None):
     meter = trace(False)
     state = root / "state"
     policy = args.policy
     index = "maintenance" if policy == "maintenance" else "focused"
-    if policy in ("progressive", "navigation"):
-        index = "progressive"
+    if policy in ("progressive", "navigation", "descriptive"):
+        index = "descriptive" if policy == "descriptive" else "progressive"
     history = list(stream(args.seed))
     chosen = list(range(24)) + [48, 67, 102, 132, 186, 226, 275] + list(range(250, 267))
     assert len(chosen) == 48
@@ -120,10 +120,10 @@ def trial(args, root, *, trace=Trace, expand=None):
 
     cases = expand(tasks, history, args.seed) if expand else CASES
 
-    def host(fresh=False):
+    def host(fresh=False, presentation=None):
         return service(root, "host", meter, fresh, template=None, role=ROLE, window=32768,
                        experience_bytes=16384, discovery_window=8, memory="combined",
-                       index_policy=index)
+                       index_policy=presentation or index)
 
     def record(**fields):
         emit(dict(seed=args.seed, policy=policy, worker=args.worker, **fields))
@@ -151,6 +151,8 @@ def trial(args, root, *, trace=Trace, expand=None):
     record(kind="learning", inventory=saved, metrics=metrics)
     snapshot = root / "snapshot"
     state.rename(snapshot)
+    if evaluate:
+        return evaluate(args, root, meter, host, tasks, cases)
     for size in SIZES:
         if not args.live and size not in (288, 9000):
             continue

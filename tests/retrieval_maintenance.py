@@ -8,7 +8,7 @@ from discovery import until
 from workflow_invocation import host
 
 
-def exercise(root, progressive=False):
+def exercise(root, progressive=False, presentation=None):
     saved, seen, failures = [], {}, []
     def chat(request):
         messages = request["messages"]
@@ -45,6 +45,8 @@ def exercise(root, progressive=False):
             result["tool_calls"][0]["id"] += str(step)
             return result
         if not step:
+            if presentation:
+                assert history["compacted"]["description"]
             assert "search:" in history["navigation"]
             return read("open:" + history["compacted"]["id"])
         result = json.loads(json.loads(messages[-1]["content"])["value"])
@@ -58,7 +60,28 @@ def exercise(root, progressive=False):
         if step == 3:
             doc = next(d for d in result["documents"] if d["id"] == saved[-1]["id"])
             assert doc["links"][0]["id"] == saved[0]["id"], doc
+            if presentation:
+                detailed = presentation == "descriptive"
+                assert doc["title"] == "Larch" and doc["description"] == "Configuration history"
+                assert "45" in doc["evidence"]["content"], doc
+                assert len(doc["sources"]) == 3, doc
+                for ref in [*doc["links"], *doc["sources"], *doc["revisions"]]:
+                    assert ("description" in ref) == detailed and ("title" in ref) == detailed, ref
+                assert doc["revisions"][0]["kind"] == "previous"
+                assert "111" not in str(doc), doc
+                return read("open:" + doc["revisions"][0]["id"])
             return read("open:event:" + doc["evidenceEvents"][-1])
+        if presentation and step == 4:
+            prior = result["experience"]
+            assert prior["revision"] == 1 and "44" in prior["evidence"]["content"], prior
+            assert prior["index"]["revisions"][0]["kind"] == "next"
+            return read("open:" + prior["index"]["sources"][-1]["id"])
+        if presentation and step == 5:
+            middle = result["experience"]
+            assert middle["eventId"] == "new", middle
+            assert [v["kind"] for v in middle["neighbours"]] == ["previous", "next"], middle
+            assert "111" not in str(middle)
+            return read("open:" + middle["neighbours"][-1]["id"])
         assert result["experience"]["eventId"] == "last", result
         return dict(role="assistant", content="OK")
 
@@ -70,6 +93,10 @@ def exercise(root, progressive=False):
             value = json.loads(json.loads(messages[-1]["content"])["value"])
             print("response", step, str(value)[:240], flush=True)
         def write(sources, **extra):
+            if presentation and view["origin"] != "old":
+                return call("encode", name="orux.overview", version=1, sources=sources,
+                            payload=dict(title="Larch", description="Configuration history",
+                                         content=rows[-1]["message"]), **extra)
             return call("encode", finding=rows[-1]["message"], scope="Larch",
                         uncertainty="Observed", sources=sources, **extra)
         if view["origin"] == "old":
@@ -107,7 +134,7 @@ def exercise(root, progressive=False):
         config.update(ORUX_EXPERIMENT_WINDOW_TURNS="8", ORUX_EXPERIMENT_FLUSH_SECONDS="2",
                       ORUX_EXPERIMENT_EXPERIENCE_BYTES="16384", ORUX_EXPERIMENT_INDEX="maintenance")
         if progressive:
-            config.update(ORUX_EXPERIMENT_EXPERIENCE_BYTES="512", ORUX_EXPERIMENT_INDEX="progressive")
+            config.update(ORUX_EXPERIMENT_EXPERIENCE_BYTES="512", ORUX_EXPERIMENT_INDEX=presentation or "progressive")
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Engineer", instructions="Help.")
             api("brain/discovery-install", intake="automatic")

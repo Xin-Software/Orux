@@ -69,10 +69,9 @@ internal sealed partial class DocumentRequests
         if (method == "encode" && request.TryGetProperty("payload", out _))
         {
             Discovery custom = request.Deserialize<Discovery>(Options)!;
-            if (custom
-                .Name is not (CueIndex.ProcedureMemory or CueIndex.MemoryCue))
-                if (!DiscoveryEvents.LocalIndex || custom.Name != PersonalLearning.OverviewType)
-                    CheckType(custom.Name);
+            if (custom.Name is not (CueIndex.ProcedureMemory or CueIndex.MemoryCue)
+                && (!DiscoveryEvents.LocalIndex || custom.Name != PersonalLearning.OverviewType))
+                CheckType(custom.Name);
             if (custom.Definition != null)
                 throw new ApiError(422, "define_separately");
             return custom;
