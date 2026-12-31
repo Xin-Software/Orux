@@ -27,6 +27,8 @@ class Writer(Evolution):
         if self.phase!="discovery":
             return super().run(request)
         self.usage.append({})
+        names={t["function"]["name"] for t in request.get("tools",[])}
+        assert {"encode","recall"} <= names and "remember" not in names,names
         results=[json.loads(json.loads(m["content"])["value"])
                  for m in request["messages"] if m["role"]=="tool"]
         def write(**kwargs):
