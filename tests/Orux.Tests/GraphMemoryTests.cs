@@ -1,0 +1,38 @@
+using Orux.Domain;
+using Xunit;
+
+namespace Orux.Tests;
+
+/// <summary>Checks graph invariants independently of the inference provider.</summary>
+public sealed class GraphMemoryTests
+{
+    private static readonly MemoryBody Body = new("title", "description", "content");
+
+    /// <summary>Requires a complete, distinct explanation for each destination.</summary>
+    [Fact]
+    public void DescribedLinks()
+    {
+        var arc = new MemoryArc("b", "Earlier deployment");
+        Assert.True((Body with { Links = [arc] }).Valid("a"));
+        Assert.False((Body with { Links = [arc, arc] }).Valid("a"));
+        Assert.False((Body with { Links = [arc] }).Valid("b"));
+        Assert.False((Body with { Links = [new("b", "")] }).Valid("a"));
+        Assert.False((Body with { Content = new string('a', 8193) }).Valid("a"));
+    }
+
+    /// <summary>Revisions, protection and age independently prevent replacement.</summary>
+    [Fact]
+    public void Retention()
+    {
+        const long week = 7 * 86400;
+        var node = new GraphMemory("a", 2, 0, 70, false, [1], Body);
+        Assert.True(node.Replaceable("b", 2, week + 70));
+        Assert.False(node.Replaceable("b", 2, week + 69));
+        Assert.False(node.Replaceable("b", 1, week + 70));
+        Assert.False(node.Replaceable("a", 2, week + 70));
+        Assert.False((node with { Protected = true }).Replaceable("b", 2, week + 70));
+        Assert.False(GraphMemory.Expired(0, week, 30 * 86400 - 1));
+        Assert.True(GraphMemory.Expired(0, week, 30 * 86400));
+        Assert.False(GraphMemory.Expired(0, 29 * 86400, 30 * 86400));
+    }
+}

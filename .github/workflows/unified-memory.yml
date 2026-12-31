@@ -27,6 +27,7 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/test_evolution.py
           python tests/benchmarks/test_lineage.py
+          python -m py_compile tests/benchmarks/unified_host.py tests/benchmarks/unified_cases.py
           python tests/benchmarks/unified_smoke.py
       - id: selection
         shell: python
