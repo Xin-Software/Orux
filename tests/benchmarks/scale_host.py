@@ -99,7 +99,7 @@ class Meter(Probe):
         self.live = model != "script"
         MODEL.model = model
         self.attempts, self.outcomes = {}, Counter()
-        self.samples = []
+
 
     def run(self, request):
         messages = request["messages"]
@@ -110,16 +110,29 @@ class Meter(Probe):
                 key = m.get("tool_call_id")
                 if key in self.attempts and not self.attempts[key]["seen"]:
                     self.attempts[key]["seen"] = True
-                    result = json.loads(m["content"])
-                    self.outcomes[result.get("outcome", "unknown")] += 1
+                    try:
+                        result = json.loads(m["content"])
+                        outcome = result.get("outcome", "unknown")
+                        value = json.loads(result.get("value", "{}"))
+                        if isinstance(value, dict) and "revision" in value:
+                            self.attempts[key]["revision"] = value["revision"]
+                    except (ValueError, TypeError, AttributeError):
+                        outcome = "unparsed"
+                    self.outcomes[outcome] += 1
+                    self.attempts[key]["outcome"] = outcome
         answer = super().run(request)
         for call in answer.get("tool_calls", []):
             fn = call["function"]
             if fn["name"] in WRITES:
-                args = json.loads(fn["arguments"])
+                try:
+                    args = json.loads(fn["arguments"])
+                except ValueError:
+                    args = {}
+                if not isinstance(args, dict):
+                    args = {}
                 self.attempts[call["id"]] = dict(seen=False, tool=fn["name"],
                     revise=bool(args.get("id")), sources=args.get("sources") or [],
-                    links=[v.get("kind") for v in args.get("links") or []])
+                    links=[v.get("kind") for v in args.get("links") or [] if isinstance(v, dict)])
         return answer
 
 
@@ -186,6 +199,11 @@ def trial(args, root):
                 diagnostics = dict(**meter.counts(), windows=len(items),
                                    writes=list(meter.attempts.values()), outcomes=dict(meter.outcomes))
         after = inventory(state)
+        assert after["turns"] == point
+        assert after["rawBytes"] == before["rawBytes"]
+        if worker != "none":
+            count = after["versions"]-before["versions"]
+            diagnostics.update(committed=count, uncommitted=len(meter.attempts)-count)
         record(arm="storage", before=before, after=after, diagnostics=diagnostics)
         snapshot = root / "snapshot"
         state.rename(snapshot)
