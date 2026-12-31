@@ -17,6 +17,8 @@ The first two runs used a 768-token output cap. Retain them for historical analy
 
 ## Comparisons
 
+- [Experience, cold performance and native action reuse](experience/2026-12-31-host/README.md) compares 3,520 decisions and 96 simulated publishing jobs on Host.
+
 - [Continuous feedback and confidence calibration](continuous/2026-12-31-host/README.md) compares 1,600 Host decisions across five conditions.
 
 - [Prediction and independent checks](reasoning-gym/2026-12-30-deliberation/README.md) compares 2,944 live trials on Luna and Sol.
