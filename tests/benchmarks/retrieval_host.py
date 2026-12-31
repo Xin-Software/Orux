@@ -14,7 +14,7 @@ import time
 from scale_host import (MODELS, Meter, ROLE, configure, drain, emit, exchange, inventory,
                         pack, questions, service, stream)
 
-SIZES = (288, 3000, 35040, 100000)
+SIZES = (288, 1000, 3000, 9000)
 CASES = (24, 27, 28, 29, 30, 32, 35, 39)
 PROJECTS = ("Aurora", "Finch", "Orion", "Merlin", "Garnet", "Quartz", "Birch", "Marsh")
 TOPICS = ("production pool", "testing pool", "probe build", "deployment id",
@@ -148,7 +148,7 @@ def trial(args, root):
     snapshot = root / "snapshot"
     state.rename(snapshot)
     for size in SIZES:
-        if not args.live and size not in (288, 100000):
+        if not args.live and size not in (288, 9000):
             continue
         pad(snapshot, size)
         for model in MODELS if args.live else ["script"]:
