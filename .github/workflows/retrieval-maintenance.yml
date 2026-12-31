@@ -24,3 +24,59 @@ jobs:
           python -m pip install -q websocket-client==1.9.0 reasoning-gym==0.1.25
           dotnet build src/Orux.AI
           python tests/retrieval_maintenance.py
+          python tests/benchmarks/retrieval_host.py --worker gpt-6-luna --seed 501 --policy maintenance
+  context:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-maintain]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gpt-6-luna, gpt-6-sol, none]
+        policy: [maintenance, previous, experience]
+        exclude:
+          - model: none
+            policy: previous
+          - model: none
+            policy: maintenance
+          - model: gpt-6-luna
+            policy: experience
+          - model: gpt-6-sol
+            policy: experience
+        seed: [501, 502, 503]
+    env:
+      SEED: ${{ matrix.seed }}
+      MODEL: ${{ matrix.model }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/retrieval_host.py --seed "$SEED" --worker "$MODEL" --policy ${{ matrix.policy }} --live | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maintenance-${{ matrix.policy }}-${{ matrix.seed }}-${{ matrix.model }}
+          path: trials.log
