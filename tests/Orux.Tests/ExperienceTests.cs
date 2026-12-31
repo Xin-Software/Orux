@@ -13,19 +13,21 @@ public class ExperienceTests
         $"run-{index}",
         $"message-{index}",
         "reply",
-        JsonSerializer.Deserialize<JsonElement>("""[{"name":"shell","result":"answer"}]"""));
+        JsonSerializer.Deserialize<object[]>("""[{"name":"shell","result":"answer"}]""")!);
 
     /// <summary>Retains complete recent evidence, even after the sixth turn.</summary>
     [Fact]
     public void WholeExchanges()
     {
         Experience[] all = Enumerable.Range(1, 12).Select(Turn).ToArray();
-        Assert.Equal(all, Experience.Retain(all, 8192));
-        Assert.Empty(Experience.Retain(all, 1));
-        Experience[] suffix = Experience.Retain(all, 512);
+        static int Size(Experience t) => JsonSerializer.SerializeToUtf8Bytes(t).Length;
+
+        Assert.Equal(all, Experience.Retain(all, 8192, Size));
+        Assert.Empty(Experience.Retain(all, 1, Size));
+        Experience[] suffix = Experience.Retain(all, 512, Size);
         Assert.NotEmpty(suffix);
         Assert.Equal(all[^suffix.Length..], suffix);
-        Assert.Contains("answer", suffix[^1].Tools.GetRawText());
+        Assert.Contains("answer", JsonSerializer.Serialize(suffix[^1].Tools));
     }
 
     /// <summary>Preserves stable addresses through intermediate summaries.</summary>

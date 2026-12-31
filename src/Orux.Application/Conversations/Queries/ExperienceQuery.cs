@@ -35,7 +35,10 @@ internal sealed class ExperienceHandler(IConversationReader reader)
     {
         Experience[] turns = reader.ExperiencePage(item.ConversationId, 1, long.MaxValue, PageSize)
             .Select(Project).ToArray();
-        Experience[] recent = Experience.Retain(turns, bytes);
+        Experience[] recent = Experience.Retain(
+            turns,
+            bytes,
+            t => JsonSerializer.SerializeToUtf8Bytes(t, JsonSerializerOptions.Web).Length);
         int displaced = turns.Length - recent.Length;
         HashSet<long> active = recent.Select(t => t.Sequence).ToHashSet();
         return new
@@ -112,5 +115,5 @@ internal sealed class ExperienceHandler(IConversationReader reader)
         row.Run,
         row.Message,
         row.Reply,
-        JsonSerializer.Deserialize<JsonElement>(row.Tools));
+        JsonSerializer.Deserialize<object[]>(row.Tools) ?? []);
 }

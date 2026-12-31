@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Orux.Domain;
 
 /// <summary>Identifies one settled exchange and its captured local tool evidence.</summary>
@@ -9,21 +7,22 @@ public sealed record Experience(
     string RunId,
     string Message,
     string Reply,
-    JsonElement Tools)
+    IReadOnlyList<object> Tools)
 {
     /// <summary>Returns an address that survives compaction and restart.</summary>
     public string Id => $"experience:{Sequence}";
 
     /// <summary>Returns a complete chronological suffix within the history allowance.</summary>
-    public static Experience[] Retain(IReadOnlyList<Experience> turns, int bytes)
+    public static Experience[] Retain(
+        IReadOnlyList<Experience> turns,
+        int bytes,
+        Func<Experience, int> measure)
     {
         int first = turns.Count;
         int remaining = bytes - 2;
         while (first > 0)
         {
-            remaining -= JsonSerializer.SerializeToUtf8Bytes(
-                turns[first - 1],
-                JsonSerializerOptions.Web).Length + 1;
+            remaining -= measure(turns[first - 1]) + 1;
             if (remaining < 0)
                 break;
             first--;
@@ -61,7 +60,7 @@ public sealed record Experience(
         id = Id,
         title = Short(Message, 64),
         description = Short(Reply, 96),
-        tools = Tools.GetArrayLength(),
+        tools = Tools.Count,
     };
 
     private static string Short(string text, int length) =>
