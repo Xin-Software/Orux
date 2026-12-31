@@ -64,18 +64,21 @@ internal sealed partial class DocumentRequests
             throw new ApiError(403, "protected_definition");
     }
 
+    private static Discovery ParseDocument(JsonElement request)
+    {
+        Discovery custom = request.Deserialize<Discovery>(Options)!;
+        if (custom.Name is not (CueIndex.ProcedureMemory or CueIndex.MemoryCue)
+            && (!DiscoveryEvents.LocalIndex || custom.Name != PersonalLearning.OverviewType))
+            CheckType(custom.Name);
+        if (custom.Definition != null)
+            throw new ApiError(422, "define_separately");
+        return custom;
+    }
+
     private static Discovery ParseChange(JsonElement request, string method)
     {
         if (method == "encode" && request.TryGetProperty("payload", out _))
-        {
-            Discovery custom = request.Deserialize<Discovery>(Options)!;
-            if (custom.Name is not (CueIndex.ProcedureMemory or CueIndex.MemoryCue)
-                && (!DiscoveryEvents.LocalIndex || custom.Name != PersonalLearning.OverviewType))
-                CheckType(custom.Name);
-            if (custom.Definition != null)
-                throw new ApiError(422, "define_separately");
-            return custom;
-        }
+            return ParseDocument(request);
         Interpretation value = request.Deserialize<Interpretation>(Options)!;
         if (method == "remember" && (value.Id != null || value.ExpectedRevision != 0))
             throw new ApiError(422, "invalid_discovery");

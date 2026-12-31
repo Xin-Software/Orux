@@ -1,4 +1,5 @@
 using Orux.Application;
+using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
@@ -17,6 +18,31 @@ internal static class ExperiencePolicy
             return null;
         return queries.Get<ExperienceQuery, object?>(
             new ExperienceQuery(item, bytes, search, selected)).Require();
+    }
+
+    internal static void AddDirectory(
+        IQueryBus queries,
+        JsonArray matches,
+        BrainReceipt item,
+        BrainSettings settings,
+        string query)
+    {
+        Dictionary<string, long> selected = [];
+        foreach (JsonObject match in matches.OfType<JsonObject>())
+            selected[match["id"]!.GetValue<string>()] = (long)match["revision"]!;
+        if (selected.Count == 0)
+            return;
+        object? data = Read(queries, item, settings, query, selected);
+        if (data is not Dictionary<string, object> directory)
+            return;
+        foreach (JsonObject match in matches.OfType<JsonObject>())
+        {
+            if (!directory.TryGetValue(match["id"]!.GetValue<string>(), out object? fields))
+                continue;
+            JsonObject view = RecordJson.Object(RecordJson.Encode(fields));
+            foreach ((string name, JsonNode? value) in view)
+                match[name] = value?.DeepClone();
+        }
     }
 
     private static int HistoryBytes(BrainSettings settings)
