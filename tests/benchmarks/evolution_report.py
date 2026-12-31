@@ -59,28 +59,38 @@ def graph(current):
                 repeatedTitles=len(titles)-len(set(titles)), duplicatePayloads=len(nodes)-len(set(payloads)))
 
 
-def validate(rows):
+def validate(rows, lineage=False):
+    points = range(8,129,8) if lineage else POINTS
+    checkpoints = (64,128) if lineage else CHECKPOINTS
+    policies = ["lineage","direct","preview"] if lineage else ["independent","linked"]
     expected = set()
     snapshots, memories, copies = {}, {}, {}
     for worker, seed in product(WORKERS, SEEDS):
-        for point in POINTS:
+        for point in points:
+            if lineage and point%32 == 0:
+                for offset in (4,2):
+                    expected.add((worker,seed,point,"practice",f"train-{point-offset}"))
             expected.add((worker,seed,point,"snapshot"))
             if worker != "none":
                 expected.add((worker,seed,point,"window"))
-        arms = ["experience"] if worker=="none" else ["independent","linked"]
-        for point, arm, model, case in product(CHECKPOINTS, arms, MODELS, CASES):
+        arms = ["experience"] if worker=="none" else policies
+        for point, arm, model, case in product(checkpoints, arms, MODELS, CASES):
             expected.add((worker,seed,point,"trial",arm,model,case))
     for r in rows:
         worker, seed, point, kind = (r[k] for k in ("worker","seed","point","kind"))
         key = (worker,seed,point,kind)
         if kind == "memory":
             identity = (worker,seed,r["id"],r["revision"])
-            if identity in memories or worker not in MODELS or seed not in SEEDS or point not in POINTS:
+            if identity in memories or worker not in MODELS or seed not in SEEDS or point not in points:
                 raise ValueError(identity)
             if not set(r["sources"]).issubset({f"train-{i}" for i in range(point)}):
                 raise ValueError(f"Unrecognised citation {identity}")
             memories[identity] = r
             continue
+        if kind == "practice":
+            key += (r["event"],)
+            if r["tokens"] <= 0 or r["model"] not in MODELS:
+                raise ValueError("Invalid practice")
         if kind == "snapshot":
             snapshots[key[:3]] = r
         if kind == "window":
@@ -88,8 +98,8 @@ def validate(rows):
                 raise ValueError(f"Invalid worker window {key}")
         if kind == "trial":
             key += (r["arm"],r["model"],r["case"])
-            snapshot = copies.setdefault(key[:3]+(r["arm"],),r["snapshot"])
-            answer = scenario(seed)[1][point][r["case"]][1]
+            snapshot = copies.setdefault(key[:3] if lineage else key[:3]+(r["arm"],),r["snapshot"])
+            answer = scenario(seed, lineage)[1][point][r["case"]][1]
             if (r["snapshot"] != snapshot or r["expected"] != answer or r["tokens"] <= 0
                     or r["correct"] != (answer == r["answer"]) or len(r["steps"]) != r["tools"].get("recall",0)):
                 raise ValueError(f"Invalid answer trace {key}")

@@ -27,6 +27,8 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/evolution_host.py --lineage --worker gpt-6-luna --seed 601
           python tests/benchmarks/test_evolution.py
+          python tests/benchmarks/test_lineage.py
+          python tests/benchmarks/lineage_smoke.py
       - id: selection
         shell: python
         run: |

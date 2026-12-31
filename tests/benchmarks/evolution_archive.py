@@ -8,10 +8,12 @@ from evolution_cases import scenario
 from evolution_report import graph, POINTS
 
 
-def render(path):
+def render(path, lineage=False):
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     seed, worker = rows[0]["seed"], rows[0]["worker"]
-    history, _ = scenario(seed)
+    history, _ = scenario(seed, lineage)
+    points = range(8,129,8) if lineage else POINTS
+    replies = {r["event"]:r["reply"] for r in rows if r["kind"]=="practice"}
     assert worker != "none" and all((r["seed"], r["worker"]) == (seed, worker) for r in rows)
     versions = [r for r in rows if r["kind"] == "memory"]
     snapshots = {r["point"]: r for r in rows if r["kind"] == "snapshot"}
@@ -35,7 +37,7 @@ def render(path):
             fence += chr(96)
         return fence+"json\n"+text+"\n"+fence
 
-    current = snapshots[96]["current"]
+    current = snapshots[points[-1]]["current"]
     output = [
         f"# {worker} · history {seed}",
         f"[Raw log]({path.name}) · [Source exchanges](#source-exchanges) · [Versions](#versions)",
@@ -46,7 +48,7 @@ def render(path):
     ]
     table = ["| Exchanges | Starters shown | Recall calls | Documents | Revisions | Edges | Distinct citations |",
              "|---:|---|---:|---:|---:|---:|---:|"]
-    for point in POINTS:
+    for point in points:
         snap = snapshots[point]
         subset = [v for v in versions if v["point"] <= point]
         digest = sha256(json.dumps([stored(v) for v in subset], sort_keys=True).encode()).hexdigest()
@@ -71,9 +73,14 @@ def render(path):
         output.append("Document links to final destinations · "+(", ".join(targets) or "none"))
         output.append("Source events · "+(", ".join(f"[{s}](#{s})" for s in v["sources"]) or "none"))
     output.append("## Source exchanges")
-    output.append("The scripted foreground agent acknowledges each message. Probe entries include the local fixture output.")
+    if lineage:
+        output.append("Live practice replies appear below. Other turns use scripted acknowledgements and local probe output.")
+    else:
+        output.append("The scripted foreground agent acknowledges each message. Probe entries include the local fixture output.")
     for i, (message, fixture) in enumerate(history):
         output.extend([f"### train-{i}", message])
+        if f"train-{i}" in replies:
+            output.append("    "+replies[f"train-{i}"].replace("\n","\n    "))
         if fixture:
             output.append(f"`{fixture}`")
     return "\n\n".join(output)+"\n"
