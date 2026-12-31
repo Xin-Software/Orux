@@ -51,9 +51,9 @@ internal static class ExperiencePolicy
             return;
         foreach (JsonObject match in matches.OfType<JsonObject>())
         {
-            if ((string?)match["id"] == query || match["title"] == null)
+            if ((string?)match["id"] == query)
                 continue;
-            string[] keep = ["id", "title", "description", "revision"];
+            string[] keep = ["id", "name", "title", "description", "revision"];
             foreach (string key in match.Select(p => p.Key).Except(keep).ToArray())
                 match.Remove(key);
             match["open"] = "open:" + (string?)match["id"];
