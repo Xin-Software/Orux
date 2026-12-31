@@ -45,6 +45,12 @@ def report(rows):
         result = dict(model=model, arm=arm, calls=sum(r["calls"] for r in data),
                       tokens=sum(r["tokens"] for r in data), tools=dict(tools))
         if arm in ARMS:
+            reference = {(r["seed"], r["i"]): r["correct"] for r in rows
+                         if r["model"] == model and r["arm"] == "experience"}
+            result["gains"] = sum(r["correct"] and not reference[r["seed"], r["i"]] for r in data)
+            result["losses"] = sum(not r["correct"] and reference[r["seed"], r["i"]] for r in data)
+            result["indexed"] = sum(r["knowledge"] > 0 for r in data)
+            result["recallTurns"] = sum("recall" in r["tools"] for r in data)
             result["scores"] = [sum(r["correct"] for r in data if r["seed"] == s) for s in SEEDS]
             result["total"] = sum(result["scores"])
             result["groups"] = dict(Counter(r["kind"] for r in data if r["correct"]))
