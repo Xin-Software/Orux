@@ -9,7 +9,8 @@ internal sealed partial class SqliteConversationStore
         long last,
         int limit,
         bool compact = false,
-        string? terms = null) =>
+        string? terms = null,
+        bool earliest = false) =>
         db.Query<ExperienceProjection>(
             """
             WITH page AS (
@@ -23,7 +24,10 @@ internal sealed partial class SqliteConversationStore
                     m.revision>1)
                 AND (@terms IS NULL OR d.seq IN (
                     SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
-                    ORDER BY rank LIMIT 256))
+                    AND @earliest=0 ORDER BY rank LIMIT 256)
+                    OR (@earliest=1 AND d.seq IN (
+                        SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
+                        ORDER BY rowid LIMIT 256)))
                 AND (@compact=0 OR d.seq NOT IN (
                     SELECT j.value FROM discovery_items i
                     JOIN json_each(CASE WHEN i.reference GLOB 'window:*'
@@ -39,7 +43,7 @@ internal sealed partial class SqliteConversationStore
                 FROM local_calls c WHERE c.run=p.run) AS Tools
             FROM page p ORDER BY p.seq
             """,
-            new { thread, first, last, limit, compact, terms });
+            new { thread, first, last, limit, compact, terms, earliest });
 
     public List<ActivateDialogueProjection> ActivateDialogue(
         string thread,

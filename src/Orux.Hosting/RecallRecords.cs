@@ -47,6 +47,8 @@ internal sealed class RecallRecords(
                     id.GetValue<string>(),
                     (string?)request["objective"])).Require();
         string query = RecordJson.Query((string?)request["query"] ?? item.Text);
+        if (retrieve && DiscoveryEvents.Progressive)
+            query = NavigationQuery(query, request);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
         if (mode == GraphMode.Expand)
@@ -77,6 +79,17 @@ internal sealed class RecallRecords(
         string result = evidence.ToJsonString();
         _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
+    }
+
+    private static string NavigationQuery(string query, JsonObject request)
+    {
+        if (query.StartsWith("search:", StringComparison.Ordinal))
+            return RecordJson.Query(query[7..].Trim());
+        if (!query.StartsWith("open:", StringComparison.Ordinal))
+            return query;
+        request["follow"] = false;
+        request["semantic"] = false;
+        return RecordJson.Query(query[5..].Trim());
     }
 
     private IEnumerable<BrainEvidence> AddExperience(

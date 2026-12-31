@@ -36,6 +36,14 @@ internal sealed class CognitiveRecords(
             result["error"] ??= "version_unconfirmed";
         if ((string?)result["error"] == "evidence_unavailable")
             result["correction"] = "Recall event:ID first. Cite exact returned event IDs.";
+        if (DiscoveryEvents.Progressive && !saved)
+            result["correction"] = (string?)result["error"] switch
+            {
+                "invalid_address" => "Cite one experience:NUMBER per source, without ranges.",
+                "evidence_unavailable" => "Open the earlier exchange first. Cite its id.",
+                "document_conflict" => "Open the document and use its latest revision.",
+                _ => "Check the tool contract before retrying.",
+            };
         return result.ToJsonString();
     }
 

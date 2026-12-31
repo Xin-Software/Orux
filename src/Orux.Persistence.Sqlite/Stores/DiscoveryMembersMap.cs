@@ -11,6 +11,9 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { run });
 
+    public string? ExperienceEvent(long seq) =>
+        db.Scalar<string>("SELECT event FROM dialogue_turns WHERE seq=@seq", new { seq });
+
     public long? ExperienceSequence(string eventId) =>
         db.Scalar<long?>(
             "SELECT seq FROM dialogue_turns WHERE event=@eventId",

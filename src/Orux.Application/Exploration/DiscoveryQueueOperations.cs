@@ -105,6 +105,18 @@ internal sealed class DiscoveryQueue(
             rows[^1].Seq));
     }
 
+    internal string ResolveSource(string address)
+    {
+        if (address.StartsWith("event:", StringComparison.Ordinal))
+            return address.Length > 6 ? address[6..] : throw new ApiError(422, "invalid_address");
+        if (!address.StartsWith("experience:", StringComparison.Ordinal))
+            return address;
+        if (!long.TryParse(address.AsSpan(11), out long seq) || seq <= 0)
+            throw new ApiError(422, "invalid_address");
+        return discoveryData.ExperienceEvent(seq)
+            ?? throw new ApiError(403, "evidence_unavailable");
+    }
+
     internal bool Delivered(string? run, string eventId) =>
         Maintenance && discoveryData.DeliveredExperience(run, eventId);
 

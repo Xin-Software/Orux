@@ -40,6 +40,12 @@ public sealed class PersonalLearning
     {
         List<SourceReference> citations = [];
         change = ResearchQueries.SelectCitations(item, change, citations);
+        if (Progressive && IsDiscovery(item.EventId) && change.Sources is { } sources
+            && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length > 0)
+            change = change with
+            {
+                Sources = sources.Select(discoveryQueue.ResolveSource).ToArray(),
+            };
         bool externalOnly = change.Sources == null && citations.Count > 0;
         citations.AddRange(prior?.References ?? []);
         string[] events = PersonalSources(item, change, citations);

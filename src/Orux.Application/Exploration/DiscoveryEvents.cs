@@ -7,7 +7,10 @@ public static class DiscoveryEvents
 {
     /// <summary>Enables the experimental retrieval maintenance policy.</summary>
     public static bool Maintenance =>
-        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_INDEX") == "maintenance";
+        ExperienceWindows.IndexPolicy is "maintenance" or "progressive";
+
+    /// <summary>Enables progressive memory navigation for the experiment.</summary>
+    public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive";
 
     internal static int Interval
     {

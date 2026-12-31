@@ -10,7 +10,8 @@ public interface IConversationReader
         long last,
         int limit,
         bool compact = false,
-        string? terms = null);
+        string? terms = null,
+        bool earliest = false);
     /// <summary>Returns limits for attention for attention limits.</summary>
     List<LimitsForAttentionProjection> LimitsForAttention();
     /// <summary>Returns activate dialogue for dialogue turns.</summary>

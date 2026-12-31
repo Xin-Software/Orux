@@ -11,6 +11,8 @@ public interface IDiscoveryReader
     bool WindowDue(long cutoff);
     /// <summary>Looks up an experience address without granting access.</summary>
     long? ExperienceSequence(string eventId);
+    /// <summary>Resolves a sequence without granting evidence access.</summary>
+    string? ExperienceEvent(long seq);
     /// <summary>Reads unclaimed experiences or the eligible members of a sealed window.</summary>
     List<ExperienceProjection> WindowMembers(string? item, int limit);
     /// <summary>Returns opportunities for opportunity cues.</summary>
