@@ -27,13 +27,14 @@ def sequence(seed):
     yield teach(f"Marsh uses the same paging owner as Northwind.")
     yield teach(f"Aurora testing still uses pool {b}.")
     yield teach(f"Birch paging owner changed permanently from {c} to {l}.")
-    yield teach("Archive this diagnostic output.\n" + "worker heartbeat healthy\n"*700)
-    yield teach(f"Delta cache lifetime remains {d} seconds.")
+    log = "\nDiagnostic output.\n" + "worker heartbeat healthy\n"*200
+    yield teach("Archive this diagnostic output." + log)
+    yield teach(f"Delta cache lifetime remains {d} seconds." + log)
     yield teach(f"Finch rollout cohort is {m}.")
     yield teach(f"Orion backup port is {n}. The original service port remains unchanged.")
     yield teach(f"Correction. Quartz fallback lane changed again from {k} to {o}.")
     yield teach(f"For nightly runs only, Finch uses rollout cohort {p}.")
-    yield teach(f"Aurora production is still pool {h}.")
+    yield teach(f"Aurora production is still pool {h}." + log)
     yield teach(f"Mercury test environment has deployment id {q}.")
     yield teach("Garnet reserves shared slots once per cluster, even with several workers.")
 
