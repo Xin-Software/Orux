@@ -92,6 +92,14 @@ Luna used 388,913 Discovery tokens and made 32 Recall calls. Sol used 495,068 to
 Luna saw three starters in 15 windows. Sol saw three in 27 windows. All four permitted tools were available in every window.
 Neither worker received prior search failures through training. Evaluation questions were isolated to avoid leaking answers.
 
+## Citation audit
+
+We counted each distinct four-digit value once per final document.
+Eight of Luna's 18 documents contained at least one value missing from their direct source events (20 of 76 values).
+Five of Sol's 27 documents had this gap (5 of 101 values).
+All 25 appeared in other exchanges available at the time. This identifies incomplete direct citations, not fabrication.
+The check covers literal codes only. It cannot verify causality or determine whether a linked document supports a claim.
+
 ## Accuracy and foreground cost
 
 Each row covers three seeds, eight questions and three releases. Each release contributes 24 trials.
