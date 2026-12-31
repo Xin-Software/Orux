@@ -43,22 +43,29 @@ public sealed class PersonalLearning
     {
         List<SourceReference> citations = [];
         change = ResearchQueries.SelectCitations(item, change, citations);
-        if (Progressive && IsDiscovery(item.EventId) && change.Sources is { } sources
-            && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length > 0)
-            change = change with
-            {
-                Sources = sources.Select(discoveryQueue.ResolveSource).ToArray(),
-            };
-        if (Lineage && IsDiscovery(item.EventId) && change.Sources == null
-            && citations.Count == 0
-            && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length > 0)
-            throw new ApiError(422, "invalid_evidence");
+        change = ResolveWindowSources(item, change, citations.Count);
         bool externalOnly = change.Sources == null && citations.Count > 0;
         citations.AddRange(prior?.References ?? []);
         string[] events = PersonalSources(item, change, citations);
         if (change.Links == null && prior != null)
             change = change with { Links = SurvivingLinks(prior) };
         return (change, externalOnly ? [] : events, citations);
+    }
+
+    private Discovery ResolveWindowSources(BrainReceipt item, Discovery change, int citations)
+    {
+        if (!Progressive || !IsDiscovery(item.EventId))
+            return change;
+        if (discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length == 0)
+            return change;
+        if (change.Sources is { } sources)
+            return change with
+            {
+                Sources = sources.Select(discoveryQueue.ResolveSource).ToArray(),
+            };
+        if (Lineage && citations == 0)
+            throw new ApiError(422, "invalid_evidence");
+        return change;
     }
 
     // Retaining existing relationships adds no evidence. An explicit empty array clears them.
