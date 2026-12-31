@@ -23,8 +23,8 @@ def hydrate(state, authored, redirects, point, extra):
     with closing(sqlite3.connect(state/"orux.db")) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
         additions = list(authored.values())
-        for seq,msg in db.execute("""SELECT seq,message FROM dialogue_turns JOIN brain_inbox USING(event)
-                                    WHERE seq>? ORDER BY seq""",(point,)):
+        for seq,msg in db.execute("""SELECT d.seq,b.message FROM dialogue_turns d JOIN brain_inbox b USING(event)
+                                    WHERE d.seq>? ORDER BY d.seq""",(point,)):
             additions.append(dict(Id=f"m{seq}",Revision=1,Created=seq,Updated=seq,Protected=False,
                                   Sources=[seq],Body=dict(Title=msg,Description="OK",Content=msg,Links=None)))
         for n in additions:
