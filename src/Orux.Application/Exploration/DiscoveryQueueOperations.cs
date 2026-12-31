@@ -92,10 +92,10 @@ internal sealed class DiscoveryQueue(
     }
 
     // Membership is the durable intake cursor. The same transaction admits the work.
-    private void SealWindow(int size)
+    internal void SealWindow(int size, bool partial = false)
     {
         List<ExperienceProjection> rows = discoveryData.WindowMembers(null, size);
-        if (rows.Count < size)
+        if (rows.Count == 0 || (!partial && rows.Count < size))
             return;
         string members = JsonSerializer.Serialize(rows.Select(r => r.Seq));
         OfferDiscovery(new(
@@ -104,6 +104,9 @@ internal sealed class DiscoveryQueue(
             ExperienceWindows.Prefix + members,
             rows[^1].Seq));
     }
+
+    internal bool Delivered(string? run, string eventId) =>
+        Maintenance && discoveryData.DeliveredExperience(run, eventId);
 
     internal string[] WindowSources(string item) =>
         discoveryData.WindowMembers(item, ExperienceWindows.MaximumTurns)

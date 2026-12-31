@@ -3,6 +3,14 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads discovery projections.</summary>
 public interface IDiscoveryReader
 {
+    /// <summary>Returns the last sequence visible to an active maintenance run.</summary>
+    long? WindowBoundary(string? run);
+    /// <summary>Checks delivery and the current eligibility of an older exchange.</summary>
+    bool DeliveredExperience(string? run, string eventId);
+    /// <summary>Checks whether the oldest unclaimed experience has aged enough.</summary>
+    bool WindowDue(long cutoff);
+    /// <summary>Looks up an experience address without granting access.</summary>
+    long? ExperienceSequence(string eventId);
     /// <summary>Reads unclaimed experiences or the eligible members of a sealed window.</summary>
     List<ExperienceProjection> WindowMembers(string? item, int limit);
     /// <summary>Returns opportunities for opportunity cues.</summary>

@@ -6,7 +6,10 @@ namespace Orux.Application.Conversations.Queries;
 public sealed record ExperienceQuery(BrainReceipt Item, int Bytes, string? Search = null)
     : IQuery<object?>;
 
-internal sealed class ExperienceHandler(IConversationReader reader, IDocumentReader documents)
+internal sealed class ExperienceHandler(
+    IConversationReader reader,
+    IDocumentReader documents,
+    IDiscoveryReader discovery)
     : ISyncQueryHandler<ExperienceQuery, object?>
 {
     private const int PageSize = 256;
@@ -25,18 +28,35 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
     public Result<object?> Handle(ExperienceQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        if (!BrainInbox.IsOperatorEvent(item.EventId) || reader.HasExplicitRoute(item.EventId))
+        long? boundary = WorkerBoundary(item, message.Search);
+        if (boundary == null && !CanRead(item))
             return Result<object?>.Success(null);
         object result = message.Search switch
         {
             null => Orient(item, message.Bytes),
             _ when ExperienceWindows.KnowledgeOnly => Array.Empty<object>(),
             string query when query.StartsWith("experience:", StringComparison.Ordinal) =>
-                Restore(query),
-            string query => Search(query),
+                Restore(query, boundary ?? long.MaxValue),
+            string query when IsEventAddress(query) =>
+                RestoreEvent(query, boundary ?? long.MaxValue),
+            string query => Search(query, boundary ?? long.MaxValue),
         };
         return Result<object?>.Success(result);
     }
+
+    private static bool IsEventAddress(string query) =>
+        DiscoveryEvents.Maintenance && query.StartsWith("event:", StringComparison.Ordinal);
+
+    private long? WorkerBoundary(BrainReceipt item, string? search) =>
+        DiscoveryEvents.Maintenance && search != null && DiscoveryEvents.IsDiscovery(item.EventId)
+            ? discovery.WindowBoundary(item.RunId) : null;
+
+    private bool CanRead(BrainReceipt item) =>
+        BrainInbox.IsOperatorEvent(item.EventId) && !reader.HasExplicitRoute(item.EventId);
+
+    private object RestoreEvent(string query, long ceiling) =>
+        discovery.ExperienceSequence(query[6..]) is long seq
+            ? Restore($"experience:{seq}", ceiling) : new { unavailable = true };
 
     private object Orient(BrainReceipt item, int bytes)
     {
@@ -64,7 +84,7 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
     {
         if (ExperienceWindows.IndexPolicy == "empty")
             return [];
-        if (ExperienceWindows.IndexPolicy == "focused")
+        if (ExperienceWindows.IndexPolicy is "focused" or "maintenance")
             text = string.Join(" ", Terms(text).Except(PresentationNoise).Take(12));
         IEnumerable<object> knowledge = ExperienceWindows.Cards(documents, text);
         if (ExperienceWindows.KnowledgeOnly)
@@ -80,14 +100,14 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
         string? terms = null) =>
         reader.ExperiencePage(thread, first, last, limit, ExperienceWindows.Compact, terms);
 
-    private object Restore(string query)
+    private object Restore(string query, long ceiling)
     {
         string[] parts = query.Split(':');
         if (parts.Length is < 2 or > 3)
             return new { unavailable = true };
         if (!long.TryParse(parts[1], out long first) || first <= 0)
             return new { unavailable = true };
-        if (!long.TryParse(parts[^1], out long last) || last < first)
+        if (!long.TryParse(parts[^1], out long last) || last < first || last > ceiling)
             return new { unavailable = true };
         ExperienceProjection? origin = Page(null, first, first, 1)
             .SingleOrDefault();
@@ -109,17 +129,21 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
         return new { summary = turn.Card(), turn.EventId, turn.RunId, oversized = true };
     }
 
-    private object Search(string query) => Matches(query, []).Select(Detail).ToArray();
+    private object Search(string query, long ceiling) =>
+        Matches(query, [], ceiling).Select(Detail).ToArray();
 
-    private IEnumerable<Experience> Matches(string query, HashSet<long> active)
+    private IEnumerable<Experience> Matches(
+        string query,
+        HashSet<long> active,
+        long ceiling = long.MaxValue)
     {
         HashSet<string> terms = Terms(query);
         if (terms.Count == 0)
             return [];
         string match = string.Join(" OR ", terms.Take(24).Select(t => $"\"{t}\""));
         // The dialogue index covers messages and replies. Keep recent tool-only matches too.
-        return Page(null, 1, long.MaxValue, PageSize, match)
-            .Concat(Page(null, 1, long.MaxValue, PageSize))
+        return Page(null, 1, ceiling, PageSize, match)
+            .Concat(Page(null, 1, ceiling, PageSize))
             .DistinctBy(t => t.Seq)
             .Where(t => !active.Contains(t.Seq))
             .Select(t => new { Turn = t, Score = Score(terms, t) })

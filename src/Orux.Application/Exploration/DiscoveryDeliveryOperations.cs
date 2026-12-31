@@ -34,6 +34,8 @@ internal sealed class DiscoveryDelivery(
             if (discoveryData.AvailableHourlyLimit()
                 is not long limit || brainData.Config() is not { Enabled: true })
                 return null;
+            if (Interval > 0 && discoveryData.WindowDue(DiscoveryTime - Interval))
+                _ = commands.Send<FlushWindowCommand, bool>(new()).Require();
             string? id = EligibleOpportunity(revision);
             if (id == null || !queries.Get<DiscoveryBudgetAvailableQuery, bool>(
                 new DiscoveryBudgetAvailableQuery((int)limit)).Require()

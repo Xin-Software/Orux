@@ -1,4 +1,5 @@
 using Orux.Application;
+using Orux.Application.Exploration;
 
 namespace Orux.Hosting;
 
@@ -11,7 +12,8 @@ internal static class ExperiencePolicy
         string? search = null)
     {
         int bytes = HistoryBytes(settings);
-        if (bytes == 0 || !BrainInbox.IsOperatorEvent(item.EventId))
+        bool worker = DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId);
+        if (bytes == 0 || (!worker && !BrainInbox.IsOperatorEvent(item.EventId)))
             return null;
         return queries.Get<ExperienceQuery, object?>(
             new ExperienceQuery(item, bytes, search)).Require();

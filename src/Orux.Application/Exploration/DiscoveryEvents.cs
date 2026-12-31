@@ -5,6 +5,19 @@ namespace Orux.Application.Exploration;
 /// <summary>Identifies discovery events and their source activations.</summary>
 public static class DiscoveryEvents
 {
+    /// <summary>Enables the experimental retrieval maintenance policy.</summary>
+    public static bool Maintenance =>
+        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_INDEX") == "maintenance";
+
+    internal static int Interval
+    {
+        get
+        {
+            string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_FLUSH_SECONDS");
+            return Maintenance && int.TryParse(raw, out int n) && n > 0 ? n : 0;
+        }
+    }
+
     internal const string DiscoveryPrefix = " discovery ";
 
     /// <summary>Checks whether the discovery cycle is discovery.</summary>

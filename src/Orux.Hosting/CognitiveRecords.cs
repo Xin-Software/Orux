@@ -1,4 +1,5 @@
 using Orux.Application;
+using Orux.Application.Exploration;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
@@ -18,6 +19,27 @@ internal sealed class CognitiveRecords(
         "empty_memory_field",
     ];
 
+    private string Maintain(BrainReceipt item, string run, string method, string input)
+    {
+        JsonObject result;
+        try
+        {
+            object change = documents.PersonalChange(item, run, method, input);
+            result = RecordJson.Object(RecordJson.Encode(change));
+        }
+        catch (ApiError error)
+        {
+            result = new JsonObject { ["error"] = error.Message };
+        }
+        bool saved = result["error"] == null && result["revision"] != null;
+        result["persisted"] = saved;
+        if (!saved)
+            result["error"] ??= "version_unconfirmed";
+        if ((string?)result["error"] == "evidence_unavailable")
+            result["correction"] = "Recall event:ID first. Cite exact returned event IDs.";
+        return result.ToJsonString();
+    }
+
     internal async Task<string> Capability(
         string run,
         BrainReceipt item,
@@ -32,6 +54,9 @@ internal sealed class CognitiveRecords(
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(
                     new ResearchCommand(run, item, input)).Require());
+            if (DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId)
+                && method is "remember" or "encode")
+                return Maintain(item, run, method, input);
             if (method is "remember" or "encode" or "define")
                 return RecordJson.Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = RecordJson.Object(input);

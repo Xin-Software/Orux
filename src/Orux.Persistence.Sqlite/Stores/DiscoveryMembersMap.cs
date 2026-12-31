@@ -3,6 +3,52 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DiscoveryMembers")]
 internal sealed partial class SqliteDiscoveryStore
 {
+    public long? WindowBoundary(string? run) =>
+        db.Scalar<long?>(
+            """
+            SELECT revision FROM discovery_items WHERE run=@run AND state='running'
+                AND reason='experience' AND reference GLOB 'window:*'
+            """,
+            new { run });
+
+    public long? ExperienceSequence(string eventId) =>
+        db.Scalar<long?>(
+            "SELECT seq FROM dialogue_turns WHERE event=@eventId",
+            new { eventId });
+
+    public bool DeliveredExperience(string? run, string eventId) =>
+        db.Scalar<long?>(
+            """
+            SELECT 1 FROM discovery_items i JOIN recall_receipts r ON r.root=i.run
+            JOIN recall_deliveries l ON l.receipt=r.id JOIN json_each(r.sources) s
+            JOIN dialogue_turns d ON d.event=json_extract(s.value,'$.EventId')
+            JOIN brain_inbox b ON b.event=d.event AND b.run=json_extract(s.value,'$.RunId')
+            WHERE i.run=@run AND i.state='running' AND i.reason='experience'
+                AND i.reference GLOB 'window:*' AND d.seq<=i.revision
+                AND d.event=@eventId AND d.route IS NULL AND instr(d.event,' ')=0
+                AND b.state='handled' AND b.reply IS NOT NULL
+                AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+                AND NOT EXISTS(SELECT 1 FROM operator_memories o WHERE o.run=b.run
+                    AND o.revision>1)
+            LIMIT 1
+            """,
+            new { run, eventId }) != null;
+
+    public bool WindowDue(long cutoff) =>
+        db.Scalar<long?>(
+            """
+            SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
+            WHERE d.seq>coalesce((SELECT max(revision) FROM discovery_items
+                WHERE reason='experience' AND reference GLOB 'window:*'),0)
+              AND d.route IS NULL AND instr(d.event,' ')=0 AND b.state='handled'
+              AND b.run IS NOT NULL AND b.reply IS NOT NULL AND unixepoch(b.created)<=@cutoff
+              AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+              AND NOT EXISTS(SELECT 1 FROM operator_memories o WHERE o.run=b.run
+                  AND o.revision>1)
+            LIMIT 1
+            """,
+            new { cutoff }) != null;
+
     public List<ExperienceProjection> WindowMembers(string? item, int limit) =>
         db.Query<ExperienceProjection>(
             """
