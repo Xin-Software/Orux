@@ -2,11 +2,10 @@
 import json
 from pathlib import Path
 import tempfile
-import sqlite3
 
 from brain import provider, wait
 from callable_brain import call
-from workflow_invocation import host, state_directory
+from workflow_invocation import host
 
 
 def check(root):
@@ -19,7 +18,6 @@ def check(root):
         seen[event] = turn
         if messages[-1]["role"]=="tool":
             if event in requests:
-                print(event, messages[-1]["content"][:180])
                 results[event] = json.loads(json.loads(messages[-1]["content"])["value"])
         elif event=="skip":
             return call("attend", contextId="exclude", objective="Private", retain=False)
@@ -29,18 +27,7 @@ def check(root):
 
     def send(event,text="Check",thread="first"):
         api("brain/send",conversationId=thread,eventId=event,text=text)
-        try:
-            return wait(api,thread,event)
-        except AssertionError:
-            receipt = next(r for r in api("brain/history",conversationId=thread) if r["eventId"]==event)
-            with sqlite3.connect(state_directory(root)/"orux.db") as db:
-                db.row_factory=sqlite3.Row
-                for row in db.execute("select * from runs where state='failed' limit 5"):
-                    print({k:str(v)[:200] for k,v in dict(row).items()})
-            print((root/"service.log").read_text()[-1500:] if (root/"service.log").exists() else "no log")
-            run = api("run/get",runId=receipt["runId"])
-            print(str(run)[-1200:])
-            raise
+        return wait(api, thread, event)
 
     with provider(root,chat=chat,window=32768) as (config,_):
         config["ORUX_EXPERIMENT_EXPERIENCE_BYTES"]="512"

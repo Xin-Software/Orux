@@ -89,7 +89,8 @@ internal sealed class RecallRecords(
             yield break;
         JsonNode? value = JsonSerializer.SerializeToNode(records, JsonSerializerOptions.Web);
         evidence["experience"] = value;
-        IEnumerable<JsonNode?> rows = value is JsonArray array ? array : [value];
+        IEnumerable<JsonNode?> rows = value is JsonArray array
+            ? array : Enumerable.Repeat(value, 1);
         foreach (JsonNode? row in rows)
             if (row?["runId"] is { } run && row["eventId"] is { } source)
                 yield return new(run.GetValue<string>(), 1) { EventId = source.GetValue<string>() };
