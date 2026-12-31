@@ -26,3 +26,8 @@ jobs:
       - run: ./scripts/qualify.sh full
         env:
           ORUX_NATIVE_SHELL_TEST: "1"
+      - name: Show formatter diagnostics on failure
+        if: failure()
+        run: |
+          dotnet format whitespace Orux.slnx --no-restore
+          git diff -- src tests/Orux.Tests

@@ -31,7 +31,7 @@ public sealed record Experience(
         return turns.Skip(first).ToArray();
     }
 
-    /// <summary>Groups displaced turns without splitting an exchange or losing its address.</summary>
+    /// <summary>Groups displaced turns without splitting an exchange.</summary>
     public static object Describe(Experience[] turns)
     {
         ArgumentOutOfRangeException.ThrowIfZero(turns.Length);

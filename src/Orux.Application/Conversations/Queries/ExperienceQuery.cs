@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Orux.Application.Conversations.Queries;
 
-/// <summary>Projects native history or restores a referenced range for the local operator.</summary>
+/// <summary>Projects local operator history and restores eligible evidence.</summary>
 public sealed record ExperienceQuery(BrainReceipt Item, int Bytes, string? Search = null)
     : IQuery<object?>;
 
