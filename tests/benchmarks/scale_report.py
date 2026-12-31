@@ -1,5 +1,4 @@
 """Validate the complete scale matrix and aggregate each shared snapshot once."""
-from collections import Counter
 from itertools import product
 import json
 from statistics import mean
@@ -65,6 +64,19 @@ def aggregate(data):
                 empty=sum(not r["cards"] for r in data))
 
 
+def write_counts(stages, size):
+    attempts = [w for stage in stages for w in stage.get("writes", [])]
+    spans = []
+    for write in attempts:
+        sources = write["sources"]
+        if all(s.startswith("train-") and s[6:].isdigit() and int(s[6:]) < 288 for s in sources):
+            if len({int(s[6:])//size for s in sources}) > 1:
+                spans.append(write)
+    return dict(attempts=len(attempts), revisionsRequested=sum(w["revise"] for w in attempts),
+                returnedVersions=sum("revision" in w for w in attempts),
+                crossWindow=len(spans), crossWindowVersions=sum("revision" in w for w in spans))
+
+
 def summary(rows):
     validate(rows)
     for worker, size in WORKERS:
@@ -77,11 +89,15 @@ def summary(rows):
                       ("tokens", "calls", "committed", "uncommitted")}
             space = {k: round(mean(s[k] for s in stores)) for k in
                      ("database","rawBytes","recentBytes","learnedBytes","compactBytes")}
-            yield dict(worker=worker, size=size, point=point, arm="storage", **space, **totals)
+            yield dict(worker=worker, size=size, point=point, arm="storage", **space, **totals,
+                       **write_counts(stages, size))
             for model in MODELS:
                 tested = [r for r in subset if r.get("model") == model and r["point"] == point]
                 for arm in sorted(set(r["arm"] for r in tested)):
                     data = [r for r in tested if r["arm"] == arm]
+                    if size == 24 and point == 288 and arm == "combined":
+                        yield dict(worker=worker, size=size, point=point, arm="focused-subset",
+                                   model=model, **aggregate([r for r in data if r["i"] in INDEX]))
                     yield dict(worker=worker, size=size, point=point, arm=arm, model=model,
                                common=sum(r["correct"] for r in data if r["i"] in EARLY),
                                **aggregate(data))

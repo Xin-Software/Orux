@@ -1,0 +1,566 @@
+[
+  {
+    "point": 0,
+    "inventory": {
+      "turns": 0,
+      "database": 1306624,
+      "versions": 0,
+      "documents": 0,
+      "revisions": 0,
+      "links": {},
+      "cited": 0,
+      "citations": 0,
+      "types": {},
+      "rawBytes": 2,
+      "recentBytes": 2,
+      "learnedBytes": 2,
+      "compactBytes": 7
+    },
+    "free": 0,
+    "top": [
+      [
+        "workflow_revisions",
+        73728,
+        49792,
+        23584
+      ],
+      [
+        "workflow_drafts",
+        65536,
+        44933,
+        20281
+      ],
+      [
+        "sqlite_schema",
+        53248,
+        44242,
+        7217
+      ],
+      [
+        "discovery_items",
+        24576,
+        0,
+        24528
+      ],
+      [
+        "brain_inbox",
+        24576,
+        0,
+        24528
+      ],
+      [
+        "runs",
+        20480,
+        0,
+        20440
+      ],
+      [
+        "focus_episodes",
+        20480,
+        0,
+        20440
+      ],
+      [
+        "invocations",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "followup_subjects",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "dialogue_turns",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "context_values",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "brain_promises",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "brain_origins",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "bearer_grants",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "attempts",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "tool_artifacts",
+        12288,
+        0,
+        12264
+      ],
+      [
+        "tool_approvals",
+        12288,
+        0,
+        12264
+      ],
+      [
+        "task_updates",
+        12288,
+        0,
+        12264
+      ],
+      [
+        "task_events",
+        12288,
+        0,
+        12264
+      ],
+      [
+        "relationship_reviews",
+        12288,
+        0,
+        12264
+      ]
+    ]
+  },
+  {
+    "point": 24,
+    "inventory": {
+      "turns": 24,
+      "database": 4874240,
+      "versions": 0,
+      "documents": 0,
+      "revisions": 0,
+      "links": {},
+      "cited": 0,
+      "citations": 0,
+      "types": {},
+      "rawBytes": 18003,
+      "recentBytes": 18003,
+      "learnedBytes": 2,
+      "compactBytes": 18008
+    },
+    "free": 102400,
+    "top": [
+      [
+        "evidence_payloads",
+        1671168,
+        1549302,
+        116991
+      ],
+      [
+        "model_evidence",
+        737280,
+        691541,
+        43759
+      ],
+      [
+        "operation_receipts",
+        671744,
+        617314,
+        52776
+      ],
+      [
+        "occurrence_evidence",
+        155648,
+        127280,
+        22425
+      ],
+      [
+        "activity_occurrences",
+        126976,
+        109441,
+        14644
+      ],
+      [
+        "workflow_revisions",
+        73728,
+        49792,
+        23584
+      ],
+      [
+        "runs",
+        73728,
+        49719,
+        23390
+      ],
+      [
+        "workflow_drafts",
+        65536,
+        44933,
+        20281
+      ],
+      [
+        "sqlite_schema",
+        53248,
+        44242,
+        7217
+      ],
+      [
+        "brain_inbox",
+        45056,
+        21175,
+        23302
+      ],
+      [
+        "attempts",
+        40960,
+        27062,
+        13107
+      ],
+      [
+        "execution_checkpoints",
+        36864,
+        7248,
+        29306
+      ],
+      [
+        "discovery_items",
+        24576,
+        0,
+        24528
+      ],
+      [
+        "resolutions",
+        20480,
+        11244,
+        8660
+      ],
+      [
+        "focus_episodes",
+        20480,
+        0,
+        20440
+      ],
+      [
+        "invocations",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "followup_subjects",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "dialogue_turns",
+        16384,
+        1390,
+        14650
+      ],
+      [
+        "context_values",
+        16384,
+        0,
+        16352
+      ],
+      [
+        "brain_promises",
+        16384,
+        0,
+        16352
+      ]
+    ]
+  },
+  {
+    "point": 144,
+    "inventory": {
+      "turns": 144,
+      "database": 16879616,
+      "versions": 0,
+      "documents": 0,
+      "revisions": 0,
+      "links": {},
+      "cited": 0,
+      "citations": 0,
+      "types": {},
+      "rawBytes": 27984,
+      "recentBytes": 2049,
+      "learnedBytes": 2,
+      "compactBytes": 2054
+    },
+    "free": 57344,
+    "top": [
+      [
+        "evidence_payloads",
+        6365184,
+        5785086,
+        555398
+      ],
+      [
+        "model_evidence",
+        3506176,
+        3228298,
+        266482
+      ],
+      [
+        "operation_receipts",
+        3010560,
+        2710411,
+        291148
+      ],
+      [
+        "occurrence_evidence",
+        1040384,
+        865404,
+        138355
+      ],
+      [
+        "activity_occurrences",
+        720896,
+        657268,
+        45656
+      ],
+      [
+        "runs",
+        270336,
+        217087,
+        49871
+      ],
+      [
+        "attempts",
+        196608,
+        159033,
+        32776
+      ],
+      [
+        "execution_checkpoints",
+        176128,
+        43505,
+        130826
+      ],
+      [
+        "resolutions",
+        81920,
+        65526,
+        12812
+      ],
+      [
+        "brain_inbox",
+        77824,
+        52078,
+        22635
+      ],
+      [
+        "workflow_revisions",
+        73728,
+        49792,
+        23584
+      ],
+      [
+        "workflow_drafts",
+        65536,
+        44933,
+        20281
+      ],
+      [
+        "checkout_requests",
+        57344,
+        38208,
+        16781
+      ],
+      [
+        "sqlite_schema",
+        53248,
+        44242,
+        7217
+      ],
+      [
+        "block_values",
+        49152,
+        33280,
+        13541
+      ],
+      [
+        "snapshot_providers",
+        40960,
+        25504,
+        13156
+      ],
+      [
+        "brain_origins",
+        32768,
+        13492,
+        17736
+      ],
+      [
+        "provider_snapshots",
+        24576,
+        10096,
+        13388
+      ],
+      [
+        "focus_pins",
+        24576,
+        14696,
+        8778
+      ],
+      [
+        "discovery_items",
+        24576,
+        0,
+        24528
+      ]
+    ]
+  },
+  {
+    "point": 288,
+    "inventory": {
+      "turns": 288,
+      "database": 31383552,
+      "versions": 0,
+      "documents": 0,
+      "revisions": 0,
+      "links": {},
+      "cited": 0,
+      "citations": 0,
+      "types": {},
+      "rawBytes": 40093,
+      "recentBytes": 2027,
+      "learnedBytes": 2,
+      "compactBytes": 2032
+    },
+    "free": 57344,
+    "top": [
+      [
+        "evidence_payloads",
+        12029952,
+        10896524,
+        1084854
+      ],
+      [
+        "model_evidence",
+        6823936,
+        6279621,
+        521627
+      ],
+      [
+        "operation_receipts",
+        5832704,
+        5229746,
+        584915
+      ],
+      [
+        "occurrence_evidence",
+        2117632,
+        1752052,
+        292091
+      ],
+      [
+        "activity_occurrences",
+        1429504,
+        1314667,
+        78779
+      ],
+      [
+        "runs",
+        495616,
+        418652,
+        70142
+      ],
+      [
+        "attempts",
+        380928,
+        317677,
+        53542
+      ],
+      [
+        "execution_checkpoints",
+        352256,
+        87137,
+        261342
+      ],
+      [
+        "resolutions",
+        155648,
+        130728,
+        17662
+      ],
+      [
+        "brain_inbox",
+        139264,
+        90347,
+        42578
+      ],
+      [
+        "checkout_requests",
+        102400,
+        76800,
+        20789
+      ],
+      [
+        "block_values",
+        86016,
+        66688,
+        14565
+      ],
+      [
+        "workflow_revisions",
+        73728,
+        49792,
+        23584
+      ],
+      [
+        "workflow_drafts",
+        65536,
+        44933,
+        20281
+      ],
+      [
+        "snapshot_providers",
+        65536,
+        51136,
+        9712
+      ],
+      [
+        "sqlite_schema",
+        53248,
+        44242,
+        7217
+      ],
+      [
+        "brain_origins",
+        53248,
+        27460,
+        22596
+      ],
+      [
+        "dialogue_turns",
+        49152,
+        18108,
+        27007
+      ],
+      [
+        "focus_pins",
+        45056,
+        29589,
+        13141
+      ],
+      [
+        "provider_snapshots",
+        32768,
+        20320,
+        10176
+      ]
+    ]
+  }
+]
