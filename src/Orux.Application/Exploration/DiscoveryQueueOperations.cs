@@ -106,7 +106,8 @@ internal sealed class DiscoveryQueue(
     }
 
     internal string[] WindowSources(string item) =>
-        discoveryData.WindowMembers(item, 4).Select(row => row.Event).ToArray();
+        discoveryData.WindowMembers(item, ExperienceWindows.MaximumTurns)
+            .Select(row => row.Event).ToArray();
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
     private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>

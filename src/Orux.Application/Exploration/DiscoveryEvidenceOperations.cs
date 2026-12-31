@@ -45,7 +45,7 @@ internal sealed class DiscoveryEvidence(
                 return ExperienceWindows.View(
                     source.Id,
                     source.Origin,
-                    discoveryData.WindowMembers(source.Id, 4),
+                    discoveryData.WindowMembers(source.Id, ExperienceWindows.MaximumTurns),
                     documentData);
             return new
             {

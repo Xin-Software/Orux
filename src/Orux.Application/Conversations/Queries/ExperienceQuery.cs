@@ -15,6 +15,12 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
         "the", "what", "which", "with", "only", "reply", "number", "unknown", "unavailable", "for",
     ];
 
+    private static readonly HashSet<string> PresentationNoise =
+    [
+        "with", "how", "many", "and", "this", "that", "was", "who", "does", "only", "use",
+        "report", "applies", "did", "are", "now", "its", "current", "from", "the", "has",
+    ];
+
     /// <inheritdoc />
     public Result<object?> Handle(ExperienceQuery message, CancellationToken cancellation)
     {
@@ -34,7 +40,7 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
 
     private object Orient(BrainReceipt item, int bytes)
     {
-        Experience[] turns = reader.ExperiencePage(item.ConversationId, 1, long.MaxValue, PageSize)
+        Experience[] turns = Page(item.ConversationId, 1, long.MaxValue, PageSize)
             .Select(Project).ToArray();
         Experience[] recent = Experience.Retain(
             turns,
@@ -56,11 +62,23 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
 
     private object[] Index(string text, HashSet<long> active)
     {
+        if (ExperienceWindows.IndexPolicy == "empty")
+            return [];
+        if (ExperienceWindows.IndexPolicy == "focused")
+            text = string.Join(" ", Terms(text).Except(PresentationNoise).Take(12));
         IEnumerable<object> knowledge = ExperienceWindows.Cards(documents, text);
         if (ExperienceWindows.KnowledgeOnly)
             return knowledge.ToArray();
         return knowledge.Concat(Matches(text, active).Select(t => t.Card())).ToArray();
     }
+
+    private List<ExperienceProjection> Page(
+        string? thread,
+        long first,
+        long last,
+        int limit,
+        string? terms = null) =>
+        reader.ExperiencePage(thread, first, last, limit, ExperienceWindows.Compact, terms);
 
     private object Restore(string query)
     {
@@ -71,11 +89,11 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
             return new { unavailable = true };
         if (!long.TryParse(parts[^1], out long last) || last < first)
             return new { unavailable = true };
-        ExperienceProjection? origin = reader.ExperiencePage(null, first, first, 1)
+        ExperienceProjection? origin = Page(null, first, first, 1)
             .SingleOrDefault();
         if (origin == null)
             return new { unavailable = true };
-        Experience[] turns = reader.ExperiencePage(origin.Thread, first, last, PageSize)
+        Experience[] turns = Page(origin.Thread, first, last, PageSize)
             .Select(Project).ToArray();
         if (turns.Length == 0 || turns[0].Sequence != first || turns[^1].Sequence != last)
             return new { unavailable = true };
@@ -96,7 +114,13 @@ internal sealed class ExperienceHandler(IConversationReader reader, IDocumentRea
     private IEnumerable<Experience> Matches(string query, HashSet<long> active)
     {
         HashSet<string> terms = Terms(query);
-        return reader.ExperiencePage(null, 1, long.MaxValue, PageSize)
+        if (terms.Count == 0)
+            return [];
+        string match = string.Join(" OR ", terms.Take(24).Select(t => $"\"{t}\""));
+        // The dialogue index covers messages and replies. Keep recent tool-only matches too.
+        return Page(null, 1, long.MaxValue, PageSize, match)
+            .Concat(Page(null, 1, long.MaxValue, PageSize))
+            .DistinctBy(t => t.Seq)
             .Where(t => !active.Contains(t.Seq))
             .Select(t => new { Turn = t, Score = Score(terms, t) })
             .Where(t => t.Score > 0)

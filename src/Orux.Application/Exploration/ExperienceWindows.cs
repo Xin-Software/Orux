@@ -2,6 +2,7 @@ namespace Orux.Application.Exploration;
 
 internal static class ExperienceWindows
 {
+    internal const int MaximumTurns = 24;
     internal const string Prefix = "window:";
 
     internal static int Frequency
@@ -9,16 +10,22 @@ internal static class ExperienceWindows
         get
         {
             string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_WINDOW_TURNS");
-            return int.TryParse(raw, out int n) && n is >= 1 and <= 4 ? n : 0;
+            return int.TryParse(raw, out int n) && n is >= 1 and <= MaximumTurns ? n : 0;
         }
     }
 
     internal static bool KnowledgeOnly =>
         Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_MEMORY") == "knowledge";
 
+    internal static bool Compact =>
+        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_MEMORY") == "compact";
+
+    internal static string? IndexPolicy =>
+        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_INDEX");
+
     internal static IEnumerable<object> Cards(IDocumentReader documents, string text)
     {
-        if (Frequency == 0)
+        if (Frequency == 0 || string.IsNullOrWhiteSpace(text))
             yield break;
         string[] types = [PersonalLearning.KnowledgeType, PersonalLearning.FindingType];
         foreach (string type in types)

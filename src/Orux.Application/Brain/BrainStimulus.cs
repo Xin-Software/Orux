@@ -54,7 +54,7 @@ public sealed class BrainStimulus
                 matches = Documents.GraphDocuments(matches, settings.RecallLimit, mode);
             Candidate[] candidates =
                 indexReader.RankedEvidence(query, matches, settings.RecallLimit);
-            if (dialogue && settings.HistoryLimit > 0 && !ExperienceWindows.KnowledgeOnly)
+            if (dialogue && settings.HistoryLimit > 0 && AllowDialogue())
                 candidates =
                 [
                     .. candidates,
@@ -89,4 +89,7 @@ public sealed class BrainStimulus
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
     }
+
+    private static bool AllowDialogue() =>
+        !ExperienceWindows.KnowledgeOnly && !ExperienceWindows.Compact;
 }
