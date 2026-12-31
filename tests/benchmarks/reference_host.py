@@ -76,6 +76,9 @@ class Directory(References):
         super().__init__(False)
         self.codes = random.Random(seed).sample(range(10000, 90000), len(TEAMS))
         self.ids = []
+        self.assignment = random.Random(seed+1783).sample(range(4), 4)
+        self.link_order = random.Random(seed+911).sample(range(4), 4)
+        self.directory = " ".join(f"{p} uses {TEAMS[i]}." for p,i in zip(PROJECTS, self.assignment))
 
     def run(self, request):
         if self.phase != "discovery":
@@ -94,8 +97,8 @@ class Directory(References):
             links = []
         else:
             payload = dict(title="Assignments", description="Project directory",
-                           content=" ".join(f"{p} uses {t}." for p,t in zip(PROJECTS, TEAMS)))
-            links = [dict(kind="supports", id=key) for key in self.ids]
+                           content=self.directory)
+            links = [dict(kind="supports", id=self.ids[index]) for index in self.link_order]
         answer = call("encode", name="orux.overview", version=1, payload=payload,
                       links=links, sources=[f"train-{i}"])
         answer["tool_calls"][0]["id"] += str(i)
@@ -125,7 +128,7 @@ def compare(args, root, meter, host, tasks, cases):
                         message = (f"Open directory {meter.ids[-1]} with recall. Follow the linked "
                                    f"team record for {PROJECTS[i]}. What is its release number? "
                                    "Reply only with the number or UNKNOWN.")
-                        expected = str(meter.codes[i])
+                        expected = str(meter.codes[meter.assignment[i]])
                         if not args.live:
                             meter.query = "open:"+meter.ids[-1]
                     else:
@@ -136,6 +139,8 @@ def compare(args, root, meter, host, tasks, cases):
                         elapsed = round(time.monotonic()-meter.started, 3)
                     shutil.rmtree(state)
                     assert not meter.views[0]["experience"]["recent"]
+                    if fixture and args.live:
+                        assert expected not in json.dumps(meter.views[0]["experience"]["memoryIndex"])
                     edges = [key for group,key in meter.steps if group=="links"]
                     if not args.live:
                         assert meter.exposed["links"] == 4, meter.exposed
@@ -143,7 +148,7 @@ def compare(args, root, meter, host, tasks, cases):
                               snapshot=digest, model=model, case=i, correct=reply==expected,
                               seconds=elapsed, exposed=dict(meter.exposed),
                               steps=[g for g,_ in meter.steps],
-                              firstTarget=bool(edges and edges[0]==meter.ids[i]) if fixture else None,
+                              firstTarget=bool(edges and edges[0]==meter.ids[meter.assignment[i]]) if fixture else None,
                               **meter.counts()))
 
 
@@ -156,8 +161,8 @@ def graph(args, root):
     meter.begin("script", "foreground")
     with host(True) as (api, work):
         api("brain/discovery-install", intake="automatic", hourly=500)
-        messages = [f"{t} release {c}" for t,c in zip(TEAMS,meter.codes)]
-        messages.append(" ".join(f"{p} uses {t}." for p,t in zip(PROJECTS, TEAMS)))
+        messages = [f"{t} serial {c}" for t,c in zip(TEAMS,meter.codes)]
+        messages.append(meter.directory)
         for i,message in enumerate(messages+["Ready"]*3):
             meter.begin("script", "foreground")
             exchange(api, work, meter, f"train-{i}", "training", message)
@@ -169,7 +174,8 @@ def graph(args, root):
     state = root / "state"
     saved = inventory(state)
     assert saved["documents"] == 5 and saved["links"]["supports"] == 4, saved
-    emit(dict(seed=args.seed, worker=args.worker, kind="learning", inventory=saved))
+    emit(dict(seed=args.seed, worker=args.worker, kind="learning", inventory=saved,
+              assignment=meter.assignment, linkOrder=meter.link_order))
     state.rename(root / "snapshot")
     compare(args, root, meter, host, [], range(4))
 

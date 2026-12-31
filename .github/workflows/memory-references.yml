@@ -27,13 +27,13 @@ jobs:
           python tests/benchmarks/reference_host.py --worker fixture --seed 501
   context:
     needs: checks
-    if: startsWith(github.event.head_commit.message, '[host-references]')
+    if: startsWith(github.event.head_commit.message, '[host-references]') || startsWith(github.event.head_commit.message, '[host-links]')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        model: [gpt-6-luna, gpt-6-sol, fixture]
+        model: ${{ fromJSON(startsWith(github.event.head_commit.message, '[host-links]') && '["fixture"]' || '["gpt-6-luna","gpt-6-sol","fixture"]') }}
         seed: [501, 502, 503]
     env:
       SEED: ${{ matrix.seed }}
