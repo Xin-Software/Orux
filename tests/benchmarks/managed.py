@@ -63,7 +63,7 @@ class Agent:
 
 
 @contextmanager
-def managed(live):
+def managed(live, role=ROLE):
     if live and os.getenv("ORUX_TEST_DEDICATED_HOST") != "1":
         raise RuntimeError("Prepare a dedicated Host account.")
     agent = Agent(live)
@@ -79,6 +79,6 @@ def managed(live):
             binary = Path("/opt/orux/Orux.AI") if live else None
             with host(root, True, binary=binary, configuration=config) as api:
                 work = dict(row("solve", "Managed Agent", "", [route("done", "Done", "ret")]),
-                            model="check", instructions=ROLE, history=False, tools=[], value=ref("ports.entry.done"))
+                            model="check", instructions=role, history=False, tools=[], value=ref("ports.entry.done"))
                 publish(api, typed_graph(WORKFLOW, [work, ret("ret", "ports.solve.done")]))
                 yield agent, api

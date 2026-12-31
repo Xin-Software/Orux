@@ -1,0 +1,78 @@
+name: Experience on Host
+on:
+  push:
+    branches: [experiment/decide-generalisation]
+    paths: [.github/workflows/experience.yml, tests/benchmarks/experience.py]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/test_continuous.py
+          python tests/benchmarks/test_benchmarks.py
+          for arm in native discovery readback passive both managed fresh; do
+            python tests/benchmarks/experience.py --seed 291 --model gpt-6-luna --arm "$arm" --smoke
+          done
+  experience:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-experience]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gpt-6-luna, gpt-6-sol]
+        batch: [managed, informed, passive, none, prediction, foreground, both, readback, native-291, native-292, discovery-291, discovery-292, fresh-291, fresh-292]
+    env:
+      MODEL: ${{ matrix.model }}
+      BATCH: ${{ matrix.batch }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          flags=()
+          if [[ "$BATCH" == *-* ]]; then flags=(--seed "${BATCH#*-}"); fi
+          python tests/benchmarks/experience.py --model "$MODEL" --arm "${BATCH%-*}" "${flags[@]}" --live | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experience-${{ matrix.model }}-${{ matrix.batch }}
+          path: trials.log

@@ -183,6 +183,7 @@ def ask(state, arm, prompt, index, row, *, conversation=None):
     started = time.monotonic()
     if api:
         receipt = response(api, conversation or f"session-{index}", f"case-{index}", prompt)
+        probe.last_receipt = receipt
         if probe.decision_version:
             native.observe(api, receipt["runId"], probe, row)
             row["available"] = sorted(probe.available)
