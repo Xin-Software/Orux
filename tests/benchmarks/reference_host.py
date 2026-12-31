@@ -115,7 +115,8 @@ def compare(args, root, meter, host, tasks, cases):
         digest = fingerprint(snapshot)
         for model in MODELS if args.live else ["script"]:
             for i in cases if args.live else (0,):
-                policies = POLICIES if (args.seed+i+MODELS.index(model) if args.live else 0)%2 else POLICIES[::-1]
+                order = args.seed + i + MODELS.index(model) if args.live else 0
+                policies = POLICIES if order % 2 else POLICIES[::-1]
                 for policy in policies:
                     shutil.copytree(snapshot, state)
                     assert fingerprint(state) == digest

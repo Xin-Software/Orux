@@ -2,7 +2,7 @@ name: Memory references on Host
 on:
   push:
     branches: [experiment/context-and-memory]
-    paths: ['src/**', '.github/workflows/memory-references.yml', 'tests/memory_references.py', 'tests/retrieval_maintenance.py', 'tests/benchmarks/reference_host.py', 'tests/benchmarks/retrieval_host.py']
+    paths: ['src/**', '.github/workflows/memory-references.yml', 'tests/memory_references.py', 'tests/callable_brain.py', 'tests/retrieval_maintenance.py', 'tests/benchmarks/reference_host.py', 'tests/benchmarks/retrieval_host.py']
 permissions:
   contents: read
 jobs:
