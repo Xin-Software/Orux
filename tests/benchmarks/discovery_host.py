@@ -83,10 +83,15 @@ def trial(args, root):
         assert len(queue) == 6, [(r["state"], r["reason"]) for r in queue]
 
     def evaluate(arm):
-        with host(arm) as (api, work):
-            assert api("brain/discovery")["paused"]
-            for i in range(24, 40):
+        snapshot = root / "saved"
+        state.rename(snapshot)
+        for i in range(24, 40):
+            shutil.copytree(snapshot, state)
+            with host(arm) as (api, work):
+                assert api("brain/discovery")["paused"]
                 send(api, work, arm, i)
+            shutil.rmtree(state)
+        snapshot.rename(state)
 
     # Copy only closed, temporary installations. Restore to the same absolute state path.
     state = root / "state"
@@ -108,11 +113,7 @@ def trial(args, root):
                        cited=sum(bool(d.get("evidenceEvents")) for d in docs.values()),
                        seconds=round(time.monotonic()-start, 3))
                 assert len(items) == 6 and states["done"] == 6, states
-        snapshot = root / "saved"
-        shutil.copytree(state, snapshot)
         evaluate(arm)
-        state.rename(root / ("tested-"+arm))
-        snapshot.rename(state)
     evaluate("combined")
 
 

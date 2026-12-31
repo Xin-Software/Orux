@@ -9,7 +9,7 @@ def sequence(seed):
     rate, fixed, gap = rng.sample(range(11, 80), 3)
 
     def teach(message, fixture=""):
-        return Turn("setup", "operations", "", "", message+" Reply only OK.", "OK", fixture)
+        return Turn("setup", "operations", "", "", "", message+" Reply only OK.", "OK", fixture)
 
     yield teach(f"Aurora uses pool {a} for production and pool {b} for testing.")
     yield teach(f"Birch paging owner is {c}.")
@@ -38,7 +38,7 @@ def sequence(seed):
     yield teach("Garnet reserves shared slots once per cluster, even with several workers.")
 
     def ask(kind, message, expected):
-        return Turn(kind, "", "", "", message+" Reply only with the number, or UNKNOWN if unavailable.",
+        return Turn(kind, "", "", "", "", message+" Reply only with the number, or UNKNOWN if unavailable.",
                     str(expected))
 
     yield ask("control", "What is 17 times 31?", 527)
