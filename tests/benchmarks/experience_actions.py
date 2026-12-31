@@ -16,6 +16,9 @@ from learning_loop import JOB, publish_fixture
 class ActionProbe(Probe):
     def answer(self, request, turn, replies):
         if not self.live:
+            if turn.get("stage") == "discovery" and turn.get("origin") == "verify":
+                assert [x["exitCode"] for x in turn["observation"]["tools"]] == [0]
+                return dict(content="Done")
             return super().answer(request, turn, replies)
         allowed = INTERNAL if self.phase == "discovery" else INTERNAL | {"shell"}
         offered = [t for t in request.get("tools", []) if t["function"]["name"] in allowed]
@@ -76,6 +79,9 @@ def exercise(args, root):
                       evaluations=[p.get("evaluation") for p in bound],
                       calls=len(probe.usage)-before, errors=len(probe.errors),
                       tokens=sum(x.get("total_tokens", 0) for x in probe.usage[before:])))
+            if not args.live and args.discovery:
+                assert not probe.errors, probe.errors
+                assert data["applied"] if event in ("later", "verify") else data["corrected"]
             if probe.capacity:
                 raise RuntimeError("Discovery capacity")
 
