@@ -85,6 +85,7 @@ def recent_control(graph,questions,common):
 
 def run(root,worker,seed,point,live,horizon=False):
     turns,questions = history(seed)
+    questions = questions[point]
     authored,redirects,old,digest = archive(worker,seed,point)
     if horizon:
         assert point==128

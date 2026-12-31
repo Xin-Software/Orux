@@ -31,6 +31,7 @@ jobs:
           python tests/benchmarks/unified_smoke.py
           python tests/benchmarks/graph_scale.py
           python tests/benchmarks/graph_isolation.py
+          python tests/benchmarks/test_frozen.py
           python tests/benchmarks/frozen_host.py
           HORIZON=1 python tests/benchmarks/frozen_host.py
       - id: selection
@@ -47,8 +48,11 @@ jobs:
               keys = set(text.split()[2:])
               pairs = [(m,s,p) for m,s,p in pairs if f"{m}-{s}-{p}" in keys]
               assert len(pairs) == len(keys) and pairs
+          jobs = [dict(model=m,seed=s,point=p,long=int(text.startswith("[host-horizon]"))) for m,s,p in pairs]
+          if text.startswith("[host-frozen] all "):
+              jobs.extend(dict(model=m,seed=s,point=p,long=1) for m,s,p in pairs if p==128)
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              print("jobs="+json.dumps([dict(model=m,seed=s,point=p) for m,s,p in pairs]),file=f)
+              print("jobs="+json.dumps(jobs),file=f)
   context:
     needs: checks
     if: startsWith(github.event.head_commit.message, '[host-frozen]') || startsWith(github.event.head_commit.message, '[host-horizon]')
@@ -61,7 +65,7 @@ jobs:
     env:
       SEED: ${{ matrix.seed }}
       LIVE: "1"
-      HORIZON: ${{ startsWith(github.event.head_commit.message, '[host-horizon]') && '1' || '0' }}
+      HORIZON: ${{ matrix.long }}
       POINT: ${{ matrix.point }}
       WORKER: ${{ matrix.model }}
       PYTHONHASHSEED: "0"
@@ -94,5 +98,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: frozen-${{ matrix.point }}-${{ matrix.seed }}-${{ matrix.model }}
+          name: frozen-${{ matrix.long }}-${{ matrix.point }}-${{ matrix.seed }}-${{ matrix.model }}
           path: trials.log
