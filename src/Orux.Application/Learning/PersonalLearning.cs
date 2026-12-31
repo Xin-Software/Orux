@@ -49,6 +49,10 @@ public sealed class PersonalLearning
             {
                 Sources = sources.Select(discoveryQueue.ResolveSource).ToArray(),
             };
+        if (Lineage && IsDiscovery(item.EventId) && change.Sources == null
+            && citations.Count == 0
+            && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length > 0)
+            throw new ApiError(422, "invalid_evidence");
         bool externalOnly = change.Sources == null && citations.Count > 0;
         citations.AddRange(prior?.References ?? []);
         string[] events = PersonalSources(item, change, citations);

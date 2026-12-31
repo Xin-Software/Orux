@@ -74,6 +74,8 @@ internal sealed class RecallRecords(
                 JsonSerializerOptions.Web);
         if (retrieve && SearchDialogue(request, evidenceOrder, order))
             sources = sources.Union(AddExperience(evidence, item, settings, query)).ToArray();
+        if (retrieve && DiscoveryEvents.Preview && BrainInbox.IsOperatorEvent(item.EventId))
+            ExperiencePolicy.Preview(evidence, query);
         string result = evidence.ToJsonString();
         _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
@@ -84,6 +86,8 @@ internal sealed class RecallRecords(
         string query = RecordJson.Query((string?)request["query"] ?? item.Text);
         if (!retrieve || !DiscoveryEvents.Progressive)
             return query;
+        if (DiscoveryEvents.Direct && BrainInbox.IsOperatorEvent(item.EventId))
+            request["follow"] = false;
         if (query.StartsWith("search:", StringComparison.Ordinal))
             return RecordJson.Query(query[7..].Trim());
         if (!query.StartsWith("open:", StringComparison.Ordinal))

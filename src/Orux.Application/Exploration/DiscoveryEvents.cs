@@ -13,7 +13,16 @@ public static class DiscoveryEvents
     public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive" || LocalIndex;
 
     /// <summary>Enables reference navigation with or without descriptive labels.</summary>
-    public static bool LocalIndex => ExperienceWindows.IndexPolicy is "descriptive" or "pointers";
+    public static bool LocalIndex =>
+        ExperienceWindows.IndexPolicy is "descriptive" or "pointers" || Lineage;
+
+    internal static bool Lineage => ExperienceWindows.IndexPolicy == "lineage" || Direct;
+
+    /// <summary>Leaves relationship traversal to the foreground reader.</summary>
+    public static bool Direct => ExperienceWindows.IndexPolicy is "direct" or "preview";
+
+    /// <summary>Returns short search cards until the reader opens a document.</summary>
+    public static bool Preview => ExperienceWindows.IndexPolicy == "preview";
 
     internal static int Interval
     {

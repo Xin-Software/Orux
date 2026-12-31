@@ -45,6 +45,21 @@ internal static class ExperiencePolicy
         }
     }
 
+    internal static void Preview(JsonObject evidence, string query)
+    {
+        if (evidence["documents"] is not JsonArray matches)
+            return;
+        foreach (JsonObject match in matches.OfType<JsonObject>())
+        {
+            if ((string?)match["id"] == query || match["title"] == null)
+                continue;
+            string[] keep = ["id", "title", "description", "revision"];
+            foreach (string key in match.Select(p => p.Key).Except(keep).ToArray())
+                match.Remove(key);
+            match["open"] = "open:" + (string?)match["id"];
+        }
+    }
+
     private static int HistoryBytes(BrainSettings settings)
     {
         if (settings.HistoryLimit == 0 || settings.RecallLimit == 0)
