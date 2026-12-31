@@ -30,6 +30,31 @@ def check(root):
     assert len(list(cases(301))) == 21
 
 
+def check_sequences(root):
+    for arm in ("managed", "retained", "passive", "index", "linked", "full"):
+        db = Archive(root/arm)
+        for t in cases(301):
+            view = context_view(db, arm, t.thread, t.topic, t.message, 4096)
+            if t.kind == "delayed":
+                assert len(view["recent"]) == 9
+                assert "inspect_once" in str(view["recent"][3]["tools"])
+            if t.kind in ("pressure", "switch"):
+                assert bool(view["recent"]) == (arm == "managed")
+            if t.kind in ("reset", "linked"):
+                assert not view["recent"]
+            if t.kind == "linked" and arm == "linked":
+                assert [r["id"] for r in view["memoryIndex"]] == [20]
+                source = db.read(20)
+                assert t.expected not in str(source)
+                assert t.expected in db.read(source["links"][0]["id"])["message"]
+            if arm in ("passive","retained","managed"):
+                assert "memoryIndex" not in view and "memories" not in view
+            db.save(t.thread, "" if arm == "managed" else t.topic, t.title, t.description,
+                    t.message, [dict(name="inspect_once", result=t.fixture)] if t.fixture else [],
+                    t.expected, t.references)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         check(Path(directory))
+        check_sequences(Path(directory))
