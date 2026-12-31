@@ -80,6 +80,7 @@ def check(root):
                 meter.begin("script","foreground")
                 exchange(api,work,meter,f"train-{i}","project",f"Larch change {i} pool 8123")
         assert meter.views[0]["experience"]["compacted"]["memories"]
+        assert not meter.error
         nodes=inspect(state,"SELECT id FROM graph_nodes")
         assert len(nodes)==point+(point>8),nodes
         meter.begin("script","discovery")

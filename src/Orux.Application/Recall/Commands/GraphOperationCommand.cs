@@ -29,6 +29,8 @@ internal sealed class GraphOperationHandler(
         bool worker = DiscoveryEvents.IsDiscovery(item.EventId);
         long ceiling = Boundary(item, worker);
         using JsonDocument input = JsonDocument.Parse(message.Input);
+        if (input.RootElement.ValueKind != JsonValueKind.Object)
+            throw new ApiError(422, "invalid_memory");
         string result = message.Method == "retrieveGraph"
             ? Recall(message.Run, input.RootElement, ceiling, Math.Min(4, settings.RecallLimit))
             : new GraphWriter(graph, discovery, catalog).Write(
@@ -117,6 +119,7 @@ internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery,
         MemoryBody body = edit.Payload ?? new(edit.Scope!, edit.Uncertainty!, edit.Finding!);
         if (!body.Valid(id))
             throw new ApiError(422, "invalid_memory");
+        ValidateText(body);
         Dictionary<string, long> seen = graph.Reads(item.RunId!);
         bool worker = DiscoveryEvents.IsDiscovery(item.EventId);
         long now = DiscoveryEvents.DiscoveryTime;
@@ -141,6 +144,15 @@ internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery,
         return node;
     }
 
+    private void ValidateText(MemoryBody body)
+    {
+        catalog.Secrets.Reject(body.Title);
+        catalog.Secrets.Reject(body.Description);
+        catalog.Secrets.Reject(body.Content);
+        foreach (MemoryArc link in body.Links ?? [])
+            catalog.Secrets.Reject(link.Description);
+    }
+
     private GraphMemory? Prior(
         Proposal edit,
         string id,
@@ -157,6 +169,7 @@ internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery,
 
     private static string[] Replacements(JsonElement input) =>
         input.TryGetProperty("payload", out JsonElement body)
+            && body.ValueKind == JsonValueKind.Object
             && body.TryGetProperty("replace", out JsonElement ids)
             ? ids.Deserialize<string[]>() ?? [] : [];
 

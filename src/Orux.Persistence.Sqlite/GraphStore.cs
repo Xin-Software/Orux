@@ -1,5 +1,4 @@
 using Orux.Application.Exploration;
-using Orux.Domain;
 using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
@@ -51,7 +50,11 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             JOIN brain_inbox b ON b.run=u.id
             WHERE r.id=@id AND b.state IN ('running','queued') AND instr(b.event,' ')=0)
             OR EXISTS(SELECT 1 FROM brain_promises WHERE state!='released')
-            OR EXISTS(SELECT 1 FROM graph_visible g JOIN json_each(g.data,'$.Sources') j
+            OR EXISTS(SELECT 1 FROM graph_versions g JOIN graph_nodes n USING(id,revision)
+            JOIN json_each(g.data,'$.Sources') j JOIN dialogue_turns d ON d.seq=j.value
+            JOIN brain_inbox b ON b.event=d.event WHERE g.id=@id AND b.remember=1)
+            OR EXISTS(SELECT 1 FROM graph_versions g JOIN graph_nodes n USING(id,revision)
+            JOIN json_each(g.data,'$.Sources') j
             JOIN dialogue_turns d ON d.seq=j.value JOIN focus_episodes e USING(event)
             JOIN focus_pins p ON p.focus=e.focus JOIN brain_inbox b ON b.event=p.event
             WHERE g.id=@id AND p.archived=0 AND b.state='running')
