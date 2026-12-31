@@ -17,7 +17,8 @@ internal sealed class DiscoveryEvidence(
     LearningReads learningReads,
     EffortHistoryReader effortReader,
     DiscoveryCycleReader discoveryReader,
-    DocumentRevisionReader revisions)
+    DocumentRevisionReader revisions,
+    IGraphReader graph)
 {
     internal object DiscoveryView(BrainReceipt item, ReflectionEvidence evidence)
     {
@@ -46,7 +47,8 @@ internal sealed class DiscoveryEvidence(
                     source.Id,
                     source.Origin,
                     discoveryData.WindowMembers(source.Id, ExperienceWindows.MaximumTurns),
-                    documentData);
+                    documentData,
+                    graph);
             return new
             {
                 stage = "discovery",

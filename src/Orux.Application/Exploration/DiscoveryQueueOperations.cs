@@ -11,7 +11,8 @@ internal sealed class DiscoveryQueue(
     IDispatchReader dispatchData,
     IPromiseReader promiseData,
     Catalog Catalog,
-    ConversationBlocks Conversation)
+    ConversationBlocks Conversation,
+    IGraphStore graph)
 {
     // The settlement transaction owns delivery. Terminal rows retain deduplication keys.
     internal string? OfferDiscovery(Opportunity work)
@@ -60,6 +61,8 @@ internal sealed class DiscoveryQueue(
         BrainDisposition disposition,
         BrainSettings? settings = null)
     {
+        if (Unified && disposition.State == "handled" && IsOperatorEvent(item.EventId))
+            Capture(item, settings);
         if (disposition.State != "handled"
             || !discoveryData.IsConfigured())
             return;
@@ -89,6 +92,15 @@ internal sealed class DiscoveryQueue(
         else if (HasCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
+    }
+
+    private void Capture(BrainReceipt item, BrainSettings? settings)
+    {
+        if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
+            return;
+        if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
+            GraphDirectory.Capture(graph, conversationData, sequence);
+        graph.Collect(DiscoveryTime);
     }
 
     // Membership is the durable intake cursor. The same transaction admits the work.

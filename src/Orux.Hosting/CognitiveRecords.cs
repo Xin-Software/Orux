@@ -47,6 +47,19 @@ internal sealed class CognitiveRecords(
         return result.ToJsonString();
     }
 
+    private string GraphCall(BrainReceipt item, string operation, string method, string input)
+    {
+        try
+        {
+            return commands.Send<GraphOperationCommand, string>(
+                new GraphOperationCommand(item.RunId!, operation, method, input)).Require();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return RecordJson.Encode(new { error = "invalid_memory" });
+        }
+    }
+
     internal async Task<string> Capability(
         string run,
         BrainReceipt item,
@@ -58,6 +71,8 @@ internal sealed class CognitiveRecords(
     {
         try
         {
+            if (DiscoveryEvents.Unified && method is "retrieveGraph" or "remember" or "encode")
+                return GraphCall(item, run, method, input);
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(
                     new ResearchCommand(run, item, input)).Require());

@@ -13,7 +13,8 @@ public sealed record ExperienceQuery(
 internal sealed class ExperienceHandler(
     IConversationReader reader,
     IDocumentReader documents,
-    IDiscoveryReader discovery)
+    IDiscoveryReader discovery,
+    IGraphReader graph)
     : ISyncQueryHandler<ExperienceQuery, object?>
 {
     private const int PageSize = 256;
@@ -85,6 +86,18 @@ internal sealed class ExperienceHandler(
             t => JsonSerializer.SerializeToUtf8Bytes(t, JsonSerializerOptions.Web).Length);
         int displaced = turns.Length - recent.Length;
         HashSet<long> active = recent.Select(t => t.Sequence).ToHashSet();
+        if (DiscoveryEvents.Unified)
+            return new
+            {
+                recent,
+                compacted = displaced == 0 ? null : new
+                {
+                    count = displaced,
+                    memories = turns[..displaced].TakeLast(8).Select(t => $"m{t.Sequence}"),
+                },
+                memoryIndex = GraphDirectory.Starters(graph, item.Text, long.MaxValue, active),
+                navigation = GraphDirectory.Navigation,
+            };
         return new
         {
             recent,

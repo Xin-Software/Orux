@@ -121,6 +121,8 @@ internal static class ExperienceWindows
 
     private static string Guide()
     {
+        if (DiscoveryEvents.Unified)
+            return GraphDirectory.Guidance;
         if (DiscoveryEvents.LocalIndex)
             return "Keep useful memories, changes and exceptions. Skip routine work. " +
                 "For consolidated experience use encode with name orux.overview, version 1, " +
@@ -154,7 +156,8 @@ internal static class ExperienceWindows
         string item,
         string origin,
         List<ExperienceProjection> rows,
-        IDocumentReader documents)
+        IDocumentReader documents,
+        IGraphReader graph)
     {
         if (!rows.Any(r => r.Event == origin))
             throw new ApiError(409, "experience_unavailable");
@@ -167,13 +170,15 @@ internal static class ExperienceWindows
             reason = "experience",
             window = rows.Select(r => new
             {
-                id = $"experience:{r.Seq}",
+                id = DiscoveryEvents.Unified ? $"m{r.Seq}" : $"experience:{r.Seq}",
                 eventId = r.Event,
                 message = Clip(r.Message, 1024),
                 reply = Clip(r.Reply, 512),
                 toolEvidence = Clip(r.Tools, 1024),
             }),
-            knowledge = Cards(documents, text),
+            knowledge = DiscoveryEvents.Unified
+                ? GraphDirectory.Starters(graph, text, rows.Max(r => r.Seq))
+                : Cards(documents, text),
             retrieval = DiscoveryEvents.Maintenance ? new
             {
                 calls = rows.Sum(r => r.Searches),
