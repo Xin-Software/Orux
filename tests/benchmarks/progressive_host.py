@@ -46,7 +46,7 @@ class NavigationTrace(Trace):
                 if not isinstance(data, dict):
                     continue
                 for doc in data.get("documents") or []:
-                    self.targets.update(v["id"] for v in doc.get("links") or [] if "id" in v)
+                    self.targets.update(v.get("id", v.get("Id")) for v in doc.get("links") or [])
                     self.targets.update("event:"+v for v in doc.get("evidenceEvents") or [])
                 rows = data.get("experience") or []
                 for row in rows if isinstance(rows, list) else [rows]:

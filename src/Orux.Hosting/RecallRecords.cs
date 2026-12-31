@@ -46,9 +46,7 @@ internal sealed class RecallRecords(
                     item,
                     id.GetValue<string>(),
                     (string?)request["objective"])).Require();
-        string query = RecordJson.Query((string?)request["query"] ?? item.Text);
-        if (retrieve && DiscoveryEvents.Progressive)
-            query = NavigationQuery(query, request);
+        string query = NavigationQuery(item, request, retrieve);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
         if (mode == GraphMode.Expand)
@@ -81,8 +79,11 @@ internal sealed class RecallRecords(
         return result;
     }
 
-    private static string NavigationQuery(string query, JsonObject request)
+    private static string NavigationQuery(BrainReceipt item, JsonObject request, bool retrieve)
     {
+        string query = RecordJson.Query((string?)request["query"] ?? item.Text);
+        if (!retrieve || !DiscoveryEvents.Progressive)
+            return query;
         if (query.StartsWith("search:", StringComparison.Ordinal))
             return RecordJson.Query(query[7..].Trim());
         if (!query.StartsWith("open:", StringComparison.Ordinal))
