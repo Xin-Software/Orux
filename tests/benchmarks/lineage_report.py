@@ -16,7 +16,7 @@ def audit(rows):
     originals = {f"train-{i}": codes(message+" "+tool)
                  for i,(message,tool) in enumerate(history)}
     replies = {r["event"]:codes(r["reply"]) for r in rows if r["kind"]=="practice"}
-    prior = {}
+    prior, previous_codes = {}, {}
     last = next(r["current"] for r in rows if r["kind"]=="snapshot" and r["point"]==128)
     for row in rows:
         if row["kind"]!="memory":
@@ -31,12 +31,15 @@ def audit(rows):
             raise ValueError("Missing, stale or future source")
         known = set().union(*(originals[s] for s in sources))
         echoes = set().union(*(replies.get(s,set()) for s in sources))
-        mentions = codes(json.dumps(row["payload"]))
+        mentions = codes(json.dumps(row["payload"],ensure_ascii=False))
         gaps = mentions-known
-        earlier = codes(json.dumps(before["payload"]))
+        earlier = codes(json.dumps(before["payload"],ensure_ascii=False))
+        expired = gaps & previous_codes.get(key,set())
+        previous_codes.setdefault(key,set()).update(known)
         prior[key] = row
         yield dict(id=key, revision=revision, final=last.get(key)==revision,
                    count=len(mentions), gaps=sorted(gaps), newGaps=sorted(gaps-earlier),
+                   previouslyCited=sorted(expired), atCapacity=len(sources)==64,
                    replyOnly=sorted(gaps & echoes),
                    unseen=sorted(gaps-set().union(*(originals[s] for s in available))),
                    dropped=sorted(set(before["sources"])-sources),

@@ -44,10 +44,11 @@ class Checks(unittest.TestCase):
         doc = dict(seed=601,kind="memory",point=8,id="a",revision=1,links=[],
                    sources=["train-1"],payload=dict(title=code))
         next_doc = dict(doc,revision=2,point=16,sources=["train-2"],
-                        payload=dict(title=code+" 9999"),links=[dict(id="missing")])
+                        payload=dict(title=code+" 9999 – pool"),links=[dict(id="missing")])
         snap = dict(kind="snapshot",point=128,current={"a":2})
         first, second = audit([doc,next_doc,snap])
         self.assertFalse(first["gaps"])
+        self.assertEqual(second["previouslyCited"],[code])
         self.assertEqual(second["newGaps"],["9999"])
         self.assertEqual(second["unseen"],["9999"])
         self.assertEqual(second["dangling"],["missing"])
