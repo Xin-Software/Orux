@@ -19,7 +19,7 @@ def audit(rows):
     last = next(v["current"] for v in rows if v["kind"]=="snapshot" and v["point"]==96)
     for (key, rev), doc in versions.items():
         known = set().union(*(inputs[source] for source in doc["sources"]))
-        mentioned = codes(json.dumps(doc["payload"]))
+        mentioned = codes(json.dumps(doc["payload"], ensure_ascii=False))
         absent = sorted(mentioned-known)
         yield dict(seed=seed,worker=doc["worker"],id=key,revision=rev,final=last.get(key)==rev,
                    point=doc["point"],count=len(mentioned),absent=absent,
