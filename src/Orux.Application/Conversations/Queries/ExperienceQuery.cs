@@ -10,6 +10,10 @@ internal sealed class ExperienceHandler(IConversationReader reader)
     : ISyncQueryHandler<ExperienceQuery, object?>
 {
     private const int PageSize = 256;
+    private static readonly HashSet<string> CommonWords =
+    [
+        "the", "what", "which", "with", "only", "reply", "number", "unknown", "unavailable", "for",
+    ];
 
     /// <inheritdoc />
     public Result<object?> Handle(ExperienceQuery message, CancellationToken cancellation)
@@ -47,8 +51,11 @@ internal sealed class ExperienceHandler(IConversationReader reader)
     private object Restore(string query)
     {
         string[] parts = query.Split(':');
-        if (parts.Length is < 2 or > 3 || !long.TryParse(parts[1], out long first)
-            || !long.TryParse(parts[^1], out long last) || first <= 0 || last < first)
+        if (parts.Length is < 2 or > 3)
+            return new { unavailable = true };
+        if (!long.TryParse(parts[1], out long first) || first <= 0)
+            return new { unavailable = true };
+        if (!long.TryParse(parts[^1], out long last) || last < first)
             return new { unavailable = true };
         ExperienceProjection? origin = reader.ExperiencePage(null, first, first, 1)
             .SingleOrDefault();
@@ -96,8 +103,7 @@ internal sealed class ExperienceHandler(IConversationReader reader)
         text.ToLowerInvariant().Split(
             [' ', '\n', '\r', '\t', '.', ',', '?', ':', '"', '=', '/', '-'],
             StringSplitOptions.RemoveEmptyEntries)
-            .Where(w => w.Length >= 3 && w is not ("the" or "what" or "which" or "with"
-                or "only" or "reply" or "number" or "unknown" or "unavailable" or "for"))
+            .Where(w => w.Length >= 3 && !CommonWords.Contains(w))
             .ToHashSet();
 
     private static Experience Project(ExperienceProjection row) => new(
