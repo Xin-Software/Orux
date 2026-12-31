@@ -71,9 +71,14 @@ class Evolution(References):
                 self.usage.append({})
                 if last["role"] == "tool":
                     value = json.loads(json.loads(last["content"])["value"])
-                    assert value["persisted"], value
-                    self.saved = value["id"]
-                    return dict(role="assistant", content="Done")
+                    if "documents" not in value:
+                        assert value["persisted"], value
+                        self.saved = value["id"]
+                        return dict(role="assistant", content="Done")
+                    assert any(d["id"]==self.saved for d in value["documents"])
+                    view = json.loads(next(m["content"] for m in request["messages"] if m["role"]=="user"))
+                elif hasattr(self,"saved"):
+                    return call("recall", query="open:"+self.saved)
                 links = [dict(kind="supports",id=self.saved)] if hasattr(self,"saved") else []
                 return call("encode", name="orux.overview", version=1, links=links,
                             sources=[view["window"][0]["id"]],
