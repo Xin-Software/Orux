@@ -1,0 +1,71 @@
+name: Native learning actions
+on:
+  push:
+    branches: [experiment/decide-generalisation]
+    paths: [.github/workflows/experience-actions.yml, tests/benchmarks/experience_actions.py]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/experience_actions.py --model gpt-6-luna --discovery
+  actions:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-actions]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gpt-6-luna, gpt-6-sol]
+        treatment: [default, discovery, request, request-discovery]
+    env:
+      MODEL: ${{ matrix.model }}
+      TREATMENT: ${{ matrix.treatment }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          flags=()
+          if [[ "$TREATMENT" == request* ]]; then flags+=(--request); fi
+          if [[ "$TREATMENT" == *discovery ]]; then flags+=(--discovery); fi
+          for n in 1 2 3; do
+            python tests/benchmarks/experience_actions.py --live --model "$MODEL" "${flags[@]}" --repetition "$n"
+          done
