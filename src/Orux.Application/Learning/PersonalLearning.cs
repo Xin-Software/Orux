@@ -84,20 +84,26 @@ public sealed class PersonalLearning
         if (origin != null
             && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
             events.Add(origin);
-        if (change.Sources != null)
+        return change.Sources == null
+            ? events.Distinct().TakeLast(64).ToArray()
+            : SelectedSources(item, change, events);
+    }
+
+    private string[] SelectedSources(BrainReceipt item, Discovery change, List<string> events)
+    {
+        if (IsDiscovery(item.EventId))
         {
-            if (IsDiscovery(item.EventId)
-                && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)) is { Length: > 0 } ids)
+            string[] ids = discoveryQueue.WindowSources(DiscoveryItem(item.EventId));
+            if (ids.Length > 0)
             {
-                if (change.Sources.Except(ids).Any())
+                if (change.Sources!.Except(ids).Any())
                     throw new ApiError(403, "evidence_unavailable");
                 return Effort.DiscoverySources(change, ids, requireCurrent: false);
             }
-            if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
+            if (change.Sources!.Except(events).Any(
                 id => !discoveryQueue.DiscoveryMember(item.Text, id)))
                 throw new ApiError(403, "evidence_unavailable");
-            return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
         }
-        return events.Distinct().TakeLast(64).ToArray();
+        return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
     }
 }
