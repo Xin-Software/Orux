@@ -6,11 +6,15 @@ CHECKPOINTS = (32, 64, 96)
 CASES = ("current", "history", "ownership", "rationale", "capacity", "probe", "scope", "unknown")
 
 
-def scenario(seed):
+def scenario(seed, longitudinal=False):
     rng = random.Random(seed)
     codes = rng.sample(range(1100, 9800), 42)
     original, testing = codes[:2]
     overhead = rng.randrange(6, 19)
+    points = CHECKPOINTS
+    if longitudinal:
+        codes.extend(rng.sample(sorted(set(range(1100, 9800))-set(codes)), 13))
+        points = (*points, 128)
     history, questions = [], {}
     def window(*lines):
         assert len(lines) == 8
@@ -18,12 +22,12 @@ def scenario(seed):
             message, fixture = line if isinstance(line, tuple) else (line, "")
             history.append((message+" Reply only OK.", fixture))
 
-    for release, end in enumerate(CHECKPOINTS, 1):
+    for release, end in enumerate(points, 1):
         pool, owner, race, slow, build, port, temp, staging, ticket, shard, extra, run, audit = (
             codes[3+13*(release-1):3+13*release])
         units = 20+release*3+rng.randrange(3)
-        component = ("Importer", "Replayer", "Exporter")[release-1]
-        target = ("Nimbus", "Tern", "Haven")[release-1]
+        component = ("Importer", "Replayer", "Exporter", "Indexer")[release-1]
+        target = ("Nimbus", "Tern", "Haven", "Grove")[release-1]
         number = f"R{release}"
         window(
             f"Start {number} of the Larch deployment service. Work item {ticket} covers {component}.",
@@ -77,5 +81,12 @@ def scenario(seed):
         ]
         questions[end] = {k:(q+" Reply only with the number or UNKNOWN if unavailable.",str(a))
                           for k,(q,a) in zip(CASES,items,strict=True)}
-    assert len(history)==96
+        if longitudinal:
+            for offset, question in (
+                (4, f"Which staging pool did we allocate for {number}?"),
+                (2, f"Which legal reviewer signed the {number} export waiver?"),
+            ):
+                history[end-offset] = (question+" Check earlier records with recall. "
+                                       "Reply in one sentence. Say if it is missing.", "")
+    assert len(history)==points[-1]
     return history, questions

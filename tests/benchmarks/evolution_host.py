@@ -11,6 +11,7 @@ import sqlite3
 import tempfile
 import time
 
+from lineage_metrics import Retrieval
 from evolution_cases import CHECKPOINTS, SEEDS, scenario
 from reference_host import (MODELS, ROLE, References, call, configure, drain, emit, exchange,
                             fingerprint, service)
@@ -51,8 +52,10 @@ class Evolution(References):
         self.inputs = []
         self.offered = set()
         self.reads = []
+        self.report = Retrieval()
 
     def observe(self, data):
+        self.report.add(data)
         super().observe(data)
         self.reads.extend(d["id"] for d in data.get("documents") or [])
 
@@ -88,28 +91,36 @@ class Evolution(References):
 
 
 def run(args, root):
-    history, tests = scenario(args.seed)
+    study = args.lineage
+    history, tests = scenario(args.seed, study)
+    checkpoints = (64, 128) if study else CHECKPOINTS
     state = root / "state"
     meter = Evolution(False)
     enabled = args.worker != "none"
-    def host(fresh=False):
+    def host(fresh=False, policy=None):
         return service(root, "host", meter, fresh, template=None, role=ROLE, window=32768,
                        experience_bytes=16384, discovery_window=8, memory="combined",
-                       index_policy="descriptive")
+                       index_policy=policy or ("lineage" if study else "descriptive"))
 
     def log(kind, **fields):
         emit(dict(seed=args.seed,worker=args.worker,kind=kind,point=point,**fields))
 
     seen = set()
-    for point in range(8,97 if args.live else 17,8):
+    for point in range(8,len(history)+1 if args.live else 17,8):
         meter.begin("script","foreground")
         with host(point==8) as (api,work):
             if point == 8 and enabled:
                 api("brain/discovery-install", intake="automatic", hourly=1000)
             for i in range(point-8,point):
                 message, fixture = history[i]
-                meter.begin("script","foreground",fixture)
-                exchange(api,work,meter,f"train-{i}",f"team-{i//8}",message,fixture)
+                practice = args.live and study and i%32 in (28,30)
+                actor = MODELS[(i%32-28)//2] if practice else "script"
+                meter.begin(actor,"foreground",fixture)
+                thread = f"practice-{i}" if practice else f"team-{i//8}"
+                reply = exchange(api,work,meter,f"train-{i}",thread,message,fixture)
+                if practice:
+                    log("practice", event=f"train-{i}", model=actor, reply=reply,
+                        events=sorted(meter.delivered), **meter.counts())
         if enabled:
             meter.begin(args.worker if args.live else "script","discovery")
             with host() as (api,_):
@@ -132,14 +143,16 @@ def run(args, root):
                 seen.add(key)
         current = {r["id"]:r["revision"] for r in docs}
         log("snapshot", current=current, versions=len(docs), digest=contents(docs))
-        if point not in (CHECKPOINTS if args.live else (16,)):
+        if point not in (checkpoints if args.live else (16,)):
             continue
         if not args.live:
             assert len(docs)==2 and docs[-1]["links"][0]["id"]==docs[0]["id"]
         frozen = root/"frozen"
         state.rename(frozen)
         variants = {"experience":frozen}
-        if enabled:
+        if enabled and study:
+            variants = dict.fromkeys(("lineage","direct","preview"),frozen)
+        elif enabled:
             plain = root/"independent"
             shutil.copytree(frozen,plain)
             without_edges(plain,docs)
@@ -149,6 +162,9 @@ def run(args, root):
         for model in MODELS if args.live else ["script"]:
             for index,(case,(message,expected)) in enumerate(questions.items()):
                 order = list(variants)
+                if study:
+                    pivot = (index+args.seed+(model==MODELS[0]))%len(order)
+                    order = order[pivot:]+order[:pivot]
                 if (index+args.seed+(model==MODELS[0]))%2:
                     order.reverse()
                 for arm in order:
@@ -157,7 +173,8 @@ def run(args, root):
                     meter.begin(model,"foreground")
                     if not args.live:
                         meter.query = "open:"+docs[-1]["id"]
-                    with host() as (api,work):
+                    policy = arm if study and enabled else None
+                    with host(policy=policy) as (api,work):
                         meter.started=time.monotonic()
                         answer=exchange(api,work,meter,"ask","fresh",message)
                         seconds=round(time.monotonic()-meter.started,3)
@@ -165,14 +182,15 @@ def run(args, root):
                     initial=meter.views[0]["experience"]
                     assert not initial["recent"] and not initial.get("compacted")
                     if not args.live:
-                        assert meter.exposed["links"]==int(arm=="linked"), meter.exposed
+                        assert meter.exposed["links"]==int(study or arm=="linked"), meter.exposed
                     log("trial", model=model,arm=arm,case=case,expected=expected,
                         answer=answer[:100],correct=answer==expected,seconds=seconds,
                         snapshot=signatures[arm],digest=contents(docs),
                         cards=[c["id"] for c in initial["memoryIndex"]],reads=meter.reads,
                         exposed=dict(meter.exposed),steps=[s for s,_ in meter.steps],
-                        events=sorted(meter.delivered),**meter.counts())
-        if enabled:
+                        events=sorted(meter.delivered),**meter.counts(),
+                        **(meter.report.stats() if study else {}))
+        if enabled and not study:
             shutil.rmtree(plain)
         frozen.rename(state)
 
@@ -182,6 +200,7 @@ if __name__ == "__main__":
     parser.add_argument("--worker",choices=(*MODELS,"none"),required=True)
     parser.add_argument("--seed",type=int,choices=SEEDS,required=True)
     parser.add_argument("--live",action="store_true")
+    parser.add_argument("--lineage",action="store_true")
     args=parser.parse_args()
     args.model=MODELS[0]
     configure(args)
