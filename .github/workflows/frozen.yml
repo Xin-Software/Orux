@@ -2,7 +2,7 @@ name: Frozen graph retrieval on Host
 on:
   push:
     branches: [experiment/context-and-memory]
-    paths: ['.github/workflows/frozen.yml', 'tests/benchmarks/frozen_*.py', 'tests/benchmarks/evolution_cases.py']
+    paths: ['.github/workflows/frozen.yml', 'tests/benchmarks/frozen_*.py', 'tests/benchmarks/evolution_cases.py', 'tests/benchmarks/horizon_cases.py']
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/test_evolution.py
           python tests/benchmarks/test_lineage.py
-          python -m py_compile tests/benchmarks/unified_host.py tests/benchmarks/unified_cases.py
+          python -m py_compile tests/benchmarks/unified_host.py tests/benchmarks/unified_cases.py tests/benchmarks/frozen_*.py
           python tests/benchmarks/unified_smoke.py
           python tests/benchmarks/graph_scale.py
           python tests/benchmarks/graph_isolation.py
