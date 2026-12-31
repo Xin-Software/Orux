@@ -86,6 +86,13 @@ public sealed class PersonalLearning
             events.Add(origin);
         if (change.Sources != null)
         {
+            if (IsDiscovery(item.EventId)
+                && discoveryQueue.WindowSources(DiscoveryItem(item.EventId)) is { Length: > 0 } ids)
+            {
+                if (change.Sources.Except(ids).Any())
+                    throw new ApiError(403, "evidence_unavailable");
+                return Effort.DiscoverySources(change, ids, requireCurrent: false);
+            }
             if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
                 id => !discoveryQueue.DiscoveryMember(item.Text, id)))
                 throw new ApiError(403, "evidence_unavailable");

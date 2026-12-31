@@ -40,7 +40,9 @@ internal sealed class DiscoveryEvidence(
                 Run = r.Run,
                 Previous = r.Previous,
             }).SingleOrDefault() ?? throw new ApiError(409, "discovery_inactive");
-            if (source.Reference.StartsWith(ExperienceWindows.Prefix, StringComparison.Ordinal)
+            if (source.Reference?.StartsWith(
+                ExperienceWindows.Prefix,
+                StringComparison.Ordinal) == true
                 && source.Reason == "experience")
                 return ExperienceWindows.View(
                     source.Id,

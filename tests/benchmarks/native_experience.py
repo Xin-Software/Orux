@@ -29,7 +29,7 @@ class Native(Relay):
             return dict(role="assistant",content="Evaluation stopped.")
 
     def run(self, request):
-        if self.error or len(self.usage) >= 24:
+        if self.error or len(self.usage) >= (120 if self.phase == "discovery" else 24):
             raise RuntimeError("Inference limit")
         messages = request["messages"]
         last = messages[-1]

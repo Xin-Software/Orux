@@ -12,9 +12,16 @@ internal sealed partial class SqliteDiscoveryStore
                         'result',json(c.result)) ORDER BY c.rowid)
                     FROM local_calls c WHERE c.run=b.run) END AS Tools
             FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            LEFT JOIN discovery_members m USING(event)
-            WHERE d.route IS NULL AND instr(d.event,' ')=0 AND b.state='handled'
-                AND b.reply IS NOT NULL AND b.run IS NOT NULL AND m.item IS @item
+            WHERE d.seq > CASE WHEN @item IS NULL THEN coalesce((
+                SELECT max(revision) FROM discovery_items
+                WHERE reason='experience' AND reference GLOB 'window:*'),0) ELSE 0 END
+                AND (@item IS NULL OR d.seq IN (
+                    SELECT j.value FROM discovery_items i
+                    JOIN json_each(CASE WHEN i.reference GLOB 'window:*'
+                        THEN substr(i.reference,8) ELSE '[]' END) j
+                    WHERE i.id=@item AND i.state='running' AND i.reason='experience'))
+                AND d.route IS NULL AND instr(d.event,' ')=0 AND b.state='handled'
+                AND b.reply IS NOT NULL AND b.run IS NOT NULL
                 AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
                 AND NOT EXISTS(SELECT 1 FROM operator_memories o WHERE o.run=b.run
                     AND o.revision>1)

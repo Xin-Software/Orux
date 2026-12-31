@@ -54,7 +54,7 @@ public sealed class BrainStimulus
                 matches = Documents.GraphDocuments(matches, settings.RecallLimit, mode);
             Candidate[] candidates =
                 indexReader.RankedEvidence(query, matches, settings.RecallLimit);
-            if (dialogue && settings.HistoryLimit > 0)
+            if (dialogue && settings.HistoryLimit > 0 && !ExperienceWindows.KnowledgeOnly)
                 candidates =
                 [
                     .. candidates,

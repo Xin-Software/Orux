@@ -58,7 +58,7 @@ internal sealed class DiscoveryQueue(
     internal void OfferExperience(
         BrainReceipt item,
         BrainDisposition disposition,
-        BrainSettings settings)
+        BrainSettings? settings = null)
     {
         if (disposition.State != "handled"
             || !discoveryData.IsConfigured())
@@ -74,7 +74,7 @@ internal sealed class DiscoveryQueue(
             RecordOpportunity(item);
         else if (ExperienceWindows.Frequency is > 0 and var size)
         {
-            if (settings.HistoryLimit > 0 && settings.RecallLimit > 0)
+            if (settings is { HistoryLimit: > 0, RecallLimit: > 0 })
                 SealWindow(size);
         }
         else if (Conversation.ClosedBlock(item.EventId))
@@ -97,12 +97,16 @@ internal sealed class DiscoveryQueue(
         List<ExperienceProjection> rows = discoveryData.WindowMembers(null, size);
         if (rows.Count < size)
             return;
-        string reference = ExperienceWindows.Prefix + rows[0].Seq;
-        string? id = OfferDiscovery(new(rows[^1].Event, "experience", reference));
-        if (id != null)
-            foreach (ExperienceProjection row in rows)
-                discoveryData.QueueEpisode(row.Event, id);
+        string members = JsonSerializer.Serialize(rows.Select(r => r.Seq));
+        OfferDiscovery(new(
+            rows[^1].Event,
+            "experience",
+            ExperienceWindows.Prefix + members,
+            rows[^1].Seq));
     }
+
+    internal string[] WindowSources(string item) =>
+        discoveryData.WindowMembers(item, 4).Select(row => row.Event).ToArray();
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
     private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
