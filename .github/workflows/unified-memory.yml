@@ -30,6 +30,13 @@ jobs:
           python -m py_compile tests/benchmarks/unified_host.py tests/benchmarks/unified_cases.py
           python tests/benchmarks/unified_smoke.py
           python tests/benchmarks/graph_scale.py
+          python tests/benchmarks/graph_isolation.py
+      - name: Recheck grant revocation during concurrent admission
+        run: |
+          for attempt in 1 2 3
+          do
+            python tests/grants.py
+          done
       - id: selection
         shell: python
         run: |
