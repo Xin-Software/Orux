@@ -4,6 +4,9 @@ on:
     branches: [experiment/context-and-memory]
     paths:
       - 'benchmarks/unified-memory/**'
+      - 'benchmarks/graph-navigation/**'
+      - 'tests/benchmarks/navigation*.py'
+      - 'tests/benchmarks/test_navigation.py'
       - 'benchmarks/memory-investigation/**'
       - 'tests/benchmarks/investigation*.py'
       - 'tests/benchmarks/test_investigation.py'
@@ -39,3 +42,5 @@ jobs:
           python tests/benchmarks/frozen_diagnostics.py "$dir"
           python tests/benchmarks/test_investigation.py
           python tests/benchmarks/investigation_report.py benchmarks/memory-investigation/2027-01-01-host
+          python tests/benchmarks/test_navigation.py
+          python tests/benchmarks/navigation_report.py benchmarks/graph-navigation/2027-01-01-host
