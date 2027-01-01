@@ -5,8 +5,12 @@ namespace Orux.Application.Exploration;
 /// <summary>Identifies discovery events and their source activations.</summary>
 public static class DiscoveryEvents
 {
-    /// <summary>Enables local experimental graph storage and retrieval.</summary>
-    public static bool Unified => ExperienceWindows.IndexPolicy == "unified";
+    /// <summary>Selects native graph navigation on a dedicated installation.</summary>
+    public static bool Navigation =>
+        Environment.GetEnvironmentVariable("ORUX_MEMORY_GRAPH") == "1";
+
+    /// <summary>Enables local graph storage and retrieval.</summary>
+    public static bool Unified => Navigation || ExperienceWindows.IndexPolicy == "unified";
 
     /// <summary>Enables the experimental retrieval maintenance policy.</summary>
     public static bool Maintenance =>

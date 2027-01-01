@@ -1,0 +1,97 @@
+{
+  "id": "read_memory",
+  "title": "Read memory",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Read up to four known IDs. Each exposes nearby memories. Direction in means the neighbour points to this record. Use refresh if a previous result left context.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "refresh": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Read memory",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "read_memory"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

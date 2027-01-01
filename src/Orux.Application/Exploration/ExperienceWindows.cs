@@ -9,6 +9,8 @@ internal static class ExperienceWindows
     {
         get
         {
+            if (DiscoveryEvents.Navigation)
+                return 8;
             string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_WINDOW_TURNS");
             return int.TryParse(raw, out int n) && n is >= 1 and <= MaximumTurns ? n : 0;
         }

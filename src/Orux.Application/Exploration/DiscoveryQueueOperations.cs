@@ -101,7 +101,7 @@ internal sealed class DiscoveryQueue(
         if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
         if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
-            GraphDirectory.Capture(graph, conversationData, sequence);
+            GraphDirectory.Capture(graph, conversationData, sequence, item.RunId!);
         graph.Collect(DiscoveryTime);
     }
 

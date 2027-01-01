@@ -17,6 +17,18 @@ internal sealed partial class SchemaInitialization
         CREATE TABLE IF NOT EXISTS graph_writes(
             run TEXT REFERENCES runs(id), operation TEXT, digest TEXT, result TEXT,
             PRIMARY KEY(run,operation));
+        CREATE TABLE IF NOT EXISTS graph_edges(
+            source TEXT NOT NULL REFERENCES graph_nodes(id),
+            target TEXT NOT NULL REFERENCES graph_nodes(id),
+            kind TEXT NOT NULL CHECK(kind IN ('semantic','consultation','provenance')),
+            label TEXT NOT NULL, CHECK(source<>target), PRIMARY KEY(source,target,kind));
+        CREATE INDEX IF NOT EXISTS graph_incoming ON graph_edges(target,source);
+        CREATE TABLE IF NOT EXISTS graph_known(
+            run TEXT REFERENCES runs(id), id TEXT REFERENCES graph_nodes(id),
+            PRIMARY KEY(run,id));
+        CREATE TABLE IF NOT EXISTS graph_access(
+            run TEXT REFERENCES runs(id), operation TEXT, method TEXT, matches INTEGER,
+            PRIMARY KEY(run,operation));
         CREATE TEMP VIEW graph_visible AS
             SELECT n.rowid AS num,n.id,v.data FROM graph_nodes n
             JOIN graph_versions v USING(id,revision) WHERE n.redirect IS NULL
@@ -25,7 +37,7 @@ internal sealed partial class SchemaInitialization
                 LEFT JOIN dialogue_turns d ON d.seq=j.value
                 LEFT JOIN brain_inbox b ON b.event=d.event
                 WHERE d.seq IS NULL OR d.route IS NOT NULL OR instr(d.event,' ')>0
-                OR b.state!='handled' OR b.reply IS NULL OR b.run IS NULL
+                OR b.state IS NULL OR b.state!='handled' OR b.reply IS NULL OR b.run IS NULL
                 OR EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
                 OR EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1));
         """);

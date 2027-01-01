@@ -20,6 +20,20 @@ public sealed class GraphMemoryTests
         Assert.False((Body with { Content = new string('a', 8193) }).Valid("a"));
     }
 
+    /// <summary>Consultation is distinct from evidence and semantic association.</summary>
+    [Theory]
+    [InlineData("a", "b", "consultation", true)]
+    [InlineData("a", "b", "provenance", true)]
+    [InlineData("a", "b", "semantic", true)]
+    [InlineData("a", "a", "semantic", false)]
+    [InlineData("a", "b", "unknown", false)]
+    public void Relationship(string source, string target, string kind, bool valid)
+    {
+        var edge = new MemoryRelationship(source, target, kind, "related");
+        Assert.Equal(valid, edge.Valid());
+        Assert.False((edge with { Label = " " }).Valid());
+    }
+
     /// <summary>Revisions, protection and age independently prevent replacement.</summary>
     [Fact]
     public void Retention()

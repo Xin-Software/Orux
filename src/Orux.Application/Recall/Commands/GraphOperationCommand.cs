@@ -31,6 +31,15 @@ internal sealed class GraphOperationHandler(
         using JsonDocument input = JsonDocument.Parse(message.Input);
         if (input.RootElement.ValueKind != JsonValueKind.Object)
             throw new ApiError(422, "invalid_memory");
+        if (DiscoveryEvents.Navigation && !worker
+            && message.Method is "directory" or "search_memory" or "read_memory")
+        {
+            var navigation = new MemoryNavigation(graph, message.Run, ceiling);
+            return Result<string>.Success(navigation.Execute(
+                message,
+                input.RootElement,
+                settings.RecallLimit));
+        }
         string result = message.Method == "retrieveGraph"
             ? Recall(message.Run, input.RootElement, ceiling, Math.Min(4, settings.RecallLimit))
             : new GraphWriter(graph, discovery, catalog).Write(
@@ -109,7 +118,10 @@ internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery,
             new { node.Id, node.Revision, persisted = true },
             JsonSerializerOptions.Web);
         graph.Record(run, command.Operation, digest, result);
-        graph.Read(run, node);
+        if (DiscoveryEvents.Navigation)
+            graph.Expose(run, node.Id);
+        else
+            graph.Read(run, node);
         return result;
     }
 

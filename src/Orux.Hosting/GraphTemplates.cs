@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
-// Restrict the graph contract to new experimental installations.
+// Bind graph tools only when publishing a new installation.
 internal static class GraphTemplates
 {
     internal static WorkflowDesign Read(string path, Stream template)
@@ -11,6 +11,17 @@ internal static class GraphTemplates
         JsonObject design = JsonNode.Parse(template)!.AsObject();
         switch (path)
         {
+            case "DefaultBrain" when Orux.Application.Exploration.DiscoveryEvents.Navigation:
+                JsonNode reason = design["rows"]!.AsArray().Single(r => (string?)r!["id"]
+                    == "reason")!;
+                reason["tools"] = new JsonArray(
+                    "read_memory",
+                    "search_memory",
+                    "remember",
+                    "compact",
+                    "task",
+                    "progress");
+                break;
             case "Discovery":
                 Maintenance(design["rows"]!.AsArray());
                 break;

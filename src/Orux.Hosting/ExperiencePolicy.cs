@@ -65,7 +65,8 @@ internal static class ExperiencePolicy
         if (settings.HistoryLimit == 0 || settings.RecallLimit == 0)
             return 0;
         string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_EXPERIENCE_BYTES");
-        if (!int.TryParse(raw, out int bytes) || bytes < 512)
+        int bytes = 4096;
+        if (!DiscoveryEvents.Navigation && (!int.TryParse(raw, out bytes) || bytes < 512))
             return 0;
         int ceiling = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         return Math.Min(bytes, ceiling / 3);

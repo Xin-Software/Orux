@@ -22,7 +22,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         return data == null ? null : Parse(data);
     }
 
-    public List<GraphMemory> Search(string terms, long ceiling, int limit)
+    public List<GraphMemory> Search(string terms, long ceiling, int limit, int offset = 0)
     {
         if (terms.Length == 0 || limit <= 0)
             return [];
@@ -31,10 +31,46 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             SELECT g.data FROM graph_search f JOIN graph_visible g ON g.num=f.rowid
             WHERE graph_search MATCH @terms
             AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.Sources') WHERE value>@ceiling)
-            ORDER BY bm25(graph_search,3,2,1),g.num DESC LIMIT @limit
+            ORDER BY bm25(graph_search,3,2,1),g.num DESC LIMIT @limit OFFSET @offset
             """,
-            new { terms, ceiling, limit }).Select(Parse).ToList();
+            new { terms, ceiling, limit, offset }).Select(Parse).ToList();
     }
+
+    public List<MemoryRelationship> Neighbours(string id, long ceiling) =>
+        db.Query<MemoryRelationship>(
+            """
+            SELECT e.source AS Source,e.target AS Target,e.kind AS Kind,e.label AS Label
+            FROM graph_edges e JOIN graph_visible v
+            ON v.id=CASE WHEN e.source=@id THEN e.target ELSE e.source END
+            WHERE (e.source=@id OR e.target=@id)
+            AND NOT EXISTS(SELECT 1 FROM json_each(v.data,'$.Sources') WHERE value>@ceiling)
+            ORDER BY e.source=@id DESC,e.rowid LIMIT 64
+            """,
+            new { id, ceiling }).ToList();
+
+    public void Connect(MemoryRelationship edge)
+    {
+        if (!edge.Valid())
+            throw new InvalidOperationException("invalid_relationship");
+        db.Execute(
+            """
+            INSERT INTO graph_edges VALUES(@Source,@Target,@Kind,@Label)
+            ON CONFLICT(source,target,kind) DO UPDATE SET label=@Label
+            """,
+            edge);
+    }
+
+    public void Expose(string run, string id) => db.Execute(
+        "INSERT OR IGNORE INTO graph_known VALUES(@run,@id)",
+        new { run, id });
+
+    public bool Known(string run, string id) => db.Scalar<long>(
+        "SELECT EXISTS(SELECT 1 FROM graph_known WHERE run=@run AND id=@id)",
+        new { run, id }) != 0;
+
+    public void Access(string run, string operation, string method, int matches) => db.Execute(
+        "INSERT OR IGNORE INTO graph_access VALUES(@run,@operation,@method,@matches)",
+        new { run, operation, method, matches });
 
     public Dictionary<string, long> Reads(string run) =>
         db.Query<Seen>("SELECT id,revision FROM graph_reads WHERE run=@run", new { run })
@@ -76,12 +112,26 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             "INSERT INTO graph_versions VALUES(@Id,@Revision,@data)",
             new { node.Id, node.Revision, data = JsonSerializer.Serialize(node) });
         RemoveIndex(node.Id);
+        if (DiscoveryEvents.Navigation)
+            IndexRelationships(node);
         db.Execute(
             """
             INSERT INTO graph_search(rowid,title,description,content)
             SELECT rowid,@Title,@Description,@Content FROM graph_nodes WHERE id=@Id
             """,
             new { node.Id, node.Body.Title, node.Body.Description, node.Body.Content });
+    }
+
+    private void IndexRelationships(GraphMemory node)
+    {
+        db.Execute("DELETE FROM graph_edges WHERE source=@Id AND kind='semantic'", new { node.Id });
+        foreach (MemoryArc link in node.Body.Links ?? [])
+            Connect(new(node.Id, link.Id, "semantic", link.Description));
+        foreach (long sequence in node.Sources)
+        {
+            if (Find($"m{sequence}", long.MaxValue) is { } source && source.Id != node.Id)
+                Connect(new(node.Id, source.Id, "provenance", "source of summary"));
+        }
     }
 
     private void RemoveIndex(string id) => db.Execute(
@@ -91,6 +141,17 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
     public void Retire(string id, string destination, long now)
     {
         RemoveIndex(id);
+        db.Execute(
+            """
+            INSERT OR IGNORE INTO graph_edges
+            SELECT @destination,target,kind,label FROM graph_edges
+            WHERE source=@id AND target<>@destination;
+            INSERT OR IGNORE INTO graph_edges
+            SELECT source,@destination,kind,label FROM graph_edges
+            WHERE target=@id AND source<>@destination;
+            DELETE FROM graph_edges WHERE source=@id OR target=@id;
+            """,
+            new { id, destination });
         db.Execute(
             "UPDATE graph_nodes SET redirect=@destination,retired=@now WHERE id=@id",
             new { id, destination, now });

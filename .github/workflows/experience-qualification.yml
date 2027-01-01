@@ -1,7 +1,7 @@
 name: Native experience qualification
 on:
   push:
-    branches: [experiment/context-and-memory]
+    branches: [experiment/context-and-memory, dev]
     paths: ['src/**', 'tests/Orux.Tests/**', '.github/workflows/experience-qualification.yml']
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
-      - run: dotnet test tests/Orux.Tests --filter FullyQualifiedName~ExperienceTests
+      - run: dotnet test tests/Orux.Tests --filter 'FullyQualifiedName~ExperienceTests|FullyQualifiedName~GraphMemoryTests'
       - run: bash .github/scripts/qualify-sandbox.sh
       - run: ./scripts/qualify.sh full
         env:

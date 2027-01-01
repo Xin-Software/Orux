@@ -1,13 +1,19 @@
 namespace Orux.Application.Exploration;
 
-/// <summary>Reads the local experimental graph within an exchange boundary.</summary>
+/// <summary>Reads the local memory graph within an exchange boundary.</summary>
 public interface IGraphReader
 {
     /// <summary>Resolves a stable address, including retired aliases.</summary>
     GraphMemory? Find(string id, long ceiling);
 
     /// <summary>Returns ranked memories visible at the supplied boundary.</summary>
-    List<GraphMemory> Search(string terms, long ceiling, int limit);
+    List<GraphMemory> Search(string terms, long ceiling, int limit, int offset = 0);
+
+    /// <summary>Returns neighbours visible at this boundary.</summary>
+    List<MemoryRelationship> Neighbours(string id, long ceiling);
+
+    /// <summary>Checks whether this activation received the address.</summary>
+    bool Known(string run, string id);
 
     /// <summary>Returns revisions delivered to this activation.</summary>
     Dictionary<string, long> Reads(string run);
@@ -24,6 +30,15 @@ public interface IGraphStore : IGraphReader
 {
     /// <summary>Appends one revision and indexes its current text.</summary>
     void Save(GraphMemory node);
+
+    /// <summary>Indexes a validated association between active memories.</summary>
+    void Connect(MemoryRelationship edge);
+
+    /// <summary>Records a preview without granting a revision receipt.</summary>
+    void Expose(string run, string id);
+
+    /// <summary>Counts retrievals, including empty pages.</summary>
+    void Access(string run, string operation, string method, int matches);
 
     /// <summary>Records a full read for conflict detection.</summary>
     void Read(string run, GraphMemory node);

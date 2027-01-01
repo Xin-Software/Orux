@@ -3,6 +3,16 @@ namespace Orux.Domain;
 /// <summary>Names a stable destination and explains its relevance.</summary>
 public sealed record MemoryArc(string Id, string Description);
 
+/// <summary>Describes a directed association independently of either memory body.</summary>
+public sealed record MemoryRelationship(string Source, string Target, string Kind, string Label)
+{
+    /// <summary>Checks endpoints and separates evidence lineage from model associations.</summary>
+    public bool Valid() =>
+        !string.IsNullOrWhiteSpace(Source) && !string.IsNullOrWhiteSpace(Target)
+        && Source != Target && Kind is "semantic" or "consultation" or "provenance"
+        && !string.IsNullOrWhiteSpace(Label) && Label.Length <= 240 && !Label.Contains('\0');
+}
+
 /// <summary>Contains the model-authored part of a memory.</summary>
 public sealed record MemoryBody(
     string Title,

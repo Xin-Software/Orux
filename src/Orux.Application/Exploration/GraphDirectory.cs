@@ -61,7 +61,8 @@ internal static class GraphDirectory
     internal static void Capture(
         IGraphStore store,
         IConversationReader reader,
-        long sequence)
+        long sequence,
+        string run)
     {
         ExperienceProjection? turn = reader.ExperiencePage(null, sequence, sequence, 1)
             .SingleOrDefault();
@@ -75,6 +76,13 @@ internal static class GraphDirectory
             Clip(turn.Reply, 160),
             Clip(text, 4096));
         store.Save(new(id, 1, now, now, false, [sequence], body));
+        if (!DiscoveryEvents.Navigation)
+            return;
+        foreach (string key in store.Reads(run).Keys)
+        {
+            if (store.Find(key, sequence) is { } target && target.Id != id)
+                store.Connect(new(id, target.Id, "consultation", "consulted during work"));
+        }
     }
 
     private static string Clip(string value, int size) =>
