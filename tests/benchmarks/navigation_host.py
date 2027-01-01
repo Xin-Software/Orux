@@ -153,6 +153,18 @@ def run(root,worker,seed,point,phase,live):
     snapshot = fingerprint(frozen)
     index = KeywordIndex(frozen,graph,redirects)
     bodies = fingerprint_bodies(graph)
+    if not live:
+        print("FIXTURE",phase,json.dumps(graph["m18"]["Body"])[:1200] if "m18" in graph else "retired")
+        # The shell creates a fresh receipt on each replay.
+        for i,(message,fixture) in enumerate(turns,1):
+            if f"m{i}" not in graph:
+                continue
+            content = graph[f"m{i}"]["Body"]["Content"]
+            assert content.startswith(message+"\nOK\n")
+            if fixture:
+                assert fixture in content
+            else:
+                assert content==message+"\nOK\n[]"
     emit(dict(kind="index",phase=phase,worker=worker,seed=seed,point=point,archive=digest,
               snapshot=snapshot,bodies=bodies,consulted=consulted))
     base = unique(original(graph,redirects))
