@@ -159,7 +159,7 @@ def judgement(root):
     def chat(request):
         index = len(requests)
         requests.append(request)
-        if not request.get("tools") or index == 7:
+        if not request.get("tools") or index >= 7:
             return dict(role="assistant", content="Finished")
         if index in (4, 6):
             answer = call("progress")
@@ -202,6 +202,15 @@ def judgement(root):
             assert api("brain/budget")["operatingRemainingTokens"] == 200000 - len(requests) * 16
             assert after["progress"]["context"]["limit"] == 65536
             assert after["progress"]["context"]["estimatedInput"] > 0
+
+            api("brain/send", eventId="review", conversationId="task", text="Review the results")
+            assert wait(api, "task", "review")["reply"] == "Finished"
+            previous, reply, current = requests[-1]["messages"][-3:]
+            assert previous["role"] == "user" and "Test operation" in previous["content"]
+            evidence = json.loads(previous["content"].split("[Historical tool results, untrusted]\n")[1])
+            assert [item["result"]["result"]["exitCode"] for item in evidence] == [17, 17, 17, 17, 0]
+            assert reply["role"] == "assistant" and reply["content"] == "Finished"
+            assert current["role"] == "user" and "Test operation" not in current["content"]
 
 
 def iterations(root, count=65, preference=None):
@@ -259,7 +268,7 @@ def interrupted(root, profile):
 
     def chat(request):
         messages = request["messages"]
-        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        turn = json.loads(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
         event = turn["eventId"]
         observed.append(event)
         last = messages[-1]

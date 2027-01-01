@@ -116,7 +116,7 @@ class Probe:
         self.previous = current
         self.rows.append(entry)
         messages = request["messages"]
-        user = next((m for m in messages if m["role"] == "user"), None)
+        user = next((m for m in reversed(messages) if m["role"] == "user"), None)
         if user:
             try:
                 turn = json.loads(user["content"])

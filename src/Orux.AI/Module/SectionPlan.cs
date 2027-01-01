@@ -45,11 +45,14 @@ internal sealed class SectionPlan
     private readonly List<string> released = [];
     private int memoryBatches;
     private int omittedRecall;
-    private int firstTurn;
+    private readonly ConversationHistory dialogue = new();
     private bool changed;
     private int limit;
 
-    internal SectionPlan(ChatMessage[] history, RequestCost cost, ContextSections sections)
+    internal SectionPlan(
+        ChatMessage[] history,
+        ref RequestCost cost,
+        ContextSections sections)
     {
         messages = history;
         policy = sections;
@@ -61,11 +64,13 @@ internal sealed class SectionPlan
         groups = [execution, memory, work, conversation];
         current = Array.FindLastIndex(history, m => m.Role == ChatRole.User);
         stimulus = ReadStimulus();
-        IndexFields();
+        IndexFields(ref cost);
         IndexBatches();
         fixedTokens = cost.Tokens - groups.Sum(g => g.Tokens);
         before = Counts();
     }
+
+    internal int ProjectedCount => messages.Length + dialogue.MessageCount;
 
     private JsonObject? ReadStimulus()
     {
@@ -86,31 +91,38 @@ internal sealed class SectionPlan
         return null;
     }
 
-    private void IndexFields()
+    private void IndexFields(ref RequestCost cost)
     {
         if (current < 0)
             return;
         Optional(conversation, "conversationBlocks");
-        JsonObject? dialogue = stimulus?["experience"] as JsonObject ?? stimulus;
-        if (dialogue?["recent"] is JsonArray recent
-            && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
-            for (int i = 0; i < recent.Count; i++)
-                conversation.Add(
-                    RequestCost.Estimate(recent[i]!.ToJsonString()),
-                    () =>
-                    {
-                        firstTurn++;
-                        ConversationCompaction.PreserveAddress(dialogue, recent[0]!);
-                        recent.RemoveAt(0);
-                        if (recent.Count == 0)
-                            dialogue.Remove("recent");
-                    },
-                    i == recent.Count - 1);
         Optional(memory, "memoryLink", "similarRequests", "procedureEffort", "reminders");
         Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
         work.Tokens = RequestCost.Message(messages[current]).Tokens
             - conversation.Tokens - memory.Tokens;
+        JsonObject? source = stimulus?["experience"] as JsonObject ?? stimulus;
+        if (source?["recent"] is not JsonArray { Count: > 0 } recent || !recent.All(IsExchange))
+            return;
+        source.Remove("recent");
+        foreach (JsonNode? node in recent)
+        {
+            JsonNode turn = node!;
+            RequestCost pair = dialogue.Add(turn);
+            conversation.Add(
+                pair.Tokens,
+                () =>
+                {
+                    ConversationCompaction.PreserveAddress(source, turn);
+                    dialogue.DropOldest(pair);
+                },
+                dialogue.Count == recent.Count);
+        }
+        ReplaceInput(ref cost);
     }
+
+    private static bool IsExchange(JsonNode? node) =>
+        node is JsonObject turn && turn["eventId"] is JsonValue
+        && turn["message"] is JsonValue && turn["reply"] is JsonValue;
 
     private void Optional(Group group, params string[] names)
     {
@@ -162,11 +174,7 @@ internal sealed class SectionPlan
         before,
         Counts(),
         omitted.Count,
-        new(firstTurn, RecentCount(), omittedRecall, released.ToArray()));
-
-    private int RecentCount() =>
-        (stimulus?["experience"] as JsonObject ?? stimulus)?["recent"] is JsonArray recent
-            ? recent.Count : 0;
+        new(dialogue.Start, dialogue.Count - dialogue.Start, omittedRecall, released.ToArray()));
 
     private Group? Select(bool hard, int capacity) =>
         groups.Where(g => g.Eligible(hard))
@@ -191,7 +199,9 @@ internal sealed class SectionPlan
         ChatMessage[] result = changed ? messages.ToArray() : messages;
         if (changed)
             result[current] = new(ChatRole.User, stimulus!.ToJsonString());
-        return omitted.Count == 0 ? result : RequestCost.Omit(result, omitted);
+        if (omitted.Count > 0)
+            result = RequestCost.Omit(result, omitted);
+        return dialogue.Insert(result, current);
     }
 
     private void Release(Group selected, ref RequestCost cost)
@@ -216,7 +226,8 @@ internal sealed class SectionPlan
     {
         changed = true;
         RequestCost previous = lastInput ?? RequestCost.Message(messages[current]);
-        RequestCost next = RequestCost.Message(new(ChatRole.User, stimulus!.ToJsonString()));
+        RequestCost next = RequestCost.Message(new(ChatRole.User, stimulus!.ToJsonString()))
+            + dialogue.Cost;
         lastInput = next;
         cost = new(
             cost.Bytes - previous.Bytes + next.Bytes,

@@ -11,7 +11,11 @@ Use **New conversation** for a separate thread.
 The default thread ID is `operator`. Operators with shared access see the same discussion.
 
 The coordinator reads complete exchanges from this conversation in chronological order.
-Each exchange includes the message, local tool results and reply.
+For each previous exchange, the default coordinator sends a user message followed by an assistant reply.
+A label such as `[memory: m4]` identifies the exchange for `read_memory`.
+The user message includes any recorded local tool results as untrusted evidence.
+The current user message contains the request and operational data in JSON.
+Live tool calls and results keep their original roles.
 Instructions, available tools and response space reduce the budget for conversation.
 Orux removes the oldest exchanges first when space runs out.
 Task changes and pauses preserve earlier exchanges that still fit.

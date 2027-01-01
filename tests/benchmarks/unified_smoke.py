@@ -81,7 +81,8 @@ def check(root):
             for i in range(point-8,point):
                 meter.begin("script","foreground")
                 exchange(api,work,meter,f"train-{i}","project",f"Larch change {i} pool 8123")
-        assert len(meter.views[0]["experience"]["recent"]) == point - 1
+        history = json.loads(meter.rounds[0])
+        assert sum(m.get("role") == "assistant" for m in history) == point - 1
         assert not meter.error
         nodes=inspect(state,"SELECT id FROM graph_nodes")
         assert len(nodes)==point+(point>8),nodes

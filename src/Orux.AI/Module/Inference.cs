@@ -431,9 +431,9 @@ file sealed class RequestContext(
             cost += RequestCost.Message(message);
         if (Sections != null)
         {
-            int count = history.Length;
+            var plan = new SectionPlan(history, ref cost, Sections);
+            int count = plan.ProjectedCount;
             int prior = cost.Bytes;
-            var plan = new SectionPlan(history, cost, Sections);
             int ceiling = Math.Min(
                 inputCap ?? int.MaxValue,
                 contextTokens - outputCap ?? int.MaxValue);

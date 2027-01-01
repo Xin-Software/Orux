@@ -30,6 +30,18 @@ def exercise(state):
     entered, release = Event(), Event()
     prompts, searches = [], []
 
+    def history():
+        messages = [m for m in prompts[-1]["messages"] if m["role"] != "system"]
+        assert messages[-1]["role"] == "user"
+        assert json.loads(messages[-1]["content"]) == views[-1]
+        pairs = list(zip(messages[:-1:2], messages[1:-1:2], strict=True))
+        if pairs:
+            assert "recent" not in views[-1]["experience"]
+        else:
+            assert not views[-1]["experience"].get("recent")
+        assert all(u["role"] == "user" and a["role"] == "assistant" for u, a in pairs)
+        return [(u["content"], a["content"]) for u, a in pairs]
+
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "tool":
@@ -67,6 +79,8 @@ def exercise(state):
         for i in range(24):
             text = f"Ticket {i} " + "record the previous release value " * 58
             assert send(api, f"seed-{i}", "work", text)["reply"] == "OK"
+            if i == 1:
+                assert history() == [("[memory: m1]\n" + views[0]["message"], "OK")]
             assert "memoryIndex" not in views[-1]["experience"]
             assert not set(views[-1]).intersection({
                 "previous", "attention", "attentionSignals", "discoveries", "subjectHint",
@@ -78,30 +92,27 @@ def exercise(state):
         assert "similarRequests" not in instructions and "Predict" not in instructions
     with start(32768) as api:
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
-        recent = views[-1]["experience"]["recent"]
-        assert [t["eventId"] for t in recent] == [f"seed-{i}" for i in range(24)]
-        assert recent[0]["memoryId"] == "m1"
+        assert history() == [(f"[memory: m{i+1}]\n" + views[i]["message"], "OK")
+                             for i in range(24)]
         assert views[2]["experience"]["transition"] == dict(reason="completed", eventId="seed-2")
-        assert recent[1]["message"].startswith("Ticket 1 ")
-        assert all(t["reply"] == "OK" and "tools" in t for t in recent)
         assert len(views) == 25
     with start(32768, ORUX_REQUEST_BYTES="24576") as api:
         assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
         context = views[-1]["experience"]
         summary = context["compacted"]
         assert summary["count"] > 8 and len(summary["memories"]) == 8
-        assert summary["count"] + len(context["recent"]) == 25, summary
-        assert context["recent"][-1]["eventId"] == "resume"
+        assert summary["count"] + len(history()) == 25, summary
+        assert history()[-1] == ("[memory: m25]\nContinue", "OK")
     with start(4096) as api:
         assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
         context = views[-1]["experience"]
         summary = context["compacted"]
-        assert summary["count"] + len(context.get("recent", [])) == 26
+        assert summary["count"] + len(history()) == 26
         assert summary["pressure"] and summary["last"]["id"] == pages[0]["id"]
         assert "Ticket" in pages[0]["source"]
     with start(32768) as api:
         assert send(api, "reset", "other", "Find a previous Ticket")["reply"] == "OK"
-        assert not views[-1]["experience"]["recent"]
+        assert not history()
         assert "memoryIndex" not in views[-1]["experience"]
         assert searches and searches[0]["id"].startswith("m")
 
@@ -120,8 +131,9 @@ def exercise(state):
         if not api("brain/status")["enabled"]:
             api("brain/activate", workflow="orux-brain", version=setup["version"])
         assert send(api, "continue", "work", "Resume safely")["reply"] == "OK"
-        events = [t["eventId"] for t in views[-1]["experience"]["recent"]]
-        assert "interrupt" not in events and events[-1] == "read"
+        messages = [text for text, _ in history()]
+        assert all("Interrupted work" not in text for text in messages)
+        assert messages[-1].endswith("Check previous work")
         assert sum(v.get("eventId") == "interrupt" for v in views) == 1
 
 
