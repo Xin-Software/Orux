@@ -5,6 +5,7 @@ using System.Text;
 namespace Orux.Application.Accounting;
 
 internal sealed class RecallTracking(
+    IGraphStore graph,
     IInvocationReader invocationData,
     IUsageStore usageData)
 {
@@ -17,6 +18,17 @@ internal sealed class RecallTracking(
         if (prompt == null)
             return;
         string root = invocationData.BudgetRoot(run);
+        if (DiscoveryEvents.Navigation && root == run)
+        {
+            Dictionary<string, string> results = [];
+            foreach (PromptPart part in prompt)
+            {
+                if (InvocationRun(part) is { } origin && part.Data is { } data
+                    && ToolValue(data) is { } value)
+                    results[origin] = RecallDigest(value);
+            }
+            graph.Present(root, results);
+        }
         if (!usageData.HasRecallReceipts(root))
             return;
         foreach (PromptPart part in prompt)

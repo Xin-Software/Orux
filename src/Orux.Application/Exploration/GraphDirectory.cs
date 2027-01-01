@@ -78,7 +78,7 @@ internal static class GraphDirectory
         store.Save(new(id, 1, now, now, false, [sequence], body));
         if (!DiscoveryEvents.Navigation)
             return;
-        foreach (string key in store.Reads(run).Keys)
+        foreach (string key in store.Consulted(run))
         {
             if (store.Find(key, sequence) is { } target && target.Id != id)
                 store.Connect(new(id, target.Id, "consultation", "consulted during work"));

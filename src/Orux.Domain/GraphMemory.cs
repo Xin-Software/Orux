@@ -7,10 +7,15 @@ public sealed record MemoryArc(string Id, string Description);
 public sealed record MemoryRelationship(string Source, string Target, string Kind, string Label)
 {
     /// <summary>Checks endpoints and separates evidence lineage from model associations.</summary>
-    public bool Valid() =>
-        !string.IsNullOrWhiteSpace(Source) && !string.IsNullOrWhiteSpace(Target)
-        && Source != Target && Kind is "semantic" or "consultation" or "provenance"
-        && !string.IsNullOrWhiteSpace(Label) && Label.Length <= 240 && !Label.Contains('\0');
+    public bool Valid()
+    {
+        if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Target)
+            || Source == Target)
+            return false;
+        if (Kind is not ("semantic" or "consultation" or "provenance"))
+            return false;
+        return !string.IsNullOrWhiteSpace(Label) && Label.Length <= 240 && !Label.Contains('\0');
+    }
 }
 
 /// <summary>Contains the model-authored part of a memory.</summary>

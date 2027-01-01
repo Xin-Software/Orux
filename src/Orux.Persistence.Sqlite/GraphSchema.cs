@@ -29,6 +29,10 @@ internal sealed partial class SchemaInitialization
         CREATE TABLE IF NOT EXISTS graph_access(
             run TEXT REFERENCES runs(id), operation TEXT, method TEXT, matches INTEGER,
             PRIMARY KEY(run,operation));
+        CREATE TABLE IF NOT EXISTS graph_bodies(
+            run TEXT REFERENCES runs(id), operation TEXT, digest TEXT, id TEXT, revision INTEGER,
+            present INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(run,operation,id));
         CREATE TEMP VIEW graph_visible AS
             SELECT n.rowid AS num,n.id,v.data FROM graph_nodes n
             JOIN graph_versions v USING(id,revision) WHERE n.redirect IS NULL

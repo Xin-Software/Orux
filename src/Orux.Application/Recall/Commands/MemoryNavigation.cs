@@ -4,6 +4,7 @@ namespace Orux.Application.Recall.Commands;
 
 internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceiling)
 {
+    private readonly List<GraphMemory> delivered = [];
     private readonly Dictionary<string, long> seen = graph.Reads(run);
 
     internal string Execute(GraphOperationCommand command, JsonElement input, int limit)
@@ -15,7 +16,11 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
             "read_memory" => Read(input, command.Operation),
             _ => throw new ApiError(422, "invalid_memory"),
         };
-        return JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
+        string text = JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
+        string digest = RecallTracking.RecallDigest(text);
+        foreach (GraphMemory node in delivered)
+            graph.Track(run, command.Operation, digest, node);
+        return text;
     }
 
     private bool Directory(JsonElement input)
@@ -75,7 +80,7 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
         List<string> previous = [];
         foreach (GraphMemory node in nodes)
         {
-            if (!refresh && seen.GetValueOrDefault(node.Id) == node.Revision)
+            if (!refresh && graph.Present(run, node))
                 previous.Add(node.Id);
             else
                 fresh.Add(node);
@@ -97,6 +102,7 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
 
     private object Document(GraphMemory node)
     {
+        delivered.Add(node);
         List<object> links = [];
         HashSet<string> emitted = [node.Id];
         foreach (MemoryRelationship edge in graph.Neighbours(node.Id, ceiling))

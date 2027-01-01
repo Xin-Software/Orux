@@ -68,6 +68,36 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         "SELECT EXISTS(SELECT 1 FROM graph_known WHERE run=@run AND id=@id)",
         new { run, id }) != 0;
 
+    public void Track(string run, string operation, string digest, GraphMemory node) => db.Execute(
+        """
+        INSERT OR IGNORE INTO graph_bodies(run,operation,digest,id,revision)
+        VALUES(@run,@operation,@digest,@Id,@Revision)
+        """,
+        new { run, operation, digest, node.Id, node.Revision });
+
+    public void Present(string run, IReadOnlyDictionary<string, string> results)
+    {
+        db.Execute("UPDATE graph_bodies SET present=0 WHERE run=@run", new { run });
+        foreach ((string operation, string digest) in results)
+            db.Execute(
+                """
+                UPDATE graph_bodies SET present=1, delivered=1
+                WHERE run=@run AND operation=@operation AND digest=@digest
+                """,
+                new { run, operation, digest });
+    }
+
+    public bool Present(string run, GraphMemory node) => db.Scalar<long>(
+        """
+        SELECT EXISTS(SELECT 1 FROM graph_bodies
+            WHERE run=@run AND id=@Id AND revision=@Revision AND present=1)
+        """,
+        new { run, node.Id, node.Revision }) != 0;
+
+    public List<string> Consulted(string run) => db.Query<string>(
+        "SELECT DISTINCT id FROM graph_bodies WHERE run=@run AND delivered=1",
+        new { run }).ToList();
+
     public void Access(string run, string operation, string method, int matches) => db.Execute(
         "INSERT OR IGNORE INTO graph_access VALUES(@run,@operation,@method,@matches)",
         new { run, operation, method, matches });
