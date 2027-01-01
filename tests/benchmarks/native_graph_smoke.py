@@ -1,0 +1,78 @@
+"""Check graph access, prompt receipts, explicit retention and redirects across Host restarts."""
+import json
+from pathlib import Path
+import tempfile
+
+from unified_smoke import Writer, call, exchange, inspect, service, ROLE
+
+
+class TestReader(Writer):
+    script = None
+
+    def run(self,request):
+        if not self.script:
+            return super().run(request)
+        self.usage.append({})
+        last = request["messages"][-1]
+        if last["role"]=="user":
+            view = json.loads(last["content"])
+            self.views.append(view)
+            assert view["stage"]=="operator"
+            self.results = []
+        else:
+            self.results.append(json.loads(json.loads(last["content"])["value"]))
+        index = len(self.results)
+        if index==len(self.script):
+            return dict(role="assistant",content="OK")
+        name,args = self.script[index]
+        assert name in {t["function"]["name"] for t in request["tools"]}
+        action = call(name,**args)
+        action["tool_calls"][0]["id"] += str(index)
+        return action
+
+
+def check(root):
+    state = root/"state"
+    meter = TestReader(False)
+
+    def ask(event,text,script=None,fresh=False):
+        meter.begin("script","foreground")
+        meter.script = script
+        with service(root,"host",meter,fresh,template=None,role=ROLE,window=32768,
+                     index_policy="native-graph") as (api,work):
+            assert exchange(api,work,meter,event,event,text)=="OK"
+        return meter.results if script else None
+
+    def read(*ids,**kwargs):
+        return "read_memory",dict(ids=list(ids),**kwargs)
+
+    def search(query,**kwargs):
+        return "search_memory",dict(query=query,**kwargs)
+
+    for i in range(5):
+        ask(f"seed-{i}",f"Aspen historical installation {i}",fresh=i==0)
+    data = ask("use","Aspen",[
+        read("m1"),search("emptyunmatched"),search("Aspen"),search("Aspen",cursor=3),
+        read("m1","m2"),read("m1"),read("m1",refresh=True),
+        ("remember",dict(finding="Use Canary",scope="Delivery",uncertainty="Confirmed",sources=["m1"]))])
+    assert data[0].get("error")=="use_known_memory_ids",data
+    assert data[1]["cards"]==[] and data[2]["nextCursor"]==3 and len(data[3]["cards"])==2
+    assert len(data[4]["documents"])==2 and data[5]["alreadyInContext"]==["m1"],data
+    assert data[6]["documents"][0]["id"]=="m1" and data[7]["persisted"]
+    saved = data[7]["id"]
+    assert inspect(state,"SELECT count(*) FROM graph_access WHERE method='search_memory' AND matches=0")==[(1,)]
+    assert inspect(state,"SELECT count(*) FROM graph_edges WHERE kind='consultation'")==[(2,)]
+    assert inspect(state,"SELECT json_extract(data,'$.Protected') FROM graph_versions WHERE id=?",(saved,))==[(1,)]
+    data = ask("direction","Canary",[read(saved),read("m1")])
+    assert data[0]["documents"][0]["links"][0]["direction"]=="out"
+    links = data[1]["documents"][0]["links"]
+    assert {e["kind"] for e in links if e["direction"]=="in"}=={"provenance","consultation"}
+    inspect(state,"INSERT INTO dialogue_exclusions VALUES('seed-0')")
+    data = ask("hidden","Canary",[search("Canary"),read(saved)])
+    assert not data[0]["cards"] and "error" in data[1]
+    assert not inspect(state,"PRAGMA foreign_key_check")
+
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        check(Path(folder))
