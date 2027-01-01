@@ -75,7 +75,7 @@ class Scenario:
             raw = messages[-1]["content"]
             result = json.loads(raw) if raw.startswith("{") else {"exitCode": -1, "stdout": raw}
             self.results[messages[-1]["tool_call_id"]] = result
-            return dict(role="assistant", content="Observed " + result["stdout"].strip())
+            return dict(role="assistant", content=("Observed " + result["stdout"].strip()).rstrip())
         text = messages[-1]["content"]
         if text.startswith("{"):
             turn = json.loads(text)
@@ -102,7 +102,7 @@ class Scenario:
         assert event in self.results, (item, self.offered)
         result = self.results[event]
         assert result["exitCode"] == 0, result
-        assert item["reply"] == "Observed " + result["stdout"].strip()
+        assert item["reply"] == ("Observed " + result["stdout"].strip()).rstrip(), item
         assert api("brain/send", **message)["runId"] == item["runId"]
         receipts = api("execution/tools", executionId=item["runId"])["items"]
         receipt, = [r for r in receipts if r["tool"] == "shell"]

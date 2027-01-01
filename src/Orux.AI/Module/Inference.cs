@@ -638,6 +638,9 @@ internal sealed class FixtureClient : IChatClient
         bool text = fields.TryGetProperty("input", out JsonElement input)
             && input.TryGetProperty("type", out JsonElement type)
             && type.ValueKind == JsonValueKind.String && type.ValueEquals("string");
+        // A plain operator request does not supply arguments for a structured tool.
+        if (!text && last.Text?.TrimStart().StartsWith('{') != true)
+            return new(ChatRole.Assistant, "fixture: " + last.Text);
         Dictionary<string, object?> arguments = text
             ? new Dictionary<string, object?> { ["input"] = last.Text }
             : JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!;
