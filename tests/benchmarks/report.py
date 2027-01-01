@@ -7,12 +7,12 @@ from math import comb
 from pathlib import Path
 from statistics import mean
 
-from gym_run import ARMS, MODELS, FAMILIES, PROFILES
+from benchmark_spec import ARMS, FAMILIES, GYM_ARMS, MODELS, PROFILES
 
 
 def collect(lines, profile, families=FAMILIES, arms=ARMS, models=MODELS):
-    seed, size, repeats = PROFILES[profile]
-    expected = set(product(models, arms, families, range(size), range(repeats)))
+    spec = PROFILES[profile]
+    expected = set(product(models, arms, families, range(spec.size), range(spec.repeats)))
     hashes = {}
     policies = set()
     results = {}
@@ -21,7 +21,7 @@ def collect(lines, profile, families=FAMILIES, arms=ARMS, models=MODELS):
             continue
         row = json.loads(line[7:])
         key = tuple(row[k] for k in ("model", "arm", "family", "index", "repeat"))
-        if key not in expected or row["profile"] != profile or row["seed"] != seed or not row["live"]:
+        if key not in expected or row["profile"] != profile or row["seed"] != spec.seed or not row["live"]:
             raise ValueError(f"Unexpected or duplicate trial {key}")
         if (not 0 <= row["score"] <= 1 or row["calls"] < 1 or row["tokens"] < 1
                 or row.get("transport") != "responses"):
@@ -80,7 +80,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("logs", nargs="+", type=Path)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
-    parser.add_argument("--arms", nargs="+", choices=(*ARMS, "managed"), default=ARMS)
+    parser.add_argument("--arms", nargs="+", choices=GYM_ARMS, default=ARMS)
     parser.add_argument("--reference", choices=("managed", "direct"))
     parser.add_argument("--by-family", action="store_true")
     args = parser.parse_args()

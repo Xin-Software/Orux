@@ -2,7 +2,8 @@
 
 See the [benchmark records](../../benchmarks/README.md) for the dev baseline and comparisons.
 
-Use Python 3.12 on Linux. Build the AI host with the SDK from the repository root.
+Use Python 3.12 on Linux. You can run `report.py` on saved logs with the Python standard library alone.
+To run new trials, build the AI host with the SDK from the repository root.
 Initialise the Xin.Libs submodule before the build.
 
 ```sh

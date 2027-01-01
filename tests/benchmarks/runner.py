@@ -8,6 +8,11 @@ import sys
 import tempfile
 import time
 
+if __package__:
+    from .benchmark_spec import ARMS, MODELS
+else:
+    from benchmark_spec import ARMS, MODELS
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain_evaluation import response
 from brain_profile_evaluation import MODEL, response_inputs, response_answer
@@ -15,8 +20,6 @@ from delayed_learning import drain
 from learning_loop import service
 from responses_probe import forward
 
-ARMS = ("direct", "review", "fresh", "persistent", "discovery", "sequential")
-MODELS = ("gpt-6-luna", "gpt-6-sol")
 ROLE = "Solve the supplied problem. Use no external tools. Follow the required answer format."
 INTERNAL = {"recall", "remember", "reflect", "evaluate", "predict", "encode", "define",
             "compact", "retire", "investigate", "explore", "consolidate", "attend"}

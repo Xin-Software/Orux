@@ -5,17 +5,14 @@ import hashlib
 import math
 import time
 import reasoning_gym
+from benchmark_spec import ARMS, FAMILIES, GYM_ARMS, MODELS, PROFILES
 from managed import managed
-from runner import ARMS, MODELS, ask, configure, emit, session
-
-FAMILIES = ("course_schedule", "shortest_path", "knights_knaves", "zebra_puzzles",
-            "calendar_arithmetic", "rotten_oranges", "color_cube_rotation", "basic_arithmetic")
-PROFILES = {"quick": (454, 3, 1), "full": (1454, 25, 1), "qualification": (2454, 50, 3)}
+from runner import ask, configure, emit, session
 
 
 def cases(family, profile):
-    seed, size, _ = PROFILES[profile]
-    dataset = reasoning_gym.create_dataset(family, seed=seed, size=size)
+    spec = PROFILES[profile]
+    dataset = reasoning_gym.create_dataset(family, seed=spec.seed, size=spec.size)
     for index, entry in enumerate(dataset):
         if dataset.score_answer(entry["answer"], entry) != 1:
             raise ValueError(f"Invalid reference for {family} {index}")
@@ -41,7 +38,7 @@ def run(args, family, arm, repeat):
             if index < args.start or (args.stop is not None and index >= args.stop):
                 continue
             row = dict(model=args.model, family=family, arm=arm, index=index, repeat=repeat,
-                       profile=args.profile, live=args.live, seed=PROFILES[args.profile][0])
+                       profile=args.profile, live=args.live, seed=PROFILES[args.profile].seed)
             prompt = entry["question"] + "\nReturn only the answer in the requested format."
             with ExitStack() as single:
                 if arm == "fresh":
@@ -65,19 +62,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--family", choices=FAMILIES, nargs="+", default=FAMILIES)
-    parser.add_argument("--arm", choices=(*ARMS, "managed"), nargs="+", default=ARMS)
+    parser.add_argument("--arm", choices=GYM_ARMS, nargs="+", default=ARMS)
     parser.add_argument("--profile", choices=PROFILES, default="quick")
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--stop", type=int)
     parser.add_argument("--live", action="store_true")
     args = parser.parse_args()
-    size = PROFILES[args.profile][1]
+    size = PROFILES[args.profile].size
     if not 0 <= args.start < (args.stop if args.stop is not None else size) <= size:
         parser.error("Invalid question range.")
     if args.start and set(args.arm) - {"direct", "fresh", "review", "managed"}:
         parser.error("Replay each stateful sequence from the beginning.")
     configure(args)
     for family in args.family:
-        for repeat in range(PROFILES[args.profile][2]):
+        for repeat in range(PROFILES[args.profile].repeats):
             for arm in args.arm:
                 run(args, family, arm, repeat)
