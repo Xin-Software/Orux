@@ -18,7 +18,7 @@ from responses_probe import forward
 ARMS = ("direct", "review", "fresh", "persistent", "discovery")
 MODELS = ("gpt-6-luna", "gpt-6-sol")
 ROLE = "Solve the supplied problem. Use no external tools. Follow the required answer format."
-INTERNAL = {"read_memory", "search_memory", "remember", "progress", "task", "recall", "encode"}
+INTERNAL = {"read_memory", "search_memory", "memory_tree", "remember", "progress", "task", "recall", "encode"}
 
 
 def automatic_response(body):

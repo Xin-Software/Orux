@@ -32,7 +32,7 @@ internal sealed class GraphOperationHandler(
         if (input.RootElement.ValueKind != JsonValueKind.Object)
             throw new ApiError(422, "invalid_memory");
         if (!worker
-            && message.Method is "directory" or "search_memory" or "read_memory")
+            && message.Method is "directory" or "search_memory" or "read_memory" or "memory_tree")
         {
             var navigation = new MemoryNavigation(graph, conversations, message.Run, ceiling);
             return Result<string>.Success(navigation.Execute(

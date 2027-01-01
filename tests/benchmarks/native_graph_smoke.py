@@ -84,6 +84,75 @@ def check(root):
     assert not inspect(state,"PRAGMA foreign_key_check")
 
 
+def tree(root):
+    state = root / "state"
+    meter = TestReader(False)
+
+    def view(depth):
+        return "memory_tree", dict(id="m1", maxDepth=depth)
+
+    def ask(event, script):
+        meter.begin("script", "foreground")
+        meter.script = script
+        with service(root, "host", meter, False, role=ROLE, window=32768) as (api, work):
+            assert exchange(api, work, meter, event, event, "Inspect links") == "OK"
+        return meter.results
+
+    with service(root, "host", meter, True, role=ROLE, window=32768) as (api, work):
+        for i in range(1, 19):
+            meter.begin("script", "foreground")
+            text = "Larch" if i == 1 else f"Record {i}"
+            assert exchange(api, work, meter, f"seed-{i}", "seed", text) == "OK"
+
+    # Two paths to m4, a cycle, and a hidden branch.
+    inspect(state, """INSERT INTO graph_edges VALUES
+        ('m1','m2','semantic','uses'),('m3','m1','consultation','consulted'),
+        ('m2','m4','semantic','uses'),('m3','m4','semantic','uses'),
+        ('m4','m5','semantic','uses'),('m1','m6','semantic','hidden')""")
+    inspect(state, "INSERT INTO dialogue_exclusions VALUES('seed-6')")
+    search = "search_memory", dict(query="Larch")
+    unknown, _, zero, one, two, full, read = ask("walk", [
+        view(1), search, view(0), view(1), view(2), view(4), ("read_memory", dict(ids=["m4"]))])
+    assert unknown["error"] == "use_known_memory_ids"
+    assert [n["id"] for n in zero["nodes"]] == ["m1"]
+    assert [n["id"] for n in one["nodes"]] == ["m1", "m2", "m3"]
+    assert [n["direction"] for n in one["nodes"][1:]] == ["out", "in"]
+    assert one["nodes"][1]["relationship"] == "uses"
+    assert [n["id"] for n in two["nodes"]] == ["m1", "m2", "m3", "m4"]
+    assert two["nodes"][-1]["parentId"] == "m2" and two["nodes"][-1]["depth"] == 2
+    assert [n["id"] for n in full["nodes"]] == ["m1", "m2", "m3", "m4", "m5"]
+    assert full["nextCursor"] is None
+    assert all(n["title"] and "description" in n and "content" not in n for n in full["nodes"])
+    assert read["documents"][0]["id"] == "m4"
+    assert inspect(state, "SELECT id FROM graph_reads") == [("m4",)]
+    continuation = "memory_tree", dict(id="m1", maxDepth=2, cursor=3)
+    _, branch, parent = ask("continue", [search, continuation, ("read_memory", dict(ids=["m2"]))])
+    assert branch["nodes"][0]["parentId"] == "m2"
+    assert parent["documents"][0]["id"] == "m2"
+    inspect(state, """INSERT OR IGNORE INTO graph_edges
+        SELECT 'm1', id, 'semantic', 'related' FROM graph_nodes WHERE id <> 'm1'""")
+    _, wide = ask("wide", [search, view(1)])
+    assert len(wide["nodes"]) == 19 and wide["nextCursor"] is None
+    assert "m6" not in {node["id"] for node in wide["nodes"]}
+
+    # Cross both a SQLite neighbour page and the tool byte budget.
+    inspect(state, """WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<72)
+        INSERT INTO graph_nodes(id,revision,created) SELECT 'branch-'||i,1,1 FROM n""")
+    inspect(state, """INSERT INTO graph_versions
+        SELECT n.id,1,json_set(v.data,'$.Id',n.id,'$.Body.Description',?)
+        FROM graph_nodes n JOIN graph_versions v ON v.id='m2' WHERE n.id LIKE 'branch-%'""",
+        ("detail " * 73,))
+    inspect(state, """INSERT INTO graph_edges SELECT 'm1',id,'semantic',?
+        FROM graph_nodes WHERE id LIKE 'branch-%'""", ("related " * 29,))
+    _, first = ask("page-one", [search, view(1)])
+    assert first["nextCursor"] == len(first["nodes"])
+    more = "memory_tree", dict(id="m1", maxDepth=1, cursor=first["nextCursor"])
+    _, last = ask("page-two", [search, more])
+    nodes = first["nodes"] + last["nodes"]
+    assert last["nextCursor"] is None and len(nodes) == 91
+    assert len({n["id"] for n in nodes}) == len(nodes)
+
+
 def maintenance(root):
     # Exercise the existing window writer on native storage and reopen between transactions.
     meter = Writer(False)
@@ -134,6 +203,8 @@ def retention(root):
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as folder:
         check(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        tree(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         maintenance(Path(folder))
     with tempfile.TemporaryDirectory() as folder:

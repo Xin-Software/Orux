@@ -45,17 +45,32 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             new { terms, ceiling, limit, offset }).Select(Parse).ToList();
     }
 
+    private const string VisibleEdges = """
+        FROM graph_edges e JOIN graph_visible v
+        ON v.id=CASE WHEN e.source=@id THEN e.target ELSE e.source END
+        WHERE (e.source=@id OR e.target=@id)
+        AND NOT EXISTS(SELECT 1 FROM json_each(v.data,'$.Sources') WHERE value>@ceiling)
+        ORDER BY e.source=@id DESC,e.rowid
+        """;
+
     public List<MemoryRelationship> Neighbours(string id, long ceiling) =>
         db.Query<MemoryRelationship>(
-            """
+            $"""
             SELECT e.source AS Source,e.target AS Target,e.kind AS Kind,e.label AS Label
-            FROM graph_edges e JOIN graph_visible v
-            ON v.id=CASE WHEN e.source=@id THEN e.target ELSE e.source END
-            WHERE (e.source=@id OR e.target=@id)
-            AND NOT EXISTS(SELECT 1 FROM json_each(v.data,'$.Sources') WHERE value>@ceiling)
-            ORDER BY e.source=@id DESC,e.rowid LIMIT 64
+            {VisibleEdges} LIMIT 64
             """,
             new { id, ceiling }).ToList();
+
+    public IEnumerable<MemoryNeighbour> NeighbourSummaries(string id, long ceiling) =>
+        db.Stream<MemoryNeighbour>(
+            $"""
+            SELECT v.id AS Id,json_extract(v.data,'$.Body.Title') AS Title,
+                json_extract(v.data,'$.Body.Description') AS Description,
+                CASE WHEN e.source=@id THEN 'out' ELSE 'in' END AS Direction,
+                e.kind AS Kind,e.label AS Relationship
+            {VisibleEdges}
+            """,
+            new { id, ceiling });
 
     public void Connect(MemoryRelationship edge)
     {

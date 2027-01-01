@@ -9,7 +9,7 @@ namespace Orux.AI;
 internal sealed class SectionPlan
 {
     private static readonly HashSet<string> MemoryTools =
-        ["recall", "investigate", "explore", "search_memory", "read_memory"];
+        ["recall", "investigate", "explore", "search_memory", "read_memory", "memory_tree"];
 
     private sealed record Candidate(int Tokens, Action Release, bool Protected = false);
 

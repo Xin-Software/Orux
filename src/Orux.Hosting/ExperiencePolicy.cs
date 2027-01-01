@@ -9,7 +9,7 @@ internal static class ExperiencePolicy
     internal static bool GraphTool(string method) =>
         method switch
         {
-            "read_memory" or "search_memory" or "retrieveGraph" => true,
+            "read_memory" or "search_memory" or "memory_tree" or "retrieveGraph" => true,
             "remember" or "encode" => true,
             _ => false,
         };

@@ -96,7 +96,7 @@ def exercise(state):
                 "similarRequests", "predictions", "opportunities", "reminders", "semanticComplete",
             })
         tools = {tool["function"]["name"] for tool in prompts[0]["tools"]}
-        assert tools == {"read_memory", "search_memory", "progress", "task"}, tools
+        assert tools == {"read_memory", "search_memory", "memory_tree", "progress", "task"}, tools
         instructions = str(prompts[0]["messages"][:-1])
         assert "similarRequests" not in instructions and "Predict" not in instructions
     with start(32768) as api:

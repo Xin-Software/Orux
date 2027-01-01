@@ -35,6 +35,28 @@ This works even when Discovery is off.
 The default coordinator no longer offers `remember`. Existing published workflows keep their tools until you activate a new revision.
 Zero for either setting disables graph access. Explicit routes restrict dialogue to the selected route.
 
+### View related memories
+
+Use `memory_tree` to inspect summaries around a known ID without opening each memory.
+For example, this request follows links up to two steps from `m4`.
+
+```json
+{"id":"m4","maxDepth":2}
+```
+
+The root has depth zero. Choose a maximum depth from zero to four.
+Orux follows visible links in both directions and lists nearer memories first.
+The JSON `nodes` array gives each memory's ID, title, description, depth and parent ID.
+Each child includes the relationship label, kind and direction relative to its parent.
+An `in` link points from the child to the parent.
+When paths overlap, the first shortest path determines the parent. Each memory appears once.
+
+The tool limits pages by encoded size. It has no fixed memory count.
+If `nextCursor` has a value, repeat the same request with that value in `cursor`.
+The graph can change between calls.
+Use any returned ID directly with `read_memory` for details.
+Viewing a summary does not count as reading the full memory.
+
 ## Edit the strategies
 
 [Brain setup](operations.md#set-up-the-brain) supplies one editable brain.
@@ -93,7 +115,7 @@ Changing a model profile changes its revision. Review affected workflow pins bef
 Orux deducts fixed instructions and tools before applying the shares. Sections can borrow unused space.
 A healthy request retains the original messages. Under pressure, Orux first considers sections above their share.
 It can release whole older dialogue pairs, optional cues and complete tool batches.
-Memory-only batches contain Recall, Investigate or Explore calls. Mixed batches stay together under execution.
+Memory-only batches contain `read_memory`, `search_memory`, `memory_tree`, Recall, Investigate or Explore calls. Mixed batches stay together under execution.
 Orux preserves the newest dialogue pair at the preferred size. A hard limit can remove that pair.
 The current request and latest tool batch can exceed the preference.
 Orux rejects input that still exceeds a hard limit after reduction and output reservation.
@@ -134,6 +156,7 @@ Use these read-only previews to compare installed definitions with supplied defi
 ```sh
 python3 clients/orux.py brain/template '{"capability":"read_memory"}'
 python3 clients/orux.py brain/template '{"capability":"search_memory"}'
+python3 clients/orux.py brain/template '{"capability":"memory_tree"}'
 python3 clients/orux.py brain/template '{"capability":"remember"}'
 python3 clients/orux.py brain/template '{"capability":"task"}'
 python3 clients/orux.py brain/template '{"capability":"progress"}'

@@ -102,6 +102,7 @@
       "tools": [
         "read_memory",
         "search_memory",
+        "memory_tree",
         "task",
         "progress"
       ],

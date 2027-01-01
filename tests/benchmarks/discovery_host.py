@@ -17,7 +17,7 @@ from delayed_learning import drain
 
 class Probe(Native):
     def run(self, request):
-        allowed = {"read_memory", "search_memory", "shell"}
+        allowed = {"read_memory", "search_memory", "memory_tree", "shell"}
         if self.phase == "discovery":
             allowed = {"recall", "encode"}
             if len(self.usage) >= 120:

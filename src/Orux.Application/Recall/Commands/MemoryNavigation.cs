@@ -17,6 +17,7 @@ internal sealed class MemoryNavigation(
         {
             "directory" => Directory(input),
             "search_memory" => Search(input, command.Operation, Math.Min(limit, 3)),
+            "memory_tree" => Tree(input, command.Operation),
             "read_memory" => Read(input, command.Operation),
             _ => throw new ApiError(422, "invalid_memory"),
         };
@@ -138,6 +139,85 @@ internal sealed class MemoryNavigation(
             && graph.Known(run, id) && graph.Find(id, ceiling) is { } node)
             return node;
         throw new ApiError(422, "use_known_memory_ids");
+    }
+
+    private object Tree(JsonElement input, string operation)
+    {
+        long depth = Fields.Number(input, "maxDepth", -1);
+        long cursor = Fields.Number(input, "cursor", 0);
+        if (depth is < 0 or > 4 || cursor > int.MaxValue
+            || !input.TryGetProperty("id", out JsonElement id))
+            throw new ApiError(422, "invalid_memory_tree");
+        GraphMemory root = Resolve(id);
+        List<Branch> nodes = [];
+        long? nextCursor = null;
+        // Leave room for instructions and dialogue. The workflow carries the JSON as a string.
+        int remaining = Math.Min(Capacity.Current.ToolBytes, Capacity.Current.RequestBytes / 2);
+        string envelope = JsonSerializer.Serialize(new { nodes, nextCursor = long.MaxValue });
+        remaining -= Capacity.SerializedSize(envelope);
+        foreach (Branch entry in Traverse(root, depth).Skip((int)cursor))
+        {
+            string json = JsonSerializer.Serialize(entry, JsonSerializerOptions.Web);
+            // Replace two string delimiters with one array separator.
+            remaining -= Capacity.SerializedSize(json) - 1;
+            if (remaining < 0)
+            {
+                if (nodes.Count == 0)
+                    throw new ApiError(422, "memory_summary_too_large");
+                nextCursor = cursor + nodes.Count;
+                break;
+            }
+            nodes.Add(entry);
+        }
+        HashSet<string> addresses = [];
+        foreach (Branch node in nodes)
+        {
+            addresses.Add(node.Id);
+            if (node.ParentId != null)
+                addresses.Add(node.ParentId);
+        }
+        graph.ExposeRecent(run, [.. addresses]);
+        graph.Access(run, operation, "memory_tree", nodes.Count);
+        return new { nodes, nextCursor };
+    }
+
+    private sealed record Branch(
+        string Id,
+        string Title,
+        string Description,
+        int Depth,
+        string? ParentId = null,
+        string? Direction = null,
+        string? Kind = null,
+        string? Relationship = null);
+
+    // Breadth-first traversal gives each visible memory its shortest distance from the root.
+    private IEnumerable<Branch> Traverse(GraphMemory root, long maxDepth)
+    {
+        HashSet<string> emitted = [root.Id];
+        yield return new(root.Id, root.Body.Title, root.Body.Description, 0);
+        var queue = new Queue<(string Id, int Depth)>();
+        queue.Enqueue((root.Id, 0));
+        while (queue.TryDequeue(out (string Id, int Depth) parent))
+        {
+            if (parent.Depth >= maxDepth)
+                yield break;
+            foreach (MemoryNeighbour child in graph.NeighbourSummaries(parent.Id, ceiling))
+            {
+                if (!emitted.Add(child.Id))
+                    continue;
+                yield return new(
+                    child.Id,
+                    child.Title,
+                    child.Description,
+                    parent.Depth + 1,
+                    parent.Id,
+                    child.Direction,
+                    child.Kind,
+                    child.Relationship);
+                queue.Enqueue((child.Id, parent.Depth + 1));
+            }
+        }
     }
 
     private object Document(GraphMemory node)

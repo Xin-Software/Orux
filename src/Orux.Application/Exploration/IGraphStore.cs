@@ -1,5 +1,14 @@
 namespace Orux.Application.Exploration;
 
+/// <summary>Describes a visible neighbour without loading its full memory.</summary>
+public sealed record MemoryNeighbour(
+    string Id,
+    string Title,
+    string Description,
+    string Direction,
+    string Kind,
+    string Relationship);
+
 /// <summary>Reads the local memory graph within an exchange boundary.</summary>
 public interface IGraphReader
 {
@@ -11,6 +20,9 @@ public interface IGraphReader
 
     /// <summary>Returns neighbours visible at this boundary.</summary>
     List<MemoryRelationship> Neighbours(string id, long ceiling);
+
+    /// <summary>Streams summaries across all visible links in both directions.</summary>
+    IEnumerable<MemoryNeighbour> NeighbourSummaries(string id, long ceiling);
 
     /// <summary>Checks whether this activation received the address.</summary>
     bool Known(string run, string id);
@@ -37,7 +49,7 @@ public interface IGraphStore : IGraphReader
     /// <summary>Records a preview without granting a revision receipt.</summary>
     void Expose(string run, string id);
 
-    /// <summary>Registers the eligible exchange addresses supplied in immediate history.</summary>
+    /// <summary>Registers eligible addresses from immediate history or graph previews.</summary>
     void ExposeRecent(string run, string[] addresses);
 
     /// <summary>Tracks bodies by the digest of their tool result.</summary>
