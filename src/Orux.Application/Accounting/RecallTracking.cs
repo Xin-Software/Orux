@@ -19,16 +19,7 @@ internal sealed class RecallTracking(
             return;
         string root = invocationData.BudgetRoot(run);
         if (DiscoveryEvents.Navigation && root == run)
-        {
-            Dictionary<string, string> results = [];
-            foreach (PromptPart part in prompt)
-            {
-                if (InvocationRun(part) is { } origin && part.Data is { } data
-                    && ToolValue(data) is { } value)
-                    results[origin] = RecallDigest(value);
-            }
-            graph.Present(root, results);
-        }
+            graph.Present(root, ToolResults(prompt));
         if (!usageData.HasRecallReceipts(root))
             return;
         foreach (PromptPart part in prompt)
@@ -54,6 +45,18 @@ internal sealed class RecallTracking(
                     RecallDigest(value),
                     origin);
         }
+    }
+
+    private static Dictionary<string, string> ToolResults(IReadOnlyList<PromptPart> prompt)
+    {
+        Dictionary<string, string> results = [];
+        foreach (PromptPart part in prompt)
+        {
+            if (InvocationRun(part) is { } origin && part.Data is { } data
+                && ToolValue(data) is { } value)
+                results[origin] = RecallDigest(value);
+        }
+        return results;
     }
 
     private static string? InvocationRun(PromptPart part)

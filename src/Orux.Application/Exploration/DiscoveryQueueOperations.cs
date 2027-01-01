@@ -12,6 +12,7 @@ internal sealed class DiscoveryQueue(
     IPromiseReader promiseData,
     Catalog Catalog,
     ConversationBlocks Conversation,
+    IBrainReader inbox,
     IGraphStore graph)
 {
     // The settlement transaction owns delivery. Terminal rows retain deduplication keys.
@@ -101,7 +102,12 @@ internal sealed class DiscoveryQueue(
         if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
         if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
-            GraphDirectory.Capture(graph, conversationData, sequence, item.RunId!);
+            GraphDirectory.Capture(
+                graph,
+                conversationData,
+                sequence,
+                item.RunId!,
+                Navigation && inbox.GetRememberByEvent(item.EventId) == 1);
         graph.Collect(DiscoveryTime);
     }
 

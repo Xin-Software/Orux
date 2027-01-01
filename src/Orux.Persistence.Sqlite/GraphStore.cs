@@ -138,9 +138,12 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             new { node.Id, node.Revision, node.Created });
         if (changed != 1)
             throw new InvalidOperationException("graph_conflict");
+        GraphMemory version = DiscoveryEvents.Navigation
+            ? node with { Body = node.Body with { Links = null } }
+            : node;
         db.Execute(
             "INSERT INTO graph_versions VALUES(@Id,@Revision,@data)",
-            new { node.Id, node.Revision, data = JsonSerializer.Serialize(node) });
+            new { node.Id, node.Revision, data = JsonSerializer.Serialize(version) });
         RemoveIndex(node.Id);
         if (DiscoveryEvents.Navigation)
             IndexRelationships(node);

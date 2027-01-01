@@ -63,13 +63,13 @@ def check(root):
     assert inspect(state,"SELECT count(*) FROM graph_access WHERE method='search_memory' AND matches=0")==[(1,)]
     assert inspect(state,"SELECT count(*) FROM graph_edges WHERE kind='consultation'")==[(2,)]
     assert inspect(state,"SELECT json_extract(data,'$.Protected') FROM graph_versions WHERE id=?",(saved,))==[(1,)]
-    data = ask("direction","Canary",[read(saved),read("m1")])
+    data = ask("direction","Delivery",[read(saved),read("m1")])
     assert data[0]["documents"][0]["links"][0]["direction"]=="out"
     links = data[1]["documents"][0]["links"]
     assert {e["kind"] for e in links if e["direction"]=="in"}=={"provenance","consultation"}
     inspect(state,"INSERT INTO dialogue_exclusions VALUES('seed-0')")
     data = ask("hidden","Canary",[search("Canary"),read(saved)])
-    assert not data[0]["cards"] and "error" in data[1]
+    assert not data[0]["cards"] and "error" in data[1],data
     assert not inspect(state,"PRAGMA foreign_key_check")
 
 

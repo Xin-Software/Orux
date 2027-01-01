@@ -62,7 +62,8 @@ internal static class GraphDirectory
         IGraphStore store,
         IConversationReader reader,
         long sequence,
-        string run)
+        string run,
+        bool retain)
     {
         ExperienceProjection? turn = reader.ExperiencePage(null, sequence, sequence, 1)
             .SingleOrDefault();
@@ -75,7 +76,7 @@ internal static class GraphDirectory
             Clip(turn.Message, 96),
             Clip(turn.Reply, 160),
             Clip(text, 4096));
-        store.Save(new(id, 1, now, now, false, [sequence], body));
+        store.Save(new(id, 1, now, now, retain, [sequence], body));
         if (!DiscoveryEvents.Navigation)
             return;
         foreach (string key in store.Consulted(run))
@@ -92,7 +93,11 @@ internal static class GraphDirectory
     {
         var links = new List<object>();
         HashSet<string> seen = [node.Id];
-        foreach (MemoryArc arc in node.Body.Links ?? [])
+        IEnumerable<MemoryArc> arcs = DiscoveryEvents.Navigation
+            ? graph.Neighbours(node.Id, ceiling).Where(e => e.Source == node.Id)
+                .Select(e => new MemoryArc(e.Target, e.Label))
+            : node.Body.Links ?? [];
+        foreach (MemoryArc arc in arcs)
         {
             GraphMemory? target = graph.Find(arc.Id, ceiling);
             if (target == null || !seen.Add(target.Id))
