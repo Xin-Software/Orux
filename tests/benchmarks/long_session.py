@@ -45,6 +45,52 @@ class Relay:
         self.usage, self.tools = [], []
         self.history = None
         self.displaced = 0
+        self.rounds, self.pending, self.seen = [], {}, set()
+
+    def observe_results(self, items):
+        # Count each delivered result once, even if later requests replay it.
+        for item in items:
+            if item["type"] != "function_call_output":
+                continue
+            search = self.pending.pop(item["call_id"], None)
+            if search is None:
+                continue
+            raw = item["output"]
+            if isinstance(raw, list):
+                raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
+            if not isinstance(raw, str):
+                search["error"] = "unparsed_result"
+                continue
+            search["bytes"] = len(raw.encode())
+            try:
+                page = json.loads(raw)
+                if isinstance(page, dict) and "value" in page:
+                    page = page["value"]
+                if isinstance(page, str):
+                    page = json.loads(page)
+                ids = [card["id"] for card in page.get("cards", [])]
+                search.update(ids=ids, new=[key for key in ids if key not in self.seen],
+                              nextCursor=page.get("nextCursor"), error=page.get("error"))
+                self.seen.update(ids)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                search["error"] = "unparsed_result"
+
+    def observe_response(self, result):
+        usage = result["usage"]
+        searches = []
+        for item in result["output"]:
+            if item["type"] != "function_call" or item["name"] != "search_memory":
+                continue
+            try:
+                args = json.loads(item["arguments"])
+                search = dict(query=args.get("query"), cursor=args.get("cursor", 0), ids=None)
+            except (ValueError, TypeError, AttributeError):
+                search = dict(query=None, ids=None, error="unparsed_arguments")
+            self.pending[item["call_id"]] = search
+            searches.append(search)
+        self.rounds.append(dict(input=usage["input_tokens"], output=usage["output_tokens"],
+                                cached=(usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
+                                searches=searches))
 
     def send(self, body):
         try:
@@ -67,13 +113,15 @@ class Relay:
                         keys = refs[0].split()[2:]
                         assert len(keys) == min(8, self.displaced)
                         assert all(k.startswith("m") and k[1:].isdigit() for k in keys)
+            self.observe_results(body["input"])
             if self.live:
                 result = automatic_response(body)
             else:
                 answer = dict(content="OK")
                 if self.arm == "brain" and self.displaced and not self.usage:
-                    answer = call("search_memory", query="Ibis")
+                    answer = call("search_memory", query="Ibis AND (ring OR release)")
                 result = completed(MODEL, answer)
+            self.observe_response(result)
             self.usage.append(result["usage"])
             self.tools.extend(i["name"] for i in result["output"] if i["type"] == "function_call")
             if result["status"] != "completed":
@@ -124,12 +172,15 @@ def benchmark(api, relay, seed):
         if relay.error:
             raise relay.error
         assert relay.usage and relay.history is not None
+        if not relay.live and relay.displaced:
+            search, = relay.rounds[0]["searches"]
+            assert search["ids"] and not search.get("error"), search
         compactions = [(r["provenance"] or {}).get("compaction") for r in records(api, rid)]
         omitted = sum(c["omittedMessages"] for c in compactions if c)
         pressure |= bool(omitted if arm == "managed" else relay.displaced)
         result = dict(model=MODEL, arm=arm, seed=seed, turn=n, kind=kind, live=relay.live,
                       history=relay.history, displaced=relay.displaced, omitted=omitted,
-                      calls=len(relay.usage), tools=dict(Counter(relay.tools)), seconds=round(elapsed, 3),
+                      rounds=relay.rounds, calls=len(relay.usage), tools=dict(Counter(relay.tools)), seconds=round(elapsed, 3),
                       input=sum(u["input_tokens"] for u in relay.usage),
                       cached=sum((u.get("input_tokens_details") or {}).get("cached_tokens", 0) for u in relay.usage),
                       output=sum(u["output_tokens"] for u in relay.usage))

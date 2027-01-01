@@ -124,14 +124,7 @@ def exercise(state):
         assert references() == [f"m{i}" for i in range(displaced-7, displaced+1)]
         assert history()[-1] == ("Continue", "OK")
     with start(4096) as api:
-        try:
-            assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
-        except AssertionError:
-            item, = api("brain/history", conversationId="work", eventId="read")
-            print("Recent messages", len(history()), "references", references(), "pages", len(pages))
-            print("Run", api("run/get", runId=item["runId"]))
-            print("Resources", api("brain/resources", runId=item["runId"]))
-            raise
+        assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
         displaced = 26 - len(history())
         assert references()[-1] == pages[0]["id"] == f"m{displaced}"
         assert "Ticket" in pages[0]["source"]
