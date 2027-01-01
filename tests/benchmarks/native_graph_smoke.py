@@ -82,6 +82,42 @@ def check(root):
     assert not inspect(state,"PRAGMA foreign_key_check")
 
 
+def search_syntax(root):
+    meter = TestReader(False)
+    with service(root, "host", meter, True, role=ROLE, window=32768) as (api, work):
+        for i, text in enumerate(("Ibis release ring A", "Ibis deployment B",
+                                  "Finch release ring C", "Finch worker pool code D",
+                                  "Ibis ring for release E")):
+            meter.begin("script", "foreground")
+            assert exchange(api, work, meter, f"seed-{i}", "seed", text) == "OK"
+
+        def search(event, queries):
+            meter.begin("script", "foreground")
+            meter.script = [("search_memory", dict(query=q)) for q in queries]
+            assert exchange(api, work, meter, event, event, "Check records") == "OK"
+            return meter.results
+
+        def ids(page):
+            return {card["id"] for card in page["cards"]}
+
+        pages = search("group", ['Ibis AND ("release ring" OR deploy*)',
+                                 'Vireo AND (project OR code)', 'Ibis ring',
+                                 '(Ibis OR Finch) AND "release ring" NOT deployment'])
+        assert [ids(p) for p in pages] == [{"m1", "m2"}, set(), {"m1", "m5"}, {"m1", "m3"}], pages
+        pages = search("fields", ['title:NEAR(Ibis ring, 1)', 'description:Ibis',
+                                  'title:"ring A"', 'title:"ring for release"'])
+        assert [ids(p) for p in pages] == [{"m1", "m5"}, set(), {"m1"}, {"m5"}], pages
+        pages = search("recover", ['Ibis AND (', '"unterminated', 'missing:Ibis',
+                                   'NEAR(Ibis, abc)', 'Ibis; DROP TABLE graph_nodes',
+                                   'Ibis AND deployment'])
+        assert all(p.get("error") == "invalid_fts5_query" and p["hint"] for p in pages[:-1]), pages
+        assert ids(pages[-1]) == {"m2"}
+        pages = search("limits", ['(' * 17 + 'Ibis' + ')' * 17, 'Ibis\\x00Finch', '   ',
+                                  'Ibis AND ("ring (A)" OR deployment)'])
+        assert all(p.get("error") == "invalid_fts5_query" for p in pages[:-1]), pages
+        assert ids(pages[-1]) == {"m1", "m2"}
+
+
 def tree(root):
     state = root / "state"
     meter = TestReader(False)
@@ -199,6 +235,8 @@ def retention(root):
 
 
 if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        search_syntax(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         check(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
