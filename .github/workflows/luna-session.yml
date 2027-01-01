@@ -1,0 +1,45 @@
+name: Luna session pressure
+on:
+  push:
+    branches: [experiment/luna-session-pressure]
+    paths: [.github/workflows/luna-session.yml, tests/benchmarks/long_session.py]
+permissions:
+  contents: read
+jobs:
+  session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [managed, brain]
+    env:
+      ARM: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify compaction with scripted responses
+        run: |
+          python -m pip install -q websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/long_session.py --arm "$ARM" > smoke.jsonl
+      - name: Evaluate Luna
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/long_session.py --arm "$ARM" --live | tee "$ARM.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: session-${{ matrix.arm }}
+          path: ${{ matrix.arm }}.jsonl
+          retention-days: 7
