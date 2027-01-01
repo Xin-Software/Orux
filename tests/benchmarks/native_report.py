@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from statistics import mean
 import sys
+from tempfile import TemporaryDirectory
 
 from investigation import cases
 from navigation_report import MODELS, PHASES, SEEDS, POINTS, load, report
@@ -54,9 +55,34 @@ def compare(rows,previous):
         print("By seed",*[sum(b["correct"]-a["correct"] for a,b in pairs if a["seed"]==s) for s in SEEDS])
 
 
+def verified(folder):
+    # Keep the original raw traces. Score the replacement control as a separate replay.
+    violations = total = 0
+    with TemporaryDirectory() as tmp:
+        for path in folder.glob("*.jsonl"):
+            rows = list(map(json.loads,path.read_text().splitlines()))
+            if rows[0]["phase"]=="A":
+                other = list(map(json.loads,(folder/"strict"/path.name).read_text().splitlines()))
+                for k in ("seed","point","worker","phase","archive","consulted"):
+                    assert rows[0][k]==other[0][k]
+                assert len(other[0]["snapshot"])==len(other[0]["bodies"])==64
+                assert [r for r in rows if r["kind"]=="graph"]==[r for r in other if r["kind"]=="graph"]
+                previous = [r for r in rows if r.get("arm")=="only"]
+                strict = [r for r in other if r["kind"]=="trial"]
+                assert len(previous)==len(strict)==24 and all(r["arm"]=="only" for r in strict)
+                assert [(r["model"],r["case"],r["cards"]) for r in previous]==[
+                    (r["model"],r["case"],r["cards"]) for r in strict]
+                total += len(previous)
+                violations += sum(any(t["op"]=="search" for t in r["trace"][1:]) for r in previous)
+                rows = [r for r in rows if r.get("arm")!="only"]+strict
+            (Path(tmp)/path.name).write_text("".join(json.dumps(r)+"\n" for r in rows))
+        print("Parallel control replaced",total,"trials, including",violations,"out-of-order searches")
+        return load(Path(tmp))
+
+
 if __name__=="__main__":
     folder = Path(sys.argv[1])
     controls(folder)
-    rows,stats,workers = load(folder)
+    rows,stats,workers = verified(folder)
     report(rows,stats,workers)
     compare(rows,load(folder.parents[1]/"graph-navigation"/"2027-01-01-host")[0])
