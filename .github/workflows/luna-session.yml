@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [neutral, original]
+        variant: [neutral]
     env:
       ARM: brain
     steps:
@@ -46,5 +46,5 @@ jobs:
         if: always()
         with:
           name: session-${{ matrix.variant }}
-          path: ${{ matrix.arm }}.jsonl
+          path: brain.jsonl
           retention-days: 7
