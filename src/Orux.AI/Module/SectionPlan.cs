@@ -98,15 +98,13 @@ internal sealed class SectionPlan
             IndexCards(cards);
         if (dialogue?["recent"] is JsonArray recent
             && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
-            for (int i = 0;
-i < recent.Count;
-i++)
+            for (int i = 0; i < recent.Count; i++)
                 conversation.Add(
                     RequestCost.Estimate(recent[i]!.ToJsonString()),
                     () =>
                     {
                         firstTurn++;
-                        PreserveAddress(dialogue, recent[0]!);
+                        ConversationCompaction.PreserveAddress(dialogue, recent[0]!);
                         recent.RemoveAt(0);
                         if (recent.Count == 0)
                             dialogue.Remove("recent");
@@ -127,30 +125,6 @@ i++)
                 RequestCost.Estimate(card!.ToJsonString()),
                 () => cards.RemoveAt(cards.Count - 1));
         }
-    }
-
-    private static void PreserveAddress(JsonObject dialogue, JsonNode turn)
-    {
-        if (turn["memoryId"] is not JsonValue address)
-            return;
-        if (dialogue["compacted"] is not JsonObject summary)
-        {
-            summary = new JsonObject { ["count"] = 0, ["memories"] = new JsonArray() };
-            dialogue["compacted"] = summary;
-        }
-        if (summary["memories"] is not JsonArray keys)
-            return;
-        summary["count"] = (int)summary["count"]! + 1;
-        summary["pressure"] = true;
-        summary["last"] = new JsonObject
-        {
-            ["id"] = address.DeepClone(),
-            ["title"] = string.Concat(turn["message"]!.ToString().EnumerateRunes().Take(64)),
-            ["description"] = string.Concat(turn["reply"]!.ToString().EnumerateRunes().Take(96)),
-        };
-        keys.Add(address.DeepClone());
-        if (keys.Count > 8)
-            keys.RemoveAt(0);
     }
 
     private void Optional(Group group, params string[] names)

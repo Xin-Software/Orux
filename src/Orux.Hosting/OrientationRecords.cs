@@ -82,7 +82,7 @@ internal sealed class OrientationRecords(
             AddSubjectHint(view, subjectHint);
             experience.AddExperience(view, item, situation, settings);
             if (settings.HistoryLimit > 0)
-                AddDialogue(view, item, settings);
+                ExperiencePolicy.AddDialogue(queries, commands, view, item, settings);
         }
         return view.ToJsonString();
     }
@@ -91,41 +91,5 @@ internal sealed class OrientationRecords(
     {
         if (hint is { Length: > 0 and <= 256 } && !string.IsNullOrWhiteSpace(hint))
             view["subjectHint"] = hint.Trim();
-    }
-
-    private void AddDialogue(JsonObject view, BrainReceipt item, BrainSettings settings)
-    {
-        if (ExperiencePolicy.Read(queries, item, settings) is { } transcript)
-        {
-            view["experience"] = JsonSerializer.SerializeToNode(
-                transcript,
-                JsonSerializerOptions.Web);
-            ExperiencePolicy.RegisterDirectory(commands, item, view["experience"]);
-            return;
-        }
-        int turns = settings.HistoryLimit;
-        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        if (queries.Get<DialogueAttentionQuery, DialogueCue?>(
-            new DialogueAttentionQuery(item, settings)).Require() is { } cue
-            && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
-            view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
-        int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
-        object[] recent = queries.Get<RecentTurnsQuery, object[]>(
-            new RecentTurnsQuery(item, turns, remaining)).Require();
-        if (recent.Length > 0)
-            view["recent"] = JsonSerializer.SerializeToNode(recent, JsonSerializerOptions.Web);
-        remaining -= Capacity.SerializedSize(recent);
-        object? checkpoint = queries.Get<WorkingCheckpointQuery, object?>(
-            new WorkingCheckpointQuery(item)).Require();
-        if (checkpoint != null && Capacity.SerializedSize(checkpoint) + 32 < remaining)
-        {
-            view["workingState"] = JsonSerializer.SerializeToNode(checkpoint);
-            remaining -= Capacity.SerializedSize(checkpoint) + 32;
-        }
-        object[] blocks = queries.Get<BlocksQuery, object[]>(new(item, turns)).Require();
-        if (blocks.Length > 0 && Capacity.SerializedSize(blocks) + 32 < remaining)
-            view["conversationBlocks"] = JsonSerializer.SerializeToNode(
-                blocks,
-                JsonSerializerOptions.Web);
     }
 }

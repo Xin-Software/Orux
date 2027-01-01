@@ -3,12 +3,28 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
+    private const string EligibleExchanges = """
+        FROM dialogue_turns d
+        JOIN brain_inbox b USING(event)
+        WHERE d.seq BETWEEN @first AND @last AND d.route IS NULL
+        AND (@thread IS NULL OR d.thread=@thread) AND instr(d.event,' ')=0
+        AND b.state='handled' AND b.run IS NOT NULL AND b.reply IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+        AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
+            m.revision>1)
+        """;
+
+    public int CountEarlierExchanges(string thread, long before) =>
+        db.Scalar<int>(
+            "SELECT count(*) " + EligibleExchanges,
+            new { thread, first = 1, last = before - 1 });
+
     public List<ContextMarker> ContextTimeline(string[] events) =>
         db.Query<ContextMarker>(
             """
             SELECT unixepoch(b.created) AS Received,
                 (SELECT focus FROM focus_episodes WHERE event=b.event LIMIT 1) AS Focus,
-                t.task AS TaskId,json_extract(t.record,'$.state') AS State
+                t.task AS TaskId, coalesce(json_extract(t.record,'$.state'),'') AS State
             FROM json_each(@ids) j JOIN brain_inbox b ON b.event=j.value
             LEFT JOIN task_updates t ON t.seq=(
                 SELECT max(u.seq) FROM task_updates u WHERE u.event=b.event AND u.run=b.run)
@@ -25,16 +41,10 @@ internal sealed partial class SqliteConversationStore
         string? terms = null,
         bool earliest = false) =>
         db.Query<ExperienceProjection>(
-            """
+            $"""
             WITH page AS (
-                SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply FROM dialogue_turns d
-                JOIN brain_inbox b USING(event)
-                WHERE d.seq BETWEEN @first AND @last AND d.route IS NULL
-                AND (@thread IS NULL OR d.thread=@thread) AND instr(d.event,' ')=0
-                AND b.state='handled' AND b.run IS NOT NULL AND b.reply IS NOT NULL
-                AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
-                AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
-                    m.revision>1)
+                SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply
+                {EligibleExchanges}
                 AND (@terms IS NULL OR d.seq IN (
                     SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
                     AND @earliest=0 ORDER BY rank LIMIT 256)

@@ -5,6 +5,8 @@ public interface IConversationReader
 {
     /// <summary>Reads transition metadata in the supplied event order.</summary>
     List<ContextMarker> ContextTimeline(string[] events);
+    /// <summary>Counts eligible exchanges before the oldest recovery address.</summary>
+    int CountEarlierExchanges(string thread, long before);
     /// <summary>Reads only eligible local operator evidence in the specified range.</summary>
     List<ExperienceProjection> ExperiencePage(
         string? thread,

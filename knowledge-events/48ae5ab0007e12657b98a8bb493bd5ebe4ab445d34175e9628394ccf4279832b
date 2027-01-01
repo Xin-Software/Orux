@@ -1,0 +1,5 @@
+ƒ€x$43d13656-135d-4e4a-b4a1-55f2ca878c51x7concept:engineering/architecture/immediate-conversationgConcepty'In immediate graph mode, preserve eligible conversation exchanges while the remaining request budget permits.
+A task transition can change the current objective while earlier instructions and corrections remain relevant.
+A fixed exchange count discards short replies unnecessarily and cannot bound the size of large observations.
+Treat page sizes and recovery reference counts as independent of the conversation budget.
+Measure direct history and fresh conversation retrieval separately. The latter also tests whether the model finds earlier evidence.xImmediate conversation capacityxYWhy the experimental graph brain keeps available conversation history across transitions.eDraftx!2027-01-01T13:47:00.4970119+00:00öx@73cc9e674511df6d9acf102e8f559c36801d80e8e63d8415168df7549d8cda68hguidance‚ebraingcontextƒƒx-source:docs/architecture/native-navigation.mdööƒx!source:tests/immediate_context.pyööƒx=source:benchmarks/native-navigation/2027-01-01-host/README.mdöö€€

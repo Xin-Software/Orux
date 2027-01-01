@@ -19,10 +19,15 @@ def exercise(state):
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "tool":
-            pages.append(json.loads(json.loads(last["content"])["value"]))
+            if views[-1]["eventId"] == "read":
+                pages.append(json.loads(json.loads(last["content"])["value"]))
         else:
             view = json.loads(last["content"])
             views.append(view)
+            if view["eventId"] == "seed-0":
+                return call("task", id="review", objective="Review release", state="open")
+            if view["eventId"] == "seed-1":
+                return call("task", id="review", state="completed")
             if view.get("eventId") == "interrupt":
                 entered.set()
                 release.wait(15)
@@ -32,28 +37,38 @@ def exercise(state):
         return dict(role="assistant", content="OK")
 
     @contextmanager
-    def start(window):
+    def start(window, **limits):
         with provider(state, chat=chat, window=window, live_subjects=True) as (config, _):
-            config.update(ORUX_MEMORY_GRAPH="1", ORUX_GRAPH_CONTEXT="1")
+            config.update(ORUX_MEMORY_GRAPH="1", ORUX_GRAPH_CONTEXT="1", **limits)
             with host(state, True, configuration=config) as api:
                 yield api
 
     with start(32768) as api:
         setup = api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
         for i in range(24):
-            text = f"Ticket {i} " + "record the previous release value " * 10
+            text = f"Ticket {i} " + "record the previous release value " * 58
             assert send(api, f"seed-{i}", "work", text)["reply"] == "OK"
     with start(32768) as api:
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
         recent = views[-1]["experience"]["recent"]
-        assert len(recent) == 24 and recent[0]["memoryId"] == "m1"
+        assert [t["eventId"] for t in recent] == [f"seed-{i}" for i in range(24)]
+        assert recent[0]["memoryId"] == "m1"
+        assert views[2]["experience"]["transition"] == dict(reason="completed", eventId="seed-2")
+        assert recent[1]["message"].startswith("Ticket 1 ")
         assert all(t["reply"] == "OK" and "tools" in t for t in recent)
         assert len(views) == 25
+    with start(32768, ORUX_REQUEST_BYTES="24576") as api:
+        assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
+        context = views[-1]["experience"]
+        summary = context["compacted"]
+        assert summary["count"] > 8 and len(summary["memories"]) == 8
+        assert summary["count"] + len(context["recent"]) == 25, summary
+        assert context["recent"][-1]["eventId"] == "resume"
     with start(4096) as api:
         assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
         context = views[-1]["experience"]
         summary = context["compacted"]
-        assert summary["count"] + len(context.get("recent", [])) == 25
+        assert summary["count"] + len(context.get("recent", [])) == 26
         assert summary["pressure"] and summary["last"]["id"] == pages[0]["id"]
         assert "Ticket" in pages[0]["source"]
     with start(32768) as api:

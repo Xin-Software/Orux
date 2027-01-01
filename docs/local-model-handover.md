@@ -128,11 +128,11 @@ Set the switches before setup. Preserve them on every restart. Keep `ORUX_MEMORY
 | Immediate history with subject | 1 | 1 | Isolate retention and budgeting changes |
 | Immediate history | 1 | 0 | Measure the effect of skipping subject inference |
 
-The new policy considers up to 256 eligible same-conversation exchanges.
+The new policy reads eligible exchanges from the same conversation until it fills the available space.
 It preserves each message, ordered local calls with results, and reply as a unit.
 The provider budget includes instructions and tools. It can discard low-ranked previews and older exchanges.
-A completed or abandoned task, a recorded focus or task change, or a 30-minute arrival gap starts another segment.
-Text alone does not force a subject change. A pause takes effect on the next request.
+Orux marks the latest task completion, abandonment, recorded focus change, task change or pause of at least 30 minutes.
+These markers preserve earlier exchanges that still fit. Text alone does not force a subject change.
 The compact view describes the last displaced exchange and lists up to eight recent displaced IDs.
 Use `read_memory` with one known original ID and `sourceOffset` zero to read the original evidence.
 Continue with `nextSourceOffset` until null. Each page contains up to 2,048 Unicode characters.

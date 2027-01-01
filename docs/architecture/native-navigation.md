@@ -21,6 +21,24 @@ Execution profiles, grants, budgets, published versions and operational tools re
 Explicit routes, external events and disabled history or recall cannot use foreground graph navigation.
 Public operator note APIs retain their owner checks. They remain separate from the graph.
 
+## Immediate conversation history
+
+Set `ORUX_GRAPH_CONTEXT=1` with `ORUX_MEMORY_GRAPH=1` on a fresh installation to test immediate history.
+Keep both settings on restart. Enable history and recall.
+Orux skips the separate subject request unless you set `ORUX_GRAPH_SUBJECT=1`.
+
+The coordinator loads the newest eligible exchanges from the current conversation in chronological order.
+Each exchange includes the operator message, local tool observations and reply.
+The workflow value limit and the provider request budget replace the fixed 4,096-byte history allowance.
+Instructions, tools, other context and the response allowance reduce the space available for conversation.
+
+A task closure, recorded task or focus change, or 30-minute pause marks a transition.
+The transition alone does not remove earlier exchanges.
+Under pressure, Orux removes whole exchanges from the oldest end.
+The compacted view counts displaced exchanges and supplies up to eight recent recovery IDs.
+Use `read_memory` with one original ID and `sourceOffset=0` to recover eligible source evidence.
+Follow `nextSourceOffset` until it returns null. A source page grants no edit receipt.
+
 ## Foreground use
 
 Use `search_memory` with a query and optional nonnegative cursor. Repeat the query with the returned nextCursor.

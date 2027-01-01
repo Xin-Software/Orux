@@ -1,4 +1,5 @@
 using Orux.Application;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
@@ -12,7 +13,67 @@ internal static class ExperiencePolicy
         _ => false,
     };
 
-    internal static void RegisterDirectory(
+    internal static void AddDialogue(
+        IQueryBus queries,
+        ICommandBus commands,
+        JsonObject view,
+        BrainReceipt item,
+        BrainSettings settings)
+    {
+        if (Read(queries, item, settings) is { } transcript)
+        {
+            view["experience"] = transcript as JsonObject
+                ?? JsonSerializer.SerializeToNode(transcript, JsonSerializerOptions.Web);
+            if (view["experience"] is JsonObject dialogue
+                && dialogue["immediate"]?.GetValue<bool>() == true)
+                FitValue(view, dialogue);
+            RegisterDirectory(commands, item, view["experience"]);
+            return;
+        }
+        int turns = settings.HistoryLimit;
+        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
+        if (queries.Get<DialogueAttentionQuery, DialogueCue?>(
+            new DialogueAttentionQuery(item, settings)).Require() is { } cue
+            && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
+            view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
+        int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
+        object[] recent = queries.Get<RecentTurnsQuery, object[]>(
+            new RecentTurnsQuery(item, turns, remaining)).Require();
+        if (recent.Length > 0)
+            view["recent"] = JsonSerializer.SerializeToNode(recent, JsonSerializerOptions.Web);
+        remaining -= Capacity.SerializedSize(recent);
+        object? checkpoint = queries.Get<WorkingCheckpointQuery, object?>(
+            new WorkingCheckpointQuery(item)).Require();
+        if (checkpoint != null && Capacity.SerializedSize(checkpoint) + 32 < remaining)
+        {
+            view["workingState"] = JsonSerializer.SerializeToNode(checkpoint);
+            remaining -= Capacity.SerializedSize(checkpoint) + 32;
+        }
+        object[] blocks = queries.Get<BlocksQuery, object[]>(new(item, turns)).Require();
+        if (blocks.Length > 0 && Capacity.SerializedSize(blocks) + 32 < remaining)
+            view["conversationBlocks"] = JsonSerializer.SerializeToNode(
+                blocks,
+                JsonSerializerOptions.Web);
+    }
+
+    // The workflow stores the entire orientation as a JSON string before inference.
+    private static void FitValue(JsonObject view, JsonObject dialogue)
+    {
+        JsonArray recent = dialogue["recent"]!.AsArray();
+        JsonArray cards = dialogue["memoryIndex"]!.AsArray();
+        while (cards.Count > 0 && OverLimit())
+            cards.RemoveAt(cards.Count - 1);
+        while (recent.Count > 0 && OverLimit())
+        {
+            ConversationCompaction.PreserveAddress(dialogue, recent[0]!);
+            recent.RemoveAt(0);
+        }
+
+        bool OverLimit() =>
+            Capacity.SerializedSize(view.ToJsonString()) > Capacity.Current.ValueBytes;
+    }
+
+    private static void RegisterDirectory(
         ICommandBus commands,
         BrainReceipt item,
         JsonNode? context)
@@ -103,6 +164,6 @@ internal static class ExperiencePolicy
         if (!DiscoveryEvents.Navigation && (!int.TryParse(raw, out bytes) || bytes < 512))
             return 0;
         int ceiling = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        return DiscoveryEvents.Immediate ? ceiling / 3 : Math.Min(bytes, ceiling / 3);
+        return DiscoveryEvents.Immediate ? ceiling : Math.Min(bytes, ceiling / 3);
     }
 }
