@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Search memory previews with SQLite FTS5. Spaces imply AND. Use uppercase AND, OR, NOT, groups, \"phrases\", prefix*, NEAR and title:, description: or content:. Example: Orchid AND (budget OR cost). Reuse the query with nextCursor.",
+    "description": "FTS5 previews. Spaces mean AND. Orchid AND (budget OR cost), NOT, \"phrases\", prefix*, NEAR. Page with same query and nextCursor.",
     "input": {
       "type": "schema",
       "contract": {
