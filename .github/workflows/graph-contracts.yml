@@ -2,7 +2,7 @@ name: Graph contracts on Host
 on:
   push:
     branches: [dev, experiment/local-context-qwen]
-    paths: ['.github/workflows/graph-contracts.yml', 'tests/benchmarks/native_graph_smoke.py', 'src/**']
+    paths: ['tests/benchmarks/test_immediate_host.py', '.github/workflows/graph-contracts.yml', 'tests/benchmarks/native_graph_smoke.py', 'src/**']
 permissions:
   contents: read
 jobs:
@@ -26,5 +26,6 @@ jobs:
           python tests/benchmarks/test_frozen.py
           python tests/benchmarks/test_navigation.py
           python tests/benchmarks/native_graph_smoke.py
+          python tests/benchmarks/test_immediate_host.py
           python tests/benchmarks/graph_isolation.py
           python tests/benchmarks/unified_smoke.py
