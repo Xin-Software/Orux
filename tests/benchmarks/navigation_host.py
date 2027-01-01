@@ -54,7 +54,11 @@ def discover(graph,edges,model,live):
 
 
 class Reader(Evolution):
+    policy = "unified"
     study = None
+
+    def prepare(self,state,edges):
+        pass
 
     def run(self,request):
         if self.study is None:
@@ -124,7 +128,7 @@ def replay(root,turns,meter,consult=False):
     consulted = {}
     meter.begin("script","foreground")
     with service(root,"host",meter,True,template=None,role=ROLE,window=32768,
-                 experience_bytes=4096,discovery_window=8,memory="combined",index_policy="unified") as (api,work):
+                 experience_bytes=4096,discovery_window=8,memory="combined",index_policy="unified" if consult else meter.policy) as (api,work):
         for i,(message,fixture) in enumerate(turns):
             meter.begin("script","foreground",fixture)
             if consult and i%4==3:
@@ -135,11 +139,11 @@ def replay(root,turns,meter,consult=False):
     return consulted
 
 
-def run(root,worker,seed,point,phase,live):
+def run(root,worker,seed,point,phase,live,reader=Reader):
     turns = history(seed)[0][:point]
     authored,redirects,old,digest = archive(worker,seed,point)
     state = root/"state"
-    meter = Reader(False)
+    meter = reader(False)
     consulted = {}
     if phase=="B":
         consulted = replay(root,turns,meter,True)
@@ -194,8 +198,9 @@ def run(root,worker,seed,point,phase,live):
         assert fingerprint(state)==snapshot
         meter.begin(model,"foreground")
         meter.study = arm,index,adj
+        meter.prepare(state,overlays[name])
         with service(root,"host",meter,False,template=None,role=ROLE,window=32768,
-                     experience_bytes=4096,discovery_window=8,memory="combined",index_policy="unified") as (api,work):
+                     experience_bytes=4096,discovery_window=8,memory="combined",index_policy=meter.policy) as (api,work):
             start = time.monotonic()
             answer = exchange(api,work,meter,"ask","fresh",message)
             elapsed = round(time.monotonic()-start,3)

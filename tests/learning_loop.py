@@ -185,7 +185,9 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
             config["ORUX_EXPERIMENT_EXPERIENCE_BYTES"] = str(experience_bytes)
         if discovery_window is not None:
             config["ORUX_EXPERIMENT_WINDOW_TURNS"] = str(discovery_window)
-        if index_policy is not None:
+        if index_policy == "native-graph":
+            config["ORUX_MEMORY_GRAPH"] = "1"
+        elif index_policy is not None:
             config["ORUX_EXPERIMENT_INDEX"] = index_policy
         if memory is not None:
             config["ORUX_EXPERIMENT_MEMORY"] = memory

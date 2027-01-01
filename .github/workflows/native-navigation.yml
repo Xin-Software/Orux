@@ -1,0 +1,93 @@
+name: Native navigation on Host
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/native-navigation.yml', 'tests/benchmarks/navigation*.py', 'tests/benchmarks/evolution_cases.py', 'tests/benchmarks/test_navigation.py']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      jobs: ${{ steps.selection.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -q websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/test_frozen.py
+          python tests/benchmarks/test_navigation.py
+          PHASE=A python tests/benchmarks/navigation_native.py
+          PHASE=B python tests/benchmarks/navigation_native.py
+      - id: selection
+        shell: python
+        run: |
+          import json, os
+          from itertools import product
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              text = json.load(f)["head_commit"]["message"].splitlines()[0]
+          pairs = list(product(["luna","sol"],[601,602,603],[64,128],["A","B"]))
+          if text.startswith("[native-navigation] only "):
+              keys = set(text.split()[2:])
+              pairs = [(m,s,p,r) for m,s,p,r in pairs if f"{m}-{s}-{p}-{r}" in keys]
+              assert len(pairs)==len(keys) and pairs
+          jobs = [dict(model=m,seed=s,point=p,phase=r) for m,s,p,r in pairs]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("jobs="+json.dumps(jobs),file=f)
+  context:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[native-navigation]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.checks.outputs.jobs) }}
+    env:
+      SEED: ${{ matrix.seed }}
+      LIVE: "1"
+      PHASE: ${{ matrix.phase }}
+      POINT: ${{ matrix.point }}
+      WORKER: ${{ matrix.model }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the Host runtime
+        run: |
+          python -m pip install -q websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/navigation_native.py | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: navigation-${{ matrix.phase }}-${{ matrix.point }}-${{ matrix.seed }}-${{ matrix.model }}
+          path: trials.log
