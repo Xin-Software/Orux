@@ -42,6 +42,7 @@ class Investigator(Evolution):
         inputs,native = response_inputs(dict(request,tools=offered))
         tools = interface(arm,native)
         self.capped = False
+        self.rejected = False
         for turn in range(7):
             if not self.live:
                 self.usage.append({})
@@ -53,7 +54,13 @@ class Investigator(Evolution):
                 body["tools"] = tools
             else:
                 self.capped = True
-            result = automatic_response(body)
+            try:
+                result = automatic_response(body)
+            except RuntimeError as error:
+                if not str(error).startswith("HTTP 400 invalid_prompt "):
+                    raise
+                self.rejected = True
+                return dict(role="assistant",content="PROVIDER_REJECTED")
             self.usage.append(result["usage"])
             reply = response_answer(result["output"])
             if not reply["tool_calls"]:
@@ -110,7 +117,7 @@ def run(root,worker,seed,point,model,live):
             assert old[case]==meter.cards
         emit(dict(kind="trial",case=case,arm=arm,repeat=repeat,answer=answer[:120],
                   correct=answer==expected,seconds=elapsed,embedding=meter.study.tokens,
-                  cards=meter.cards,trace=meter.study.trace,capped=meter.capped,**meter.counts()))
+                  cards=meter.cards,trace=meter.study.trace,capped=meter.capped,rejected=meter.rejected,**meter.counts()))
 
 
 if __name__=="__main__":
