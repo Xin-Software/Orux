@@ -4,6 +4,10 @@ on:
     branches: [experiment/context-and-memory]
     paths:
       - 'benchmarks/unified-memory/**'
+      - 'benchmarks/frozen-retrieval/**'
+      - 'tests/benchmarks/frozen_*.py'
+      - 'tests/benchmarks/test_frozen.py'
+      - 'tests/benchmarks/horizon_cases.py'
       - 'tests/benchmarks/graph_report.py'
       - 'tests/benchmarks/test_graph_report.py'
       - '.github/workflows/graph-evidence.yml'
@@ -26,3 +30,7 @@ jobs:
           python tests/benchmarks/graph_report.py "$dir"/initial/*.jsonl
           python tests/benchmarks/graph_report.py "$dir"/*.jsonl
           test -z "$(git status --porcelain -- "$dir")"
+          python tests/benchmarks/test_frozen.py
+          dir=benchmarks/frozen-retrieval/2026-12-31-host
+          python tests/benchmarks/frozen_report.py "$dir"
+          python tests/benchmarks/frozen_diagnostics.py "$dir"
