@@ -1,4 +1,7 @@
 import json
+from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -12,6 +15,27 @@ from sequence_report import summary
 
 
 class PublicTests(unittest.TestCase):
+    def test_runner_exports_choices_when_imported_as_a_package(self):
+        output = subprocess.check_output([
+            sys.executable, "-E", "-c",
+            "import json; from tests.benchmarks.runner import ARMS, MODELS; print(json.dumps([ARMS, MODELS]))",
+        ], cwd=Path(__file__).resolve().parents[2])
+        self.assertEqual(json.loads(output), [list(runner.ARMS), list(runner.MODELS)])
+
+    def test_report_reads_archived_trials_without_installed_packages(self):
+        directory = Path(__file__).resolve().parent
+        log = directory.parents[1] / "benchmarks/reasoning-gym/2026-12-30-automatic/quick.log"
+        output = subprocess.check_output([
+            sys.executable, "-E", "-S", str(directory / "report.py"), str(log),
+            "--arms", "managed", "fresh",
+        ])
+        rows = json.loads(output)
+        self.assertEqual({row["reference"] for row in rows}, {"managed"})
+        self.assertEqual({(row["model"], row["arm"]): row["solved"] for row in rows}, {
+            ("gpt-6-luna", "managed"): 22, ("gpt-6-luna", "fresh"): 15,
+            ("gpt-6-sol", "managed"): 20, ("gpt-6-sol", "fresh"): 21,
+        })
+
     def test_official_reference_and_blank_scores(self):
         for family in gym_run.FAMILIES:
             for _, entry, data in gym_run.cases(family, "quick"):
