@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Orux.Application.Exploration;
 using System.Text.Json;
 
@@ -35,14 +36,35 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
     {
         if (terms.Length == 0 || limit <= 0)
             return [];
-        return db.Query<string>(
-            """
-            SELECT g.data FROM graph_search f JOIN graph_visible g ON g.num=f.rowid
-            WHERE graph_search MATCH @terms
-            AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.Sources') WHERE value>@ceiling)
-            ORDER BY bm25(graph_search,3,2,1),g.num DESC LIMIT @limit OFFSET @offset
-            """,
-            new { terms, ceiling, limit, offset }).Select(Parse).ToList();
+        try
+        {
+            return db.Query<string>(
+                """
+                SELECT g.data FROM graph_search f JOIN graph_visible g ON g.num=f.rowid
+                WHERE graph_search MATCH @terms
+                AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.Sources') WHERE value>@ceiling)
+                ORDER BY bm25(graph_search,3,2,1),g.num DESC LIMIT @limit OFFSET @offset
+                """,
+                new { terms, ceiling, limit, offset }).Select(Parse).ToList();
+        }
+        catch (SqliteException error) when (IsQueryError(error))
+        {
+            throw new FormatException("Invalid FTS5 expression.", error);
+        }
+    }
+
+    // SQLite reports FTS5 parser failures under the general SQLITE_ERROR code.
+    private static bool IsQueryError(SqliteException error)
+    {
+        if (error.SqliteErrorCode != 1)
+            return false;
+        string message = error.Message;
+        if (message.Contains("fts5: syntax error", StringComparison.Ordinal))
+            return true;
+        return message.Contains("fts5: parser stack overflow", StringComparison.Ordinal)
+            || message.Contains("unterminated string", StringComparison.Ordinal)
+            || message.Contains("no such column:", StringComparison.Ordinal)
+            || message.Contains("expected integer, got", StringComparison.Ordinal);
     }
 
     private const string VisibleEdges = """

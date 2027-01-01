@@ -27,6 +27,25 @@ The default coordinator uses visible evidence first.
 For missing details, it can pass up to four known IDs directly to `read_memory`.
 For example, `{"ids":["m4"],"sourceOffset":0}` requests the first page of the original exchange.
 It uses `search_memory` to find evidence across conversations when it lacks the ID.
+The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).
+Spaces between words mean AND. Use uppercase operators and explicit operators beside parentheses.
+Each match must satisfy the expression within one memory.
+
+| Query | Result |
+|---|---|
+| `Ibis AND (ring OR deployment)` | Ibis and either term |
+| `(Birch OR Northwind) AND "escalation owner"` | Either project and the exact phrase |
+| `Ibis NOT Finch` | Ibis without Finch |
+| `title:deploy*` | A title with a word that starts with deploy |
+| `NEAR(Ibis ring, 3)` | Both terms with at most three intervening tokens |
+
+Use `title:`, `description:` or `content:` to restrict a match to one field.
+Quote punctuation and literal operators. Double an embedded double quote inside a phrase.
+Keep queries within 1,024 characters and 16 nested groups. Do not include NUL.
+Correct an `invalid_fts5_query` using the returned hint. Orux does not broaden failed searches.
+For another page, pass `nextCursor` as `cursor` with the same query.
+Automatic keyword searches retain their existing behaviour.
+
 It can manage tasks with `task` and check progress with `progress`.
 Execution profiles can add operational tools.
 
