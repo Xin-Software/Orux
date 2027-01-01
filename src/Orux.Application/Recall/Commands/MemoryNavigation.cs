@@ -65,7 +65,7 @@ internal sealed class MemoryNavigation(
         {
             return InvalidQuery(
                 "Check FTS5 syntax. Quote punctuation, use uppercase AND, OR, NOT and " +
-                "explicit operators beside groups. Example: Ibis AND (ring OR release).");
+                "explicit operators beside groups. Example: Orchid AND (budget OR cost).");
         }
         object[] cards = page.Take(limit).Select(Preview).ToArray();
         graph.Access(run, operation, "search_memory", cards.Length);

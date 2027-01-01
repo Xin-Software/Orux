@@ -112,7 +112,11 @@ def exercise(state):
         assert page["id"] == "m24" and page["source"].startswith(views[23])
         assert not references()
         assert len(views) == 25
-        assert "Use read_memory directly" in instructions
+        descriptions = {tool["function"]["name"]: tool["function"]["description"]
+                        for tool in prompts[0]["tools"]}
+        assert "Use read_memory directly" in descriptions["read_memory"]
+        assert "Orchid AND (budget OR cost)" in descriptions["search_memory"]
+        assert "Follow references" in instructions
     with start(32768, ORUX_REQUEST_BYTES="24576") as api:
         assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
         displaced = 25 - len(history())
