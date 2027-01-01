@@ -21,7 +21,10 @@ Orux removes the oldest exchanges first when space runs out.
 Task changes and pauses preserve earlier exchanges that still fit.
 
 The model receives recovery IDs for up to eight displaced exchanges.
-It can use `read_memory` to open an exchange or `search_memory` to find evidence across conversations.
+The default coordinator uses visible evidence first.
+For missing details, it can pass up to four known IDs directly to `read_memory`.
+For example, `{"ids":["m4"],"sourceOffset":0}` requests the first page of the original exchange.
+It uses `search_memory` to find evidence across conversations when it lacks the ID.
 It can manage tasks with `task` and check progress with `progress`.
 Execution profiles can add operational tools.
 

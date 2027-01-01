@@ -28,7 +28,7 @@ def setup_checks(state):
 def exercise(state):
     views, pages = [], []
     entered, release = Event(), Event()
-    prompts, searches = [], []
+    prompts, searches, direct_reads = [], [], []
 
     def history():
         messages = [m for m in prompts[-1]["messages"] if m["role"] != "system"]
@@ -45,14 +45,23 @@ def exercise(state):
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "tool":
-            if views[-1]["eventId"] == "reset":
-                searches.extend(json.loads(json.loads(last["content"])["value"])["cards"])
-            if views[-1]["eventId"] == "read":
-                pages.append(json.loads(json.loads(last["content"])["value"]))
+            event = views[-1]["eventId"]
+            if event in ("resume", "reset", "read"):
+                result = json.loads(json.loads(last["content"])["value"])
+                if event == "reset":
+                    searches.extend(result["cards"])
+                elif event == "resume":
+                    direct_reads.append(result)
+                else:
+                    pages.append(result)
         else:
             view = json.loads(last["content"])
             views.append(view)
             prompts.append(request)
+            if view["eventId"] == "resume":
+                label = history()[-1][0].splitlines()[0]
+                key = label.removeprefix("[memory: ").removesuffix("]")
+                return call("read_memory", ids=[key], sourceOffset=0)
             if view["eventId"] == "reset":
                 return call("search_memory", query="Ticket")
             if view["eventId"] == "seed-0":
@@ -94,8 +103,11 @@ def exercise(state):
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
         assert history() == [(f"[memory: m{i+1}]\n" + views[i]["message"], "OK")
                              for i in range(24)]
+        page, = direct_reads
+        assert page["id"] == "m24" and page["source"].startswith(views[23]["message"])
         assert views[2]["experience"]["transition"] == dict(reason="completed", eventId="seed-2")
         assert len(views) == 25
+        assert "Use read_memory directly" in instructions
     with start(32768, ORUX_REQUEST_BYTES="24576") as api:
         assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
         context = views[-1]["experience"]
