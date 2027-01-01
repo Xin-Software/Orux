@@ -92,6 +92,10 @@ internal sealed class SectionPlan
             return;
         Optional(conversation, "conversationBlocks");
         JsonObject? dialogue = stimulus?["experience"] as JsonObject ?? stimulus;
+        if (dialogue?["immediate"] is JsonValue flag
+            && flag.TryGetValue(out bool enabled) && enabled
+            && dialogue["memoryIndex"] is JsonArray cards)
+            IndexCards(cards);
         if (dialogue?["recent"] is JsonArray recent
             && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
             for (int i = 0;
@@ -114,6 +118,17 @@ i++)
             - conversation.Tokens - memory.Tokens;
     }
 
+    private void IndexCards(JsonArray cards)
+    {
+        // Keep the highest ranked preview for as long as possible.
+        foreach (JsonNode? card in cards.Reverse())
+        {
+            memory.Add(
+                RequestCost.Estimate(card!.ToJsonString()),
+                () => cards.RemoveAt(cards.Count - 1));
+        }
+    }
+
     private static void PreserveAddress(JsonObject dialogue, JsonNode turn)
     {
         if (turn["memoryId"] is not JsonValue address)
@@ -126,6 +141,13 @@ i++)
         if (summary["memories"] is not JsonArray keys)
             return;
         summary["count"] = (int)summary["count"]! + 1;
+        summary["pressure"] = true;
+        summary["last"] = new JsonObject
+        {
+            ["id"] = address.DeepClone(),
+            ["title"] = string.Concat(turn["message"]!.ToString().EnumerateRunes().Take(64)),
+            ["description"] = string.Concat(turn["reply"]!.ToString().EnumerateRunes().Take(96)),
+        };
         keys.Add(address.DeepClone());
         if (keys.Count > 8)
             keys.RemoveAt(0);

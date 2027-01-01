@@ -3,6 +3,19 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
+    public List<ContextMarker> ContextTimeline(string[] events) =>
+        db.Query<ContextMarker>(
+            """
+            SELECT unixepoch(b.created) AS Received,
+                (SELECT focus FROM focus_episodes WHERE event=b.event LIMIT 1) AS Focus,
+                t.task AS TaskId,json_extract(t.record,'$.state') AS State
+            FROM json_each(@ids) j JOIN brain_inbox b ON b.event=j.value
+            LEFT JOIN task_updates t ON t.seq=(
+                SELECT max(u.seq) FROM task_updates u WHERE u.event=b.event AND u.run=b.run)
+            ORDER BY j.key
+            """,
+            new { ids = System.Text.Json.JsonSerializer.Serialize(events) }).ToList();
+
     public List<ExperienceProjection> ExperiencePage(
         string? thread,
         long first,

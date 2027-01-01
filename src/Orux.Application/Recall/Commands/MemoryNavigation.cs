@@ -2,7 +2,11 @@ using System.Text.Json;
 
 namespace Orux.Application.Recall.Commands;
 
-internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceiling)
+internal sealed class MemoryNavigation(
+    IGraphStore graph,
+    IConversationReader conversations,
+    string run,
+    long ceiling)
 {
     private readonly List<GraphMemory> delivered = [];
     private readonly Dictionary<string, long> seen = graph.Reads(run);
@@ -29,7 +33,11 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
         if (DiscoveryEvents.Immediate && input.TryGetProperty("recent", out JsonElement turns))
         {
             foreach (JsonElement turn in turns.EnumerateArray())
-                graph.Expose(run, turn.GetProperty("memoryId").GetString()!);
+            {
+                string id = turn.GetProperty("memoryId").GetString()!;
+                if (graph.Find(id, ceiling) != null)
+                    graph.Expose(run, id);
+            }
         }
         foreach (JsonElement card in input.GetProperty("memoryIndex").EnumerateArray())
             graph.Expose(run, card.GetProperty("id").GetString()!);
@@ -80,6 +88,14 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
             throw new ApiError(422, "use_one_to_four_known_ids");
         GraphMemory[] nodes = ids.EnumerateArray().Select(Resolve).DistinctBy(n => n.Id).ToArray();
+        if (DiscoveryEvents.Immediate
+            && input.TryGetProperty("sourceOffset", out JsonElement offset))
+        {
+            if (nodes.Length != 1 || offset.ValueKind != JsonValueKind.Number
+                || !offset.TryGetInt32(out int start) || start < 0)
+                throw new ApiError(422, "invalid_source_offset");
+            return SourcePage(nodes[0], start, operation);
+        }
         bool refresh = input.TryGetProperty("refresh", out JsonElement flag)
             && flag.ValueKind == JsonValueKind.True;
         List<GraphMemory> fresh = [];
@@ -96,6 +112,32 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
         }
         graph.Access(run, operation, "read_memory", fresh.Count);
         return new { documents = fresh.Select(Document).ToArray(), alreadyInContext = previous };
+    }
+
+    // Read original evidence only while its unmodified graph node is still visible.
+    // A page is not a full revision read and cannot grant an edit receipt.
+    private object SourcePage(GraphMemory node, int start, string operation)
+    {
+        if (node.Sources is not [long sequence] || node.Id != $"m{sequence}"
+            || node.Revision != 1 || sequence > ceiling)
+            throw new ApiError(422, "source_unavailable");
+        ExperienceProjection? row = conversations.ExperiencePage(null, sequence, sequence, 1)
+            .SingleOrDefault();
+        if (row == null)
+            throw new ApiError(422, "source_unavailable");
+        string text = $"{row.Message}\n{row.Tools}\n{row.Reply}";
+        const int size = 2048;
+        string page = string.Concat(text.EnumerateRunes().Skip(start).Take(size + 1));
+        if (page.Length == 0)
+            throw new ApiError(422, "invalid_source_offset");
+        bool more = page.EnumerateRunes().Count() > size;
+        graph.Access(run, operation, "read_memory", 1);
+        return new
+        {
+            node.Id,
+            source = string.Concat(page.EnumerateRunes().Take(size)),
+            nextSourceOffset = more ? start + size : (int?)null,
+        };
     }
 
     private GraphMemory Resolve(JsonElement key)

@@ -22,6 +22,16 @@ internal static class GraphTemplates
                     "task",
                     "progress");
                 break;
+            case "Cognition.read_memory"
+                when Orux.Application.Exploration.DiscoveryEvents.Immediate:
+                JsonObject read = design["callable"]!.AsObject();
+                Properties(read)["sourceOffset"] = new JsonObject
+                {
+                    ["type"] = "integer",
+                    ["description"] = "For one original exchange, use 0 then nextSourceOffset " +
+                        "to page through the message, local tool results and reply.",
+                };
+                break;
             case "Discovery":
                 Maintenance(design["rows"]!.AsArray());
                 break;

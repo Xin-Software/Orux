@@ -3,6 +3,8 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads conversation projections.</summary>
 public interface IConversationReader
 {
+    /// <summary>Reads transition metadata in the supplied event order.</summary>
+    List<ContextMarker> ContextTimeline(string[] events);
     /// <summary>Reads only eligible local operator evidence in the specified range.</summary>
     List<ExperienceProjection> ExperiencePage(
         string? thread,

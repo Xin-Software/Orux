@@ -34,7 +34,7 @@ internal sealed class GraphOperationHandler(
         if (DiscoveryEvents.Navigation && !worker
             && message.Method is "directory" or "search_memory" or "read_memory")
         {
-            var navigation = new MemoryNavigation(graph, message.Run, ceiling);
+            var navigation = new MemoryNavigation(graph, conversations, message.Run, ceiling);
             return Result<string>.Success(navigation.Execute(
                 message,
                 input.RootElement,
