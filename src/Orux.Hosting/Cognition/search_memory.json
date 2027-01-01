@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "FTS5 previews. Spaces mean AND. Orchid AND (budget OR cost), NOT, \"phrases\", prefix*, NEAR. Page with same query and nextCursor.",
+    "description": "FTS5: start with distinctive terms. Spaces mean AND. Orchid AND (budget OR cost). If too narrow, drop terms or try synonyms.",
     "input": {
       "type": "schema",
       "contract": {
