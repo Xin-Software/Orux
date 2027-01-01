@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Save a memory. Omit id for new memories. To revise a summary, open it first and supply id and expectedRevision. Check persisted and error before assuming success.",
+    "description": "Save a memory with name orux.memory and version 1. Omit id for new memories. To revise a summary, open it first and supply id and expectedRevision. Check persisted and error before assuming success.",
     "input": {
       "type": "schema",
       "contract": {
@@ -20,7 +20,7 @@
               "type": "string"
             },
             "maxItems": 32,
-            "description": "Cite memory IDs from the window or a full read. Do not use event IDs."
+            "description": "Use memory IDs (such as m12) from this window or a full read. Never use event IDs."
           },
           "id": {
             "type": "string"
@@ -29,12 +29,10 @@
             "type": "integer"
           },
           "name": {
-            "type": "string",
-            "description": "Use orux.memory."
+            "type": "string"
           },
           "version": {
-            "type": "integer",
-            "description": "Use 1."
+            "type": "integer"
           },
           "payload": {
             "type": "object",
@@ -72,7 +70,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Optional. List eligible memory IDs to retire into this summary."
+                "description": "Eligible memory IDs to retire into this summary. Optional."
               }
             },
             "required": [

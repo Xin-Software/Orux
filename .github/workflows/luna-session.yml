@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [neutral]
+        variant: [neutral, original]
     env:
       ARM: brain
     steps:
