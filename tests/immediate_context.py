@@ -12,7 +12,11 @@ from workflow_invocation import host
 
 
 def setup_checks(state):
-    with provider(state) as (config, requests), host(state, True, configuration=config) as api:
+    # Keep settlement independent of the user's literal JSON.
+    def reply(turn):
+        return json.dumps(dict(disposition="handled", reply=turn["message"]))
+
+    with provider(state, respond=reply) as (config, requests), host(state, True, configuration=config) as api:
         settings = dict(identity="Atlas", instructions="Review work.", model="check")
         rejected("invalid_template", api, "brain/setup", template="sequential", **settings)
         assert not api("brain/status")["configured"]
