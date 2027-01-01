@@ -2,8 +2,9 @@
 import json
 from pathlib import Path
 import tempfile
+import time
 
-from unified_smoke import Writer, call, exchange, inspect, service, ROLE
+from unified_smoke import Writer, age, call, drain, exchange, inspect, service, ROLE
 
 
 class TestReader(Writer):
@@ -73,6 +74,57 @@ def check(root):
     assert not inspect(state,"PRAGMA foreign_key_check")
 
 
+def maintenance(root):
+    # Exercise the existing window writer on native storage and reopen between transactions.
+    meter = Writer(False)
+    state = root/"state"
+
+    def host(fresh=False):
+        return service(root,"host",meter,fresh,template=None,role=ROLE,window=32768,
+                       index_policy="native-graph")
+
+    for point in (8,16):
+        meter.point = point
+        meter.begin("script","foreground")
+        with host(point==8) as (api,work):
+            if point==8:
+                api("brain/discovery-install",intake="automatic",hourly=1000)
+            for i in range(point-8,point):
+                meter.begin("script","foreground")
+                assert exchange(api,work,meter,f"train-{i}","project",f"Larch change {i} pool 8123")=="OK"
+        meter.begin("script","discovery")
+        with host() as (api,_):
+            drain(api,meter)
+            meter.check()
+        if point==8:
+            assert inspect(state,"SELECT target FROM graph_edges WHERE kind='semantic'")==[("m2",)]
+            age(state)
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(meter.doc,)]
+    assert inspect(state,"SELECT revision FROM graph_nodes WHERE id=?",(meter.doc,))==[(2,)]
+    assert not inspect(state,"SELECT 1 FROM graph_edges WHERE source='m1' OR target='m1'")
+    assert not inspect(state,"SELECT 1 FROM graph_edges WHERE kind='semantic'")
+    assert not inspect(state,"PRAGMA foreign_key_check")
+
+
+def retention(root):
+    meter = Writer(False)
+    meter.begin("script","foreground")
+    with service(root,"host",meter,True,template=None,role=ROLE,window=32768,
+                 index_policy="native-graph") as (api,_):
+        api("brain/send",eventId="pin",conversationId="work",text="Save this.",remember=True)
+        for _ in range(600):
+            receipt, = api("brain/history",eventId="pin",conversationId="work")
+            if receipt["state"]=="handled":
+                break
+            time.sleep(.05)
+        meter.check()
+    assert inspect(root/"state","SELECT json_extract(data,'$.Protected') FROM graph_versions")==[(1,)]
+
+
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as folder:
         check(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        maintenance(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        retention(Path(folder))

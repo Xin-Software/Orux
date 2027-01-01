@@ -71,9 +71,7 @@ internal sealed class CognitiveRecords(
     {
         try
         {
-            if (DiscoveryEvents.Navigation && method is "read_memory" or "search_memory")
-                return GraphCall(item, run, method, input);
-            if (DiscoveryEvents.Unified && method is "retrieveGraph" or "remember" or "encode")
+            if (ExperiencePolicy.GraphTool(method))
                 return GraphCall(item, run, method, input);
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(

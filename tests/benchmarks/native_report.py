@@ -1,56 +1,62 @@
-"""Check complete native Host comparisons. Fail closed on duplicate or missing turns."""
+"""Verify the complete Host matrix, exact-match controls and paired comparison with Stage 3.18."""
 from collections import Counter
 from itertools import product
 import json
-import statistics
+from pathlib import Path
+from statistics import mean
 import sys
 
-from context_cases import cases
-
-ARMS = ["managed","default","extract","native","wide"]
-MODELS = ["gpt-6-luna","gpt-6-sol"]
-GROUPS = [[0,8,18],[2,4,9],[11,14],[15,16,17,20],[22,23]]
+from investigation import cases
+from navigation_report import MODELS, PHASES, SEEDS, POINTS, load, report
+from unified_cases import cold
 
 
-def validate(rows):
-    expected = {}
-    for m,a,s in product(MODELS,ARMS,range(301,305)):
-        for i,k in enumerate([t.kind for t in cases(s)]+["setup","rule","recheck"]):
-            expected[m,a,s,i] = k
-        if a in ("extract","managed"):
-            expected[m,a,s,None] = "cost"
-    for r in rows:
-        key = r["model"],r["arm"],r["seed"],r.get("i")
-        if expected.pop(key,None)!=r["kind"]:
-            raise ValueError(f"Unexpected or duplicate record {key}")
-        if r.get("status")=="handled" and (not r["calls"] or not r["tokens"]):
-            raise ValueError(f"Missing usage {key}")
-    if expected:
-        raise ValueError(f"Missing {len(expected)} records")
+def controls(folder):
+    expected = set()
+    for seed,model in product(SEEDS,MODELS):
+        for arm in ("native-cold","managed-cold"):
+            expected.update((seed,model,0,arm,k) for k in cold(seed))
+        for point in POINTS:
+            expected.update((seed,model,point,"managed-history",k) for k in cases(seed,point))
+    rows = []
+    for path in sorted((folder/"controls").glob("*.jsonl")):
+        for line in path.read_text().splitlines():
+            r = json.loads(line)
+            s,m,p,arm,k = r["seed"],r["model"].removeprefix("gpt-6-"),r["point"],r["arm"],r["case"]
+            expected.remove((s,m,p,arm,k))
+            _,answer = (cases(s,p) if p else cold(s))[k]
+            assert r["expected"]==answer and r["correct"]==(r["answer"]==answer) and r["tokens"]>0
+            rows.append(dict(**r,reader=m))
+    assert not expected
+    for arm in ("managed-cold","native-cold","managed-history"):
+        for m in MODELS:
+            group = [r for r in rows if r["arm"]==arm and r["reader"]==m]
+            print(arm,m,sum(r["correct"] for r in group),len(group),round(mean(r["tokens"] for r in group)))
 
 
-def summary(rows):
-    validate(rows)
-    for m,a in product(MODELS,ARMS):
-        data = [r for r in rows if r["model"]==m and r["arm"]==a]
-        turns = [r for r in data if r["kind"]!="cost"]
-        scored = [r for r in turns if r["kind"]!="setup"]
-        yield dict(model=m,arm=a,total=sum(r["correct"] for r in scored),
-                   groups=[sum(r["correct"] for r in scored if r["i"] in ids) for ids in GROUPS],
-                   seeds=[sum(r["correct"] for r in scored if r["seed"]==s) for s in range(301,305)],
-                   missed=dict(Counter(r["kind"] for r in scored if not r["correct"])),
-                   failures=dict(Counter(r["status"] for r in turns if r["status"]!="handled")),
-                   calls=sum(r["calls"] for r in data),tokens=sum(r["tokens"] for r in data),
-                   p95=round(statistics.quantiles([r["seconds"] for r in turns],n=20,method="inclusive")[18],2),
-                   probe=sum("shell" in r["tools"] or "inspect_once" in r["tools"] for r in turns),
-                   recall=sum("recall" in r["tools"] for r in scored),
-                   tools=sum(r["correct"] for r in scored if r["i"] in (4,11,23)))
+def compare(rows,previous):
+    def key(r):
+        return tuple(r[k] for k in ("worker","seed","point","case","reader"))
+    old = {(key(r),r["arm"]):r for r in previous}
+    now = {(key(r),r["arm"]):r for r in rows}
+    assert old.keys()==now.keys()
+    print("Arm, gains and losses against prior results, native invalid calls, exact control passes")
+    for arm in PHASES["A"]+PHASES["B"]:
+        pairs = [(r,old[k]) for k,r in now.items() if r["arm"]==arm]
+        errors = Counter(t.get("error","invalid") for r,_ in pairs for t in r["trace"] if t["op"]=="invalid")
+        print(arm,sum(r["correct"] and not p["correct"] for r,p in pairs),
+              sum(p["correct"] and not r["correct"] for r,p in pairs),dict(errors),
+              sum(r["correct"] for r,_ in pairs if r["case"] in ("local","absent","override")))
+    for base,arm in (("both","free"),("automatic","luna"),("automatic","sol")):
+        pairs = [(now[key(r),base],r) for r in rows if r["arm"]==arm]
+        print(base,arm,"gained",sum(b["correct"] and not a["correct"] for a,b in pairs),
+              "lost",sum(a["correct"] and not b["correct"] for a,b in pairs))
+        print("By seed",*[sum(b["correct"]-a["correct"] for a,b in pairs if a["seed"]==s) for s in SEEDS])
 
 
 if __name__=="__main__":
-    rows=[]
-    for path in sys.argv[1:]:
-        with open(path) as stream:
-            rows.extend(json.loads(line.removeprefix("RESULT ")) for line in stream if line.strip())
-    for result in summary(rows):
-        print(json.dumps(result))
+    folder = Path(sys.argv[1])
+    controls(folder)
+    rows,stats,workers = load(folder)
+    report(rows,stats,workers)
+    compare(rows,load(folder.parents[1]/"graph-navigation"/"2027-01-01-host")[0])

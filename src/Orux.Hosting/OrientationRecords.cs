@@ -97,13 +97,7 @@ internal sealed class OrientationRecords(
             view["experience"] = JsonSerializer.SerializeToNode(
                 transcript,
                 JsonSerializerOptions.Web);
-            if (DiscoveryEvents.Navigation && view["experience"] is JsonObject context)
-                _ = commands.Send<GraphOperationCommand, string>(
-                    new GraphOperationCommand(
-                        item.RunId!,
-                        item.RunId!,
-                        "directory",
-                        context.ToJsonString())).Require();
+            ExperiencePolicy.RegisterDirectory(commands, item, view["experience"]);
             return;
         }
         int turns = settings.HistoryLimit;

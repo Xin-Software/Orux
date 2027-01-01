@@ -5,6 +5,27 @@ namespace Orux.Hosting;
 
 internal static class ExperiencePolicy
 {
+    internal static bool GraphTool(string method) => method switch
+    {
+        "read_memory" or "search_memory" => DiscoveryEvents.Navigation,
+        "retrieveGraph" or "remember" or "encode" => DiscoveryEvents.Unified,
+        _ => false,
+    };
+
+    internal static void RegisterDirectory(
+        ICommandBus commands,
+        BrainReceipt item,
+        JsonNode? context)
+    {
+        if (DiscoveryEvents.Navigation && context is JsonObject directory)
+            _ = commands.Send<GraphOperationCommand, string>(
+                new GraphOperationCommand(
+                    item.RunId!,
+                    item.RunId!,
+                    "directory",
+                    directory.ToJsonString())).Require();
+    }
+
     internal static object? Read(
         IQueryBus queries,
         BrainReceipt item,
