@@ -18,11 +18,14 @@ Task changes and pauses preserve earlier exchanges that still fit.
 
 The model receives recovery IDs for up to eight displaced exchanges.
 It can use `read_memory` to open an exchange or `search_memory` to find evidence across conversations.
-It can save findings with `remember`, manage tasks with `task` and check progress with `progress`.
+It can manage tasks with `task` and check progress with `progress`.
 Execution profiles can add operational tools.
 
 **Conversation history** controls automatic history. A positive API `historyLimit` enables size-based retention.
 **Results per memory search** controls the search page size, up to three results.
+With both settings enabled, Orux automatically records eligible operator exchanges in the memory graph.
+This works even when Discovery is off.
+The default coordinator no longer offers `remember`. Existing published workflows keep their tools until you activate a new revision.
 Zero for either setting disables graph access. Explicit routes restrict dialogue to the selected route.
 
 ## Edit the strategies
@@ -135,7 +138,7 @@ Merge any local edits in the designer. Publish the callable revisions before cre
 The coordinator requires the current input schemas, grants and outcomes for its dependencies.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 For background-led learning, select **Automatic review** under **Discovery intake**. Resume Discovery when ready.
-The foreground can use `remember` without Discovery.
+Custom workflows can still add `remember` to save a separate finding.
 The coordinator can request progress or search tasks when it needs more information.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 

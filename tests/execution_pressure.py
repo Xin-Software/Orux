@@ -109,8 +109,8 @@ def development(root, profile):
 
 def rejected_batch(root):
     def chat(request):
-        answer = call("recall", query="red")
-        other = call("recall", query="blue")["tool_calls"][0]
+        answer = call("search_memory", query="red")
+        other = call("search_memory", query="blue")["tool_calls"][0]
         other["id"] = "another"
         answer["tool_calls"].append(other)
         return answer
@@ -125,7 +125,7 @@ def rejected_batch(root):
             pressure = report["usage"]["pressure"]
             assert pressure["reason"] == "tool_limit", pressure
             assert pressure["failedActivity"] == "reason" and pressure["lastFinish"] == "tool_calls", pressure
-            assert pressure["lastProposal"]["names"] == ["recall", "recall"], pressure
+            assert pressure["lastProposal"]["names"] == ["search_memory", "search_memory"], pressure
             assert pressure["refusal"] == dict(limit=1, requested=2, unit="tools", remaining=1)
             assert pressure["tools"] == dict(limit=1, used=0, remaining=1)
             assert pressure["lastAdmission"] is None
@@ -239,6 +239,7 @@ def interrupted(root, profile):
 
     work = root / "project"
     work.mkdir()
+    repair_reply = "Fixed and reviewed. LambdaCheck tests need PYTHONPATH=src."
     reason = "Reproduced the broken sum. Inspect the failing test before patching."
     setup = [
         "mkdir src tests && echo started >>marker",
@@ -266,18 +267,17 @@ def interrupted(root, profile):
             return dict(role="assistant", content="Acknowledged")
         if event == "later":
             if last["role"] != "tool":
-                return call("recall", query="LambdaCheck")
-            if last["tool_call_id"] == "call_recall":
+                return call("search_memory", query="LambdaCheck")
+            if last["tool_call_id"] == "call_search_memory":
+                card, = json.loads(json.loads(last["content"])["value"])["cards"]
+                return call("read_memory", ids=[card["id"]])
+            if last["tool_call_id"] == "call_read_memory":
                 lesson = json.loads(last["content"])["value"]
                 assert "PYTHONPATH=src" in lesson
                 return call("shell", command="PYTHONPATH=src python3 tests/check.py")
             assert json.loads(last["content"])["exitCode"] == 0
             return dict(role="assistant", content="Passed")
         if last["role"] == "tool":
-            if last["tool_call_id"] == "call_remember":
-                saved = json.loads(json.loads(last["content"])["value"])
-                assert saved["evidenceEvents"] == ["repair"]
-                return dict(role="assistant", content="Fixed and reviewed")
             outcomes.append(json.loads(last["content"]))
         elif turn.get("continuation"):
             resumed.append(turn)
@@ -289,8 +289,7 @@ def interrupted(root, profile):
             answer["tool_calls"][0]["id"] += str(len(observed))
             return answer
         if continuing:
-            return call("remember", finding="LambdaCheck tests need PYTHONPATH=src",
-                        scope="local checkout", uncertainty="current layout")
+            return dict(role="assistant", content=repair_reply)
         wake = datetime.now(timezone.utc) + timedelta(hours=1)
         return dict(role="assistant", content=json.dumps(dict(
             disposition="deferred", reason=reason, wake=wake.isoformat())))
@@ -310,7 +309,7 @@ def interrupted(root, profile):
             db.execute("UPDATE brain_inbox SET wake='2000-01-01T00:00:00Z' WHERE event='repair'")
         with host(root, True, configuration=config) as api:
             until(lambda: api("brain/history", conversationId="dev")[0]["state"] == "handled")
-            assert wait(api, "dev", "repair")["reply"] == "Fixed and reviewed"
+            assert wait(api, "dev", "repair")["reply"] == repair_reply
             continuation, = resumed
             assert continuation["continuation"] == reason
             evidence = continuation["budgetProgress"]
@@ -321,7 +320,7 @@ def interrupted(root, profile):
             assert "return sum(xs)\n" in outcomes[7]["stdout"] and outcomes[7]["exitCode"] == 0
             api("brain/send", conversationId="fresh", eventId="later", text="Run LambdaCheck tests.")
             assert wait(api, "fresh", "later")["reply"] == "Passed"
-            assert observed == ["repair"] * 5 + ["urgent"] + ["repair"] * 6 + ["later"] * 3
+            assert observed == ["repair"] * 5 + ["urgent"] + ["repair"] * 5 + ["later"] * 4
             assert api("brain/budget")["usedTokens"] == len(requests) * 16 == 240
             print(profile, "deferred repair, urgent response, restart, review and later recall passed")
 

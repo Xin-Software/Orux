@@ -5,6 +5,7 @@ import tempfile
 import time
 
 from unified_smoke import Writer, age, call, drain, exchange, inspect, service, ROLE
+from workflow_invocation import publish
 
 
 class TestReader(Writer):
@@ -41,6 +42,15 @@ def check(root):
         meter.script = script
         with service(root,"host",meter,fresh,template=None,role=ROLE,window=32768,
                      index_policy="native-graph") as (api,work):
+            if fresh:
+                # Only this custom coordinator needs to write a protected finding.
+                version = publish(api, api("brain/template", capability="remember"))["basis"]
+                design = api("brain/template")
+                draft = api("workflow/manage/get", id=design["id"])["draft"]
+                reason = next(row for row in design["rows"] if row["id"] == "reason")
+                reason["tools"].append(f"workflow:remember@{version}")
+                custom = publish(api, design, draft["revision"])["basis"]
+                api("brain/activate", workflow=design["id"], version=custom)
             assert exchange(api,work,meter,event,event,text)=="OK"
         return meter.results if script else None
 
