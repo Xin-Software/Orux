@@ -13,7 +13,7 @@ import traceback
 from autonomous import ROLE, parse, retire, snapshot
 from brain_evaluation import response, settings
 from brain_profile_evaluation import MODEL
-from brain_resources import resources
+from brain import resources
 from delayed_learning import Probe, drain, isolate_foreground
 from learning_loop import JOB, publish_fixture, service
 from workflow_invocation import publish

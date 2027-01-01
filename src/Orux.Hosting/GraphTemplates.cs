@@ -11,19 +11,7 @@ internal static class GraphTemplates
         JsonObject design = JsonNode.Parse(template)!.AsObject();
         switch (path)
         {
-            case "DefaultBrain" when Orux.Application.Exploration.DiscoveryEvents.Navigation:
-                JsonNode reason = design["rows"]!.AsArray().Single(r => (string?)r!["id"]
-                    == "reason")!;
-                reason["tools"] = new JsonArray(
-                    "read_memory",
-                    "search_memory",
-                    "remember",
-                    "compact",
-                    "task",
-                    "progress");
-                break;
-            case "Cognition.read_memory"
-                when Orux.Application.Exploration.DiscoveryEvents.Immediate:
+            case "Cognition.read_memory":
                 JsonObject read = design["callable"]!.AsObject();
                 Properties(read)["sourceOffset"] = new JsonObject
                 {
@@ -44,7 +32,8 @@ internal static class GraphTemplates
             case "Cognition.remember":
                 JsonObject note = design["callable"]!.AsObject();
                 note["description"] = "Save a memory with scope, finding and uncertainty.";
-                Properties(note)["sources"]!["description"] = Sources;
+                Properties(note)["sources"]!["description"] =
+                    "Use memory IDs only after a full read with read_memory.";
                 break;
             default:
                 break;

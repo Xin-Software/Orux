@@ -1,31 +1,15 @@
 # Native memory navigation
 
-Use a fresh local installation with `ORUX_MEMORY_GRAPH=1`. Keep the setting on each restart.
-Install the callable brain with history and recall enabled. The switch affects template publication and runtime dispatch.
-Do not switch existing published installations between profiles. The switch does not import old conversations or republish workflows.
-The standard configuration leaves the switch off.
+Fresh installations use graph memory and size-based conversation history by default.
+The coordinator skips subject inference and automatic memory previews.
+It offers `read_memory`, `search_memory`, `remember`, `task` and `progress`.
+Execution profiles control access to operational tools.
+Optional Discovery processes windows of eight exchanges with recall and encode.
 
-## Behaviour contracts
-
-| Surface | Standard installation | Native graph installation |
-|---|---|---|
-| Coordinator | Published default brain | Same activation, orientation, inference, validation and settlement |
-| Capabilities | Existing callable library | read_memory, search_memory, remember, compact, task and progress |
-| History | Existing history and recall limits | Whole recent exchanges within 4,096 bytes and up to eight displaced references |
-| Entry points | Existing recall workflow | Up to three ranked memory previews with stable IDs |
-| Maintenance | Existing configured Discovery workflow | Optional eight-turn windows with recall and encode |
-| Retention | Operator notes and existing learning tools | Protected operator exchanges and protected explicit agent memories |
-
-The coordinator retains the existing compact binding. Its context policy remains independent of graph maintenance.
-Execution profiles, grants, budgets, published versions and operational tools retain their existing contracts.
-Explicit routes, external events and disabled history or recall cannot use foreground graph navigation.
+Explicit routes, external events and disabled history or recall prevent foreground graph navigation.
 Public operator note APIs retain their owner checks. They remain separate from the graph.
 
 ## Immediate conversation history
-
-Set `ORUX_GRAPH_CONTEXT=1` with `ORUX_MEMORY_GRAPH=1` on a fresh installation to test immediate history.
-Keep both settings on restart. Enable history and recall.
-Orux skips the separate subject request unless you set `ORUX_GRAPH_SUBJECT=1`.
 
 The coordinator loads the newest eligible exchanges from the current conversation in chronological order.
 Each exchange includes the operator message, local tool observations and reply.
@@ -45,7 +29,7 @@ Use `search_memory` with a query and optional nonnegative cursor. Repeat the que
 The page contains up to three previews within the configured recall limit. Empty results count as searches.
 The index uses SQLite FTS5 with title, description and content weights of three, two and one.
 
-Use `read_memory` with one to four IDs from the directory, displaced references, searches, writes or nearby memories.
+Use `read_memory` with one to four IDs from recent exchanges, displaced references, searches, writes or nearby memories.
 The runtime checks each ID against the activation and resolves retirement redirects. It rejects an invalid batch before recording reads.
 A preview does not grant a revision receipt. A full read includes the content, revision and described neighbours.
 An incoming link retains its author's label. The reader sees at most 64 edge rows per memory before duplicate removal.
@@ -70,7 +54,6 @@ These rules do not erase operational logs or superseded revisions.
 
 Graph writes use operation receipts and expected revisions. Graph reads record the activation and revision.
 graph_known tracks supplied IDs. graph_access records result counts. graph_bodies tracks delivery without copying text.
-The legacy discovery and foreground interfaces remain available on their original installations.
 
 ## Reproduction
 
@@ -86,7 +69,6 @@ Run these checks after building Orux.AI and installing the test prerequisites.
 ```sh
 python tests/benchmarks/native_graph_smoke.py
 python tests/benchmarks/graph_isolation.py
-python tests/benchmarks/unified_smoke.py
 PHASE=A python tests/benchmarks/navigation_native.py
 PHASE=B python tests/benchmarks/navigation_native.py
 ```

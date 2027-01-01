@@ -5,28 +5,9 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class ExperienceRecords(
-    ICommandBus commands,
     IQueryBus queries,
     ReminderSelection memories)
 {
-    internal void AddExperience(
-        JsonObject view,
-        BrainReceipt item,
-        string situation,
-        BrainSettings settings)
-    {
-        if (commands.Send<OpportunitiesCommand, object?>(
-            new OpportunitiesCommand(item)).Require() is { } evidence)
-            view["opportunities"] = JsonSerializer.SerializeToNode(
-                evidence,
-                JsonSerializerOptions.Web);
-        string? subject = (string?)view["route"] ?? (string?)view["previous"];
-        AddPredictions(view, item, subject);
-        AddReminders(view, item, situation);
-        if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))
-            AddComparison(view, item, item.Text, compact: true);
-    }
-
     internal void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
         object[] pending = queries.Get<ActivePredictionsQuery, ActivePrediction[]>(

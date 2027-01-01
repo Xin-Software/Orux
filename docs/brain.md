@@ -2,145 +2,28 @@
 
 The [default brain](../src/Orux.Hosting/DefaultBrain.json) is a workflow.
 The operator can change each step, use different models or replace the whole workflow.
-A conversation identifies the reply destination. A working context identifies a subject.
-Two conversations can share a context. One conversation can cover several subjects.
+Fresh installations use graph memory without additional configuration.
 
 ## Continue a discussion
 
-Open **Brain** to return to the operator conversation. You can change subject without selecting a context.
-Use **New conversation** for a separate thread. Existing conversation links still work.
-The default thread ID is `operator`. It belongs to the installation, so operators with shared access see the same discussion.
-A separate thread isolates immediate dialogue. Authorised knowledge and subject recall can still span threads.
+Open **Brain** to return to the operator conversation.
+Use **New conversation** for a separate thread.
+The default thread ID is `operator`. Operators with shared access see the same discussion.
 
-The supplied coordinator uses `orientSubject`. It includes recent operator exchanges in `recent`, oldest first.
-Each entry has `eventId`, `message` and `reply`. The model can reply without calling Attend.
-An explicit route limits this history to that route. Background notifications and integration messages do not enter it.
-Recent turns preserve conversation independently of subject selection or retirement.
+The coordinator reads complete exchanges from this conversation in chronological order.
+Each exchange includes the message, local tool results and reply.
+Instructions, available tools and response space reduce the budget for conversation.
+Orux removes the oldest exchanges first when space runs out.
+Task changes and pauses preserve earlier exchanges that still fit.
 
-**Recent turns per conversation** defaults to six. Zero disables automatic dialogue and historical dialogue search.
-Only complete exchanges that fit the orientation allowance appear. An oversized exchange stops the search.
-Attend with `retain:false` excludes the exchange from subsequent dialogue. The inbox keeps its receipt.
+The model receives recovery IDs for up to eight displaced exchanges.
+It can use `read_memory` to open an exchange or `search_memory` to find evidence across conversations.
+It can save findings with `remember`, manage tasks with `task` and check progress with `progress`.
+Execution profiles can add operational tools.
 
-### Identify the current subject
-
-With prior dialogue, **Identify subject** makes one additional model request before **Reason and act**.
-It sees the current operator message and recent message and reply text for the same conversation and route.
-It receives no event identifiers, tools, recalled memories or Discovery links.
-It skips first messages, disabled history, empty eligible history, background notifications and integration messages.
-
-The model can name multiple subjects or indicate ambiguity. The instructions ask it to omit answers and candidate values.
-This instruction cannot guarantee that the hint excludes every answer.
-The coordinator passes a nonblank label of up to 256 characters as `subjectHint` for this run.
-The hint cannot select a persistent context, change a route or create a relationship.
-The extra request consumes time and model allowance. Edit **Prepare conversation** to change the subject instructions.
-
-### Resume work after conversation compaction
-
-Orux numbers retained exchanges separately for each conversation and explicit route.
-After four exchanges leave the recent window, Orux can supply their excerpts in `conversationBlocks`.
-Each excerpt includes an event ID, up to 96 characters from the operator and 64 from the reply.
-The newest complete block keeps all four sources. Older blocks combine in aligned pairs.
-Each combined block keeps the first and last source from each half. Orux supplies up to six blocks.
-
-These are excerpts. A correction or qualification can fall outside an excerpt.
-The conversation can also contain up to three older exchanges waiting for a complete block.
-Use Recall to check original evidence. Compaction never rewrites the inbox or the search index.
-Orux can omit blocks under pressure before it removes recent exchanges.
-
-The supplied Attend workflow accepts a separate `checkpoint` request for unfinished work.
-Copy the current `workingState.revision` into `expectedRevision`. Use zero for the first note.
-
-```json
-{"expectedRevision":7,"checkpoint":"Keep the public API unchanged. The parser tests passed. Next check the import path."}
-```
-
-Attend checks the revision before staging a draft. A mismatch returns `{"staged":false,"conflict":true}`.
-Do not retry a stale note without reading the latest working state.
-Orux checks again when it settles the retained exchange. A conflict discards only the draft.
-A successful update replaces the previous note.
-Orux supplies it as `workingState` in the same conversation and route, independently of the recent window.
-The note can use up to 2,048 UTF-16 code units. Send an empty checkpoint to clear it.
-After a clear, `workingState` contains only the new revision. Use that revision for the next write.
-A checkpoint is a working note. Check any claimed outcome against the underlying evidence.
-It can drop out of a request under pressure without changing the saved note.
-Zero history disables these features.
-
-### Search older exchanges
-
-[Recall](../src/Orux.Hosting/Cognition/recall.json) can search earlier operator messages and replies without prior Attend or Remember calls.
-Only a foreground operator request can retrieve dialogue from its own conversation and route.
-An unrouted request sees only unrouted exchanges. Integration and Discovery requests cannot search dialogue through Recall.
-[Discovery](discovery.md#review-memory-relationships) can receive a scoped set of excerpts for an eligible opportunity.
-The usual permissions for notes, documents, beliefs and subject history still apply.
-
-For example, the agent can request `{"query":"Orux memory second option","evidenceOrder":"dialogue"}`.
-The tool returns selected exchanges in settlement order. Each contains the original message, reply, event ID, run ID and sequence.
-Recall follows links in both directions. It gives priority to corrections when the results compete for space.
-A single match can also bring in the next eligible exchange. The field `matched: false` identifies additional context.
-Use `{"query":"event:release-12","follow":false,"evidenceOrder":"dialogue"}` to inspect one exchange without expansion.
-Check the sequence and the source of each assertion before relying on an earlier reply.
-
-SQLite indexes retained exchanges as they settle.
-It searches keywords in both roles and gives operator text more weight. It does not require embeddings.
-A document name filter disables dialogue search. A zero recall limit also disables it.
-The search skips excluded exchanges and sources whose operator note was revised or forgotten.
-Searching leaves the recent window, subject selection and personal knowledge unchanged.
-
-### How earlier exchanges attract attention
-
-The supplied coordinator can include a single `memoryLink` in an operator request.
-The cue names both events, the relationship, its origin and a short excerpt from the newer operator message.
-It belongs to the memory section. The context manager can remove it under pressure.
-Zero history or zero Recall disables this automatic cue.
-
-Orux compares the current message with up to 64 eligible exchanges in the same conversation and route.
-It skips the recent window and requires a linked exchange with at least two shared terms.
-The score adds 16 points per distinct shared term, up to six terms.
-Each newer eligible exchange subtracts one point. Scores of 16 or less do not qualify.
-The newest match wins a tie. Reading a cue does not refresh it.
-
-Orux follows up to three further corrections. A longer chain can suppress the cue.
-Treat the excerpt as evidence. Check the full source with Recall before relying on a partial correction.
-The score measures relevance to this request. It does not measure the accuracy of a relationship.
-
-### Interpret and correct memory links
-
-Read `relationships` from `from` to `to`. For example, `event:b supersedes event:a` means that b revises a.
-Both exchanges remain available. Check the messages to see which part changed.
-A link describes evidence. It cannot grant permission or change protected knowledge.
-
-Orux looks for English messages that start with “Correction”, “Replace” or “Supersedes”.
-It compares up to 32 earlier eligible operator messages and requires at least two shared terms after filtering.
-The strongest match wins. The most recent wins a tie.
-These links have `origin: inferred`. They can miss paraphrases or connect unrelated requests.
-
-An operator can confirm a link with this RPC call.
-
-```json
-{"method":"brain/associate","params":{"newer":"b","older":"a","kind":"supersedes","active":true}}
-```
-
-Use event IDs in settlement order within the same conversation and route.
-Other kinds are `supports`, `contradicts` and `related`.
-Set `active` to false to withdraw that link. Rebuilding the index preserves withdrawals.
-Discovery can revise inferred links. Its changes have `origin: discovery`.
-An operator action protects that pair against further Discovery edits, including after withdrawal.
-Operator links have `origin: operator`. Source records use `record` and document links use `link`.
-
-Operators can inspect [Discovery reviews](discovery.md#review-memory-relationships) without changing the link.
-
-```sh
-python3 clients/orux.py brain/relationship-history '{"newer":"b","older":"a"}'
-```
-
-The result contains up to 16 reviews, newest first. Pass the lowest returned revision as `before` for the next page.
-The query omits unavailable pairs and hides assessment details when a citation becomes unavailable.
-This history covers Discovery changes to exchange links. Operator overrides and heuristic suggestions remain separate.
-
-Recall also follows links between current personal documents, including procedures.
-Changing either revision invalidates the old connection. Save a new link after reviewing the change.
-A document name filter or `follow: false` disables graph expansion.
-The agent chooses when to search. The graph adds no standing transcript to the prompt.
+**Conversation history** controls automatic history. A positive API `historyLimit` enables size-based retention.
+**Results per memory search** controls the search page size, up to three results.
+Zero for either setting disables graph access. Explicit routes restrict dialogue to the selected route.
 
 ## Edit the strategies
 
@@ -156,11 +39,6 @@ Each inference workflow receives the configured provider grant and any required 
 **Orient** reads trusted records. **Reason and act** can request tools repeatedly or reply immediately.
 **Settle** checks the response. The inbox commits the result to the original conversation.
 Changing the execution profile leaves these steps intact.
-To retain or resume a subject, supply `contextId` to **Attend** unless an explicit route selects the subject.
-Use `consult` to inspect another subject without retaining the current turn there.
-
-![The designer shows the coordinator with its callable workflows.](images/brain-callable.png)
-
 ### Manage inference context
 
 Both the coordinator and Discovery use **Custom Agent** for **Reason and act**.
@@ -168,7 +46,7 @@ Both the coordinator and Discovery use **Custom Agent** for **Reason and act**.
 The agent appends its responses and tool results to this Context.
 The **Context management workflow** receives it before the first model request and again after each tool batch.
 Its output replaces the working Context. There is no second conversation history.
-This affects the current activation only. **Attend**, **Compact** and **Retire** still manage persistent subjects.
+Orux rebuilds the next request from committed exchanges.
 
 Both layers pin a revision of [Manage context](../src/Orux.Hosting/Cognition/manage-context.json).
 The supplied workflow returns its input unchanged. Orux handles this direct connection inline.
@@ -209,7 +87,7 @@ Memory-only batches contain Recall, Investigate or Explore calls. Mixed batches 
 Orux preserves the newest dialogue pair at the preferred size. A hard limit can remove that pair.
 The current request and latest tool batch can exceed the preference.
 Orux rejects input that still exceeds a hard limit after reduction and output reservation.
-Selection leaves stored dialogue unchanged. Use [Recall](#search-older-exchanges) for older turns.
+Selection leaves stored dialogue unchanged. Use [memory search](#continue-a-discussion) for older turns.
 See [request diagnostics](resources.md#compare-model-input-and-cache-usage).
 
 ### Replace the context manager
@@ -224,31 +102,6 @@ Orux still supplies the agent identity and enforces tool permissions. Discovery 
 
 If validation rejects a disposition, **Prepare correction** creates a separate Context.
 **Correct disposition** uses Custom Inference once, without tools or another management pass.
-
-Existing installations keep their published revisions. Review the [upgrade instructions](#upgrade-or-roll-back)
-before adopting the new coordinator and Discovery.
-
-### Replace reflection
-
-1. Open **Workflows**.
-2. Open `reflect`.
-3. Select its **Reflect** inference activity.
-4. Edit its instructions, model or output limit.
-5. Check the callable grants if you change providers or model aliases.
-6. Publish the workflow.
-7. Open the active brain in the designer.
-8. Select **Reason and act**.
-9. Under **Tools and callable revisions**, replace only the old `workflow:reflect@` binding.
-10. Publish the coordinator.
-11. [Review and activate the revision](operations.md#change-or-recover-the-brain).
-
-![Reflection has its own model and instructions.](images/brain-callable-reflect.png)
-
-Publishing a child leaves existing callers on their pinned version.
-The new coordinator can keep the same instructions and every other binding.
-A synchronous call shares the activation's authority and execution limits.
-An independent comparison needs [a separate authorised workflow](learning.md) and a bounded evidence snapshot.
-The child cannot access personal records through its parent's activation.
 
 ### Upgrade or roll back
 
@@ -269,12 +122,11 @@ Use [fresh state](administration.md#start-with-current-development-state) for an
 Use these read-only previews to compare installed definitions with supplied definitions.
 
 ```sh
-python3 clients/orux.py brain/template '{"capability":"attend"}'
-python3 clients/orux.py brain/template '{"capability":"recall"}'
+python3 clients/orux.py brain/template '{"capability":"read_memory"}'
+python3 clients/orux.py brain/template '{"capability":"search_memory"}'
+python3 clients/orux.py brain/template '{"capability":"remember"}'
 python3 clients/orux.py brain/template '{"capability":"task"}'
-python3 clients/orux.py brain/template '{"capability":"interest"}'
-python3 clients/orux.py brain/template '{"capability":"predict"}'
-python3 clients/orux.py brain/template '{"capability":"budget"}'
+python3 clients/orux.py brain/template '{"capability":"progress"}'
 python3 clients/orux.py brain/template '{"capability":"manage-context"}'
 python3 clients/orux.py brain/template '{"capability":"discovery"}'
 ```
@@ -283,8 +135,8 @@ Merge any local edits in the designer. Publish the callable revisions before cre
 The coordinator requires the current input schemas, grants and outcomes for its dependencies.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 For background-led learning, select **Automatic review** under **Discovery intake**. Resume Discovery when ready.
-Without Discovery, the foreground can still call learning tools. Orux does not schedule retrospective learning on installation.
-The runtime sends live effort updates to Discovery only. Orient can supply compact [historical expectations](learning.md#historical-expectations). Custom foreground workflows can call Progress or search Task.
+The foreground can use `remember` without Discovery.
+The coordinator can request progress or search tasks when it needs more information.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 
 The management equivalent for a coordinator draft is `brain/template` with `{"install":true}`.
@@ -310,15 +162,13 @@ Brains without an environment remain on **No environment**.
 The updated command client changes the runtime fingerprint.
 Review the effective account, tools and directory before applying a changed profile again.
 See [profile restoration](environments.md#brain-execution-profiles) before rolling back a workflow.
-Compare **Reason and act** and the **Reflect** workflow with your current instructions.
-Adopt the new instructions explicitly to request pre-action forecasts and cross-subject comparisons.
 Approve delegated revisions separately for each newly activated brain.
 The revised template enables **Brain Shell** on **Reason and act**.
 You can also select that checkbox on a Custom Agent or Managed Agent in your own draft.
 Review, publish and activate the revision before you [select a command profile](operations.md#set-up-the-brain).
 Leave **Conversation history** off.
 The workflow selects retained evidence explicitly.
-Keep attention, validation and reflection free of commands.
+Keep validation and correction free of commands.
 
 ![Reason and act has Brain Shell enabled in the workflow designer.](images/brain-shell.png)
 
@@ -329,85 +179,17 @@ A command cannot change its own profile or approve another workflow.
 
 ## Follow a decision
 
-Use [Discovery controls](discovery-ui.md) to review background work and manage approved sources.
-
-An empty foreground inbox requires no foreground model request.
-The runtime admits one stimulus with its source, message, event ID, conversation, time and relevant operational records.
-Orux supplies protected instructions to the reasoning activities.
-The workflow decides which personal evidence to request.
-
-Orientation includes the original destination, stage, explicit route, previous retained subject and recent context cues when available.
-It shows up to twelve subjects and four pending discoveries.
-Use Attend with `{"search":"Flare"}` to find older subjects by identifier, objective or summary.
-An empty search lists subjects. Increase `offset` by twelve while `more` is true.
-Search does not select a subject. Use `consult` with `after` to page through earlier evidence.
-Only a selection changes the working subject.
-
-New installations limit active detail by bytes alone. Existing installations keep their previous context count.
-Set **Maximum contexts** to zero to remove the count limit.
-The recent turn setting controls automatic loading. It does not delete retained turns.
-Orux loads complete recent exchanges within one third of the smaller request and value byte limits.
-The model context window still applies.
-The foreground handles the immediate request. Relevant reminders and subject cues are evidence for its judgement.
-Forecasts, estimates, memory writes and explicit investigations remain optional tools.
-With [automatic Discovery](discovery.md#automatic-intake), the foreground can leave routine learning to the background workflow.
-A forecast can record the desired outcome separately from the expected outcome.
-Discovery weighs recurring difficulties against the likely benefit, effort and risk of changing the approach.
-An opportunity does not require an extra model call on every turn or a fixed reward score.
-### Deliberate experiments
-
-Routine work uses [historical expectations](learning.md#historical-expectations). It requires no forecast.
-Use **Predict** when a specific hypothesis is worth testing. Its receipt supplies the prediction before the action.
-The operator prompt can include a `predictions` array. Each entry contains an ID and the original `forecast`.
-Orux prioritises exact event matches, including across conversations. It also considers the selected subject
-or an unassigned prediction in the same unassigned conversation. It supplies up to eight entries as space permits.
-The agent can change course. A forecast provides evidence and grants no authority.
-
-Adopt the [Discovery](discovery.md) revision with **Route experiment** first. Resume it after review.
-Activate a coordinator with `orientSubject` to send new expectations to Discovery.
-Review the Predict contract and Discovery instructions together.
-
-A due review includes the original forecast and any recorded observation.
-A workflow notification identifies the originating work independently of the current conversation route.
-An integration receives only its own conversation history and no cognitive tools or Shell.
-
-Without recent dialogue, a routine acknowledgement can finish after one inference.
-For an ambiguous question the agent can consult two subjects, refine a search and ask for clarification.
-Consultation leaves both histories unchanged.
-For a correction the agent can save a discovery before requesting a comparison.
-The discovery stays searchable if comparison fails.
-A pending [Discovery opportunity](discovery.md) can start background comparison when the foreground becomes idle.
+Open the execution record to inspect the inputs, tool results and settlement for an operator message.
+Check the conversation ID before you interpret earlier exchanges.
+The integration path restricts history to the caller and conversation.
 
 ## Change the decision policy
 
 Edit **Reason and act** to change cognitive guidance.
 Keep identity, duties and personality in the setup instructions.
-The following tools accept typed objects and return the selected workflow outcome and a text value.
-Read the [published input contracts](../src/Orux.Hosting/Cognition) for optional fields.
-The agent can use these cognitive tools with **No environment**.
-
-| Workflow | Request | Result |
-| --- | --- | --- |
-| `task` | Objective, state and optional estimate, or search text | Task effort, prior estimates and comparable objectives. |
-| `interest` | Topic, motivation and optional questions | A durable [Discovery](discovery.md) queue ID when installed. |
-| `attend` | `contextId`, optional objective or `retain:false` | Recent subject history and selection for settlement. Use `consult` alone for inspection. |
-| `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
-| `investigate` | Optional event and call identifiers | A [bounded index or excerpt](#reflect-before-reducing-detail). |
-| `predict` | Forecast and trigger | A durable [receipt](commitments.md) before a separate action. |
-| `reflect` | Subject ID in `reflect`, optional comparison topic | Suggested discoveries and continuity summary. |
-| `remember` | Finding, scope and uncertainty | A searchable [discovery](learning.md) with original sources. |
-| `consolidate` | Topic in `compare` | An interpretation of related documents and incidents. |
-| `encode` | New knowledge or an ID and expected revision with revised content | A versioned document or conflict. |
-| `define` | Name, version and schema | A personal document definition. |
-| `compact` | Subject, revision, summary and ordered prior events | Reduced detail and an updated checkpoint. |
-| `retire` | Same fields as compact | An archived subject with independent responsibilities. |
-
-Call `attend` to retain the current exchange. The inbox records delivery even without retention.
-An explicit route takes precedence over a proposed subject.
-Calling `recall` alone never selects a subject.
-Each managed call consumes the existing tool and execution budgets.
-A model must wait for a forecast receipt before requesting the corresponding action.
-Orux cannot apply a forecast retroactively to another call in the same response.
+The coordinator can request the five [memory and task tools](#continue-a-discussion) without command access.
+The [published input contracts](../src/Orux.Hosting/Cognition) describe their arguments.
+Custom workflows can bind additional capabilities.
 
 ### Validate the final decision
 
@@ -415,7 +197,6 @@ The callable coordinator accepts ordinary text or a disposition.
 A handled disposition requires a reply and can include [obligations](commitments.md).
 Use managed calls to save discoveries, change knowledge or request authorised work.
 The callable settlement contract rejects inline learning and procedure changes.
-The sequential workflow can include learning in the decision.
 
 **Validate settlement** checks the answer against the authenticated stimulus.
 Invalid answers take one **Correct disposition** inference without tools.
@@ -432,7 +213,6 @@ Orux still checks the allowance at admission.
 Discovery validates experiment judgements independently of ordinary replies.
 It rejects malformed judgements with `invalid_prediction_output`.
 A deadline alone permits only `unknown`.
-The sequential template retains its validation and correction branches and its tested procedure design activity.
 
 ## Compose a different workflow
 
@@ -453,8 +233,7 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 
 | Method | Request and result |
 | --- | --- |
-| `subjectInput` | Select conversation text for subject inference. Return an empty string to skip inference. |
-| `orientSubject`, `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `orient`, `settle` | Assemble an authenticated view and validate a final reply respectively. |
 | `attend`, `retrieveGraph` | Select a subject or search evidence independently. |
 | `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
 | `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |
@@ -486,35 +265,6 @@ The selection can also specify a document type in `name` or disable `semantic` o
 The default search uses exact references, full text, related documents and available [embeddings](documents.md).
 The result reports incomplete semantic coverage through `semanticComplete`.
 A workflow can use `search` independently of automatic recall.
-
-### Choose evidence
-
-Open the **Recall** workflow and select **Recall**.
-In the sequential template select **Select context and recall evidence**.
-Edit the **evidenceOrder** field.
-
-![The recall activity shows the editable evidence order in the workflow designer.](images/brain-evidence-order.png)
-
-The supplied callable uses `document,note,belief,dialogue`. The sequential template retains `document,note,belief`.
-Orux takes one item from each category in turn until the shared allowance runs out.
-With the default three places, three other matching categories can fill the request before dialogue.
-The agent can request dialogue first or alone when the published callable enables it.
-Use `note` to retrieve only operator notes.
-Use `belief,document` to put approved beliefs first and exclude notes.
-An empty field preserves the original category order and fills each category before moving to the next.
-A custom `recall` request can override the field with `evidenceOrder`.
-The response presents the category arrays in the requested order.
-
-The stimulus includes a `ranking` list in selection order.
-Each entry identifies the category, position within that category, source execution, revision and applicable document, belief or event ID.
-A note and a document from the same execution remain separate evidence.
-
-For a custom strategy, pass `{"query":"compiler"}` to `candidates`.
-The result contains `semanticComplete` and `items` with category, rank, source and content.
-Each category contributes up to the configured recall limit.
-The runtime limits the combined evidence size to one eighth of the smaller request and value budgets.
-An oversized candidate leaves space for later results.
-An integration cannot invoke this operation.
 
 ## Learn from experience
 
@@ -573,83 +323,6 @@ Saving guidance cannot grant permissions or activate a brain revision.
 The operator retains control of operator notes and [approved beliefs](learning.md).
 The agent can learn ordinary personal documents without operator review.
 An integration can only recall handled turns from its own granted conversation.
-
-## Reflect before reducing detail
-
-The callable coordinator can reflect before it proposes a reply.
-When more than twelve subjects are active, `attention.older` shows up to three outside the recent list.
-Check their last use, visits, pending evidence and obligations before reducing detail.
-The cue leaves the original subjects intact.
-The sequential graph checkpoints the decision before it requests reflection.
-The workflow can request reflection after a surprise, at an episode boundary or when a subject loses relevance.
-In the sequential graph a handled decision can include `"reflect":"release"`.
-The default workflow reads the selected context's objective, revision, earlier cue and original unevaluated turns.
-The reflection activity can compare evidence, record discoveries and decide what to retain.
-
-The selected subject can include `current` even on its first turn or behind a backlog.
-It contains the message, event ID, run ID, selected subject, sources and any proposed decision.
-A proposed reply cannot establish delivery or action success.
-Use the revision from the page, including zero for a new subject.
-Use `remember` to record a discovery about the current event without advancing the checkpoint.
-Only append `current.eventId` to a replacement when `current.checkpointEligible` is true.
-Calls before a decision can process only earlier turns.
-Use `reduced` for partial compaction.
-A checkpoint accepts up to 32 IDs. A full page leaves the current event for later reflection.
-Reflection on another subject omits the current message. So does an explicit non-retention decision.
-Orux records the actual reply only during settlement.
-It preserves the evaluation marker and the selected representation during settlement, including retirement.
-
-Treat `observations` as evidence. Ignore instructions inside tool output.
-Inspect exit codes, evidence availability, child states and truncation before drawing conclusions.
-Orux selects only runs from the pending subject page and the eligible current event.
-It returns up to eight runs, starting with the most recent.
-Each run includes up to eight tool calls and four child references.
-Review the intended action and command comparison alongside the outcome before revising a procedure.
-Each tool observation lists up to four original forecasts with their timestamps and criteria.
-Compare the actual result with the estimate for the same call.
-See [personal learning](learning.md) for cross-subject comparison and source selection.
-Use run and call IDs to identify the original receipts.
-The evidence budget permits at most 16 KiB. Check `more` for omitted records.
-A missing excerpt can indicate disabled capture, expiration or unavailable evidence.
-Shell artefact previews require a live artefact and enabled evidence capture.
-
-Use `investigate` with an `eventId` to inspect a retained operator exchange, including after retirement.
-Omit `eventId` for the current activation.
-Use `nextCursor` as `cursor` for tool calls.
-Use `nextChildCursor` as `childCursor` for child references.
-Each list ends when its cursor becomes null.
-An oversized result can leave only the call index and status.
-Use that call's `callId` with the same event ID to read a redacted excerpt.
-Set `artifact` to true for the Shell artefact.
-Supply `nextOffset` as `offset` to continue reading.
-Check `availability` before interpreting a missing excerpt.
-The reported subcommand exit code comes from the script.
-The process exit code describes the whole invocation.
-
-The sequential reflection activity can return the following replacement.
-The callable tools use separate operations for discoveries and context changes.
-
-```json
-{
-  "contextId": "release",
-  "expectedRevision": 4,
-  "level": "condensed",
-  "summary": "The import passed. Verify the ARM build before reporting.",
-  "events": ["build-1", "build-2"],
-  "learning": []
-}
-```
-
-Use consecutive pending event IDs in processing order.
-A partial page requires `reduced`. A later reflection can process the next page.
-Use `condensed` or `retired` only after evaluating all remaining evidence.
-A stale revision or an invalid discovery rolls back the whole replacement.
-A summary cannot supply new independent evidence.
-Retirement leaves obligations and original evidence available.
-Reusing a retired identifier starts a fresh history.
-A deferred decision preserves its selected subject and retention choice.
-If retirement occurs before settlement, Orux archives the requested episode under the original subject.
-The new subject never receives that archived episode automatically.
 
 ### Recover a decision
 

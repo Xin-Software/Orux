@@ -92,10 +92,6 @@ internal sealed class SectionPlan
             return;
         Optional(conversation, "conversationBlocks");
         JsonObject? dialogue = stimulus?["experience"] as JsonObject ?? stimulus;
-        if (dialogue?["immediate"] is JsonValue flag
-            && flag.TryGetValue(out bool enabled) && enabled
-            && dialogue["memoryIndex"] is JsonArray cards)
-            IndexCards(cards);
         if (dialogue?["recent"] is JsonArray recent
             && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
             for (int i = 0; i < recent.Count; i++)
@@ -114,17 +110,6 @@ internal sealed class SectionPlan
         Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
         work.Tokens = RequestCost.Message(messages[current]).Tokens
             - conversation.Tokens - memory.Tokens;
-    }
-
-    private void IndexCards(JsonArray cards)
-    {
-        // Keep the highest ranked preview for as long as possible.
-        foreach (JsonNode? card in cards.Reverse())
-        {
-            memory.Add(
-                RequestCost.Estimate(card!.ToJsonString()),
-                () => cards.RemoveAt(cards.Count - 1));
-        }
     }
 
     private void Optional(Group group, params string[] names)

@@ -17,7 +17,7 @@ internal sealed class ExperimentReviews(
         kind == "expectation" && Catalog.DesignFor(version)?.Rows.Any(
             row => row.Kind == "Agent records"
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                && method.GetString() == "orientSubject") == true;
+                && method.GetString() == "orient") == true;
 
     internal bool CanReviewExperiments(BrainRevision revision) =>
         Catalog.DesignFor(revision.Version)?.Rows.Any(r => r.Kind == "Route experiment") == true;

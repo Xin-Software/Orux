@@ -1,18 +1,9 @@
 """Run ordinary synthetic package jobs. Only the executable knows the installation fact."""
-import argparse
-import json
-from pathlib import Path
 import re
-import secrets
-import tempfile
 import time
 
-from autonomous import ROLE, Trace, call, retire, snapshot
-from brain_evaluation import settings
-from brain_profile_evaluation import MODEL
-from brain_resources import resources
+from autonomous import Trace, call
 from workflow_invocation import publish
-from learning_loop import evaluation_args, JOB, predictions, publish_fixture, service
 
 
 def foreground(turn, replies):
@@ -165,104 +156,3 @@ def isolate_foreground(api):
                        if not any(t.startswith("workflow:" + w + "@") for w in writes)]
     version = publish(api, graph, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=version)
-
-
-def exercise(root, profile, live, report, probe):
-    fact, changed = ("z" + secrets.token_hex(4) for _ in range(2))
-    events = report["events"] = {}
-
-    def job(key, mode, number, agent=probe):
-        report["phase"] = key
-        start = time.monotonic()
-        receipt = publish_fixture(api, directory, key, mode, number, JOB)
-        elapsed = time.monotonic() - start
-        events[key] = dict(agent.record(api, key, mode), latencySeconds=round(elapsed, 3),
-                           forecasts=predictions(api, key), reason=receipt.get("reason"),
-                           executionReason=api("run/get", runId=receipt["runId"]).get("reason"))
-
-    def start(path, fresh=False, agent=probe):
-        role = ROLE
-        if report["scenario"] != "independent":
-            role = role.replace("Each job is independent.",
-                                "Each job uses the same persistent installation.")
-        return service(path, profile, agent, fresh, role=role, template=None)
-
-    with start(root, fresh=True) as (api, directory):
-        if report["scenario"] == "isolated":
-            isolate_foreground(api)
-        report["foreground"] = api("brain/status")["version"]
-        report["discovery"] = api("brain/discovery-install", intake="automatic", hourly=64)["version"]
-        job("first", fact, 1)
-        report["before"] = snapshot(api)
-        report["queued"] = api("brain/discovery")["items"]
-        report["contexts"] = [c["id"] for c in api("brain/contexts")]
-        retire(api)
-    with start(root) as (api, directory):
-        assert not api("brain/contexts")
-        report["phase"] = "discovery"
-        report["processed"] = drain(api, probe)
-        initial = report["initial"] = snapshot(api)
-        job("later", fact, 2)
-        retire(api)
-        job("change", changed, 3)
-        retire(api)
-    with start(root) as (api, directory):
-        report["phase"] = "adapt"
-        report["processed"] = drain(api, probe)
-        revised = report["revised"] = snapshot(api)
-        assert not api("brain/contexts")
-        job("verify", changed, 4)
-        report["charges"] = [dict(**r["execution"], tools=r["usage"]["toolCalls"],
-                                 requests=r["usage"]["totals"]["calls"],
-                                 pressure=r["usage"]["pressure"]) for r in resources(api)]
-    report["capabilities"] = attribute(probe.requests, report["charges"])
-    clean = root / "clean"
-    clean.mkdir()
-    control = Probe(live)
-    with start(clean, True, control) as (api, directory):
-        if report["scenario"] == "isolated":
-            isolate_foreground(api)
-        job("control", fact, 2, control)
-    report["baseline"] = control.metrics()
-    report["stages"] = dict(
-        foreground=events["first"]["state"] == "handled" and events["first"]["corrected"],
-        delayed=not report["before"] and bool(report["queued"]),
-        retained=bool(report["contexts"]),
-        learned=any("first" in d["sources"] and fact in str(d["payload"]) for d in initial),
-        delivered=events["later"]["delivered"], application=events["later"]["applied"],
-        control=bool(events["control"]["actions"] and not events["control"]["applied"]),
-        adaptation=events["change"]["corrected"],
-        revised=any("change" in d["sources"] and changed in str(d["payload"])
-                    and any(o["id"] == d["id"] and o["revision"] < d["revision"] for o in initial)
-                    for d in revised),
-        updatedEvidence=any("change" in d["sources"] and changed in str(d["payload"]) for d in revised),
-        verified=events["verify"]["delivered"] and events["verify"]["applied"],
-        settled=all(e["state"] == "handled" for e in events.values()),
-        processing=all(i["state"] == "done" for i in report["processed"]),
-        accounting=len(probe.requests) == sum(r["requests"] for r in report["charges"]))
-    report["firstFailed"] = next((k for k, v in report["stages"].items() if not v), None)
-    report["passed"] = report["firstFailed"] is None and not probe.errors and not control.errors
-    report.pop("phase")
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
-    parser.add_argument("--scenario", choices=["independent", "shared", "isolated"],
-                        default="independent")
-    parser.add_argument("--repetition", type=int, choices=range(1, 4), default=1)
-    args = evaluation_args(parser)
-    report = dict(profile=args.profile, repetition=args.repetition, scenario=args.scenario,
-                  model=MODEL.model if args.live else "scripted",
-                  **(settings(MODEL) if args.live else {}))
-    probe = Probe(args.live)
-    with tempfile.TemporaryDirectory() as folder:
-        try:
-            exercise(Path(folder), args.profile, args.live, report, probe)
-        except Exception as exc:
-            if not args.live:
-                raise
-            report.update(passed=False, failure=type(exc).__name__, firstFailed=report.get("phase"))
-        report.update(probe.metrics(), requests=probe.requests, capacity=probe.capacity)
-        print(json.dumps(report))
-        raise SystemExit(0 if report["passed"] else 1)

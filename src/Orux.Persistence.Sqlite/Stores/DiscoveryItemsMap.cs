@@ -226,28 +226,6 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { run });
 
-    public bool HasPendingInvestigation(string origin) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM discovery_items WHERE origin=@origin AND reason='interest'
-                AND parent IS NULL AND attempts=0 AND state IN ('pending','backlog')
-            """,
-            new { origin }) != null;
-
-    public string? ReadQueueEpisode(string origin) =>
-        db.Scalar<string>(
-            """
-            SELECT d.id FROM discovery_items d
-            JOIN focus_episodes e ON e.event=d.origin AND e.archived=0
-            JOIN focus_episodes n ON n.event=@origin AND n.focus=e.focus AND n.archived=0
-            WHERE d.state IN ('pending','backlog') AND d.attempts=0 AND d.reason='experience'
-                AND (SELECT count(*) FROM discovery_members WHERE item=d.id)<4
-                AND NOT EXISTS(SELECT 1 FROM local_calls c JOIN brain_inbox b ON b.run=c.run
-                    WHERE b.event IN (@origin,d.origin))
-            ORDER BY d.rowid DESC LIMIT 1
-            """,
-            new { origin });
-
     public string? ReadReconcileDiscovery(string runId) =>
         db.Scalar<string>(
             """

@@ -47,7 +47,6 @@ internal sealed class DiscoveryEvidence(
                     source.Id,
                     source.Origin,
                     discoveryData.WindowMembers(source.Id, ExperienceWindows.MaximumTurns),
-                    documentData,
                     graph);
             return new
             {

@@ -64,7 +64,7 @@ def check(root):
     assert inspect(state,"SELECT count(*) FROM graph_access WHERE method='search_memory' AND matches=0")==[(1,)]
     assert inspect(state,"SELECT count(*) FROM graph_edges WHERE kind='consultation'")==[(2,)]
     assert inspect(state,"SELECT json_extract(data,'$.Protected') FROM graph_versions WHERE id=?",(saved,))==[(1,)]
-    data = ask("direction","Delivery",[read(saved),read("m1")])
+    data = ask("direction","Delivery",[search("Delivery"),read(saved),read("m1")])[1:]
     assert data[0]["documents"][0]["links"][0]["direction"]=="out"
     links = data[1]["documents"][0]["links"]
     assert {e["kind"] for e in links if e["direction"]=="in"}=={"provenance","consultation"}

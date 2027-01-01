@@ -76,7 +76,7 @@ internal sealed class CognitiveRecords(
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(
                     new ResearchCommand(run, item, input)).Require());
-            if (DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId)
+            if (DiscoveryEvents.IsDiscovery(item.EventId)
                 && method is "remember" or "encode")
                 return Maintain(item, run, method, input);
             if (method is "remember" or "encode" or "define")

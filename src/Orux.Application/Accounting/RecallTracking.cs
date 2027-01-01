@@ -18,7 +18,7 @@ internal sealed class RecallTracking(
         if (prompt == null)
             return;
         string root = invocationData.BudgetRoot(run);
-        if (DiscoveryEvents.Navigation && root == run)
+        if (root == run)
             graph.Present(root, ToolResults(prompt));
         if (!usageData.HasRecallReceipts(root))
             return;

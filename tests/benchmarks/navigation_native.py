@@ -80,11 +80,11 @@ class NativeReader(Reader):
                 exp = view["experience"]
                 if not self.views:
                     assert not exp["recent"] and not exp.get("compacted")
-                    self.cards = [c["id"] for c in exp["memoryIndex"]]
+                    self.cards = []
                     self.known = set(self.cards)
                     self.views.append(view)
                 if arm=="only":
-                    exp["navigation"] = GUIDE+"Read index IDs and follow relationships. You may make one broad initial search before reading."
+                    exp["navigation"] = GUIDE+"Search once, then read results and follow relationships."
                 elif arm not in ("outgoing","both","free"):
                     exp["navigation"] = GUIDE+NAV
                 exp["available"] = len(index.graph)
@@ -101,9 +101,9 @@ class NativeReader(Reader):
         if not self.live:
             self.usage.append({})
             if step==0:
-                name,args = "read_memory",dict(ids=self.cards)
-            elif step==1 and arm!="only":
                 name,args = "search_memory",dict(query="Larch")
+            elif step==1 and self.known:
+                name,args = "read_memory",dict(ids=sorted(self.known)[:3])
             else:
                 return dict(role="assistant",content="OK")
             fn = dict(name=name,arguments=json.dumps(args))

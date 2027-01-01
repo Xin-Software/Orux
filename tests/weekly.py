@@ -3,9 +3,7 @@ from pathlib import Path
 import json
 import tempfile
 
-from brain import provider
-from callable_brain import call
-from cognition import send
+from brain import call, provider, send
 from workflow_invocation import host
 
 
@@ -54,7 +52,7 @@ def window(root):
     with provider(root, window=2048) as (config, requests):
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
-            api("brain/send", eventId="tiny", conversationId="tiny", text="Hello")
+            api("brain/send", eventId="tiny", conversationId="tiny", text="Ticket 123456 " * 540)
             receipt = wait(api, "tiny", "tiny", "failed")
             row, = api("brain/resources", runId=receipt["runId"])["items"]
             pressure = row["usage"]["pressure"]
@@ -70,7 +68,7 @@ def resume(root):
     import pwd
     import sqlite3
     from brain import wait
-    from discovery import until
+    from brain import until
     from workflow_invocation import state_directory
     directory = root / "work"
     directory.mkdir()
@@ -106,7 +104,7 @@ def resume(root):
 
 
 def deterministic_loop(root, cancel):
-    from discovery import until
+    from brain import until
     from workflow_loops import body, start_loop
     from record_queries import records
 

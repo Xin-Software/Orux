@@ -53,10 +53,16 @@ class Native(Relay):
             self.usage.append({})
             answer = dict(content="OK")
             if tools and not self.tools and (self.inspect or self.query):
-                name = "shell" if self.inspect else "recall"
-                args = dict(command=COMMAND) if self.inspect else dict(query=self.query)
+                name = "shell" if self.inspect else "search_memory"
+                args = dict(command=COMMAND) if self.inspect else dict(query=self.query.removeprefix("search:"))
                 fn = dict(name=name,arguments=json.dumps(args))
                 answer = dict(content="",tool_calls=[dict(id="probe",type="function",function=fn)])
+            elif self.tools == ["search_memory"] and self.query:
+                result = json.loads(json.loads(last["content"])["value"])
+                ids = [card["id"] for card in result["cards"]]
+                if ids:
+                    fn = dict(name="read_memory",arguments=json.dumps(dict(ids=ids)))
+                    answer = dict(content="",tool_calls=[dict(id="read",type="function",function=fn)])
         for call in answer.get("tool_calls",[]):
             fn = call["function"]
             if fn["name"] not in {t["name"] for t in tools}:

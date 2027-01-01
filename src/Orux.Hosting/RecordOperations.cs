@@ -31,10 +31,8 @@ internal sealed class RecordOperations(
             if (result != null)
                 return result;
         }
-        if (method == "subjectInput")
-            return orientation.SubjectInput(item, settings);
-        if (method == "orientSubject")
-            return orientation.Orient(item, settings, input);
+        if (method == "orient")
+            return orientation.Orient(item, settings);
         if (method == "settle")
             return await Settle(item, input, queries.Get<StimulusKindQuery, string>(
                 new StimulusKindQuery(item)).Require());
@@ -81,8 +79,8 @@ internal sealed class RecordOperations(
         BrainReceipt item,
         BrainSettings settings) => method switch
         {
-            "catalogue" or "history" or "subjectInput" => "",
-            "orientSubject" or "recall" =>
+            "catalogue" or "history" => "",
+            "orient" or "recall" =>
                 queries.Get<IntegrationStimulusQuery, string>(
                     new IntegrationStimulusQuery(item, settings.HistoryLimit)).Require(),
             "learn" or "checkpoint" => input,

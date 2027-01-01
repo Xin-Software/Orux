@@ -4,10 +4,8 @@ using Orux.Application.Exploration.Commands;
 using Orux.Application.Documents.Queries;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Hosting;
-using Orux.Workflows;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -370,130 +368,6 @@ i++)
         JsonElement prior = Assert.Single(view.GetProperty("selectedReminders").EnumerateArray());
         Assert.Equal(doc.Id, prior.GetProperty("id").GetString());
         Assert.Single(store.Memory.Reminders(review, "compile", 4096));
-    }
-
-    /// <summary>Uses the actual Encode, Orient and Attend activities across subjects.</summary>
-    [Fact]
-    public async Task RemindersReachReasoning()
-    {
-        using ApplicationRuntime store = SqliteDatabase.Open(Path);
-        using ServiceProvider services = Runtime(store);
-        using WorkflowLibrary library = new(
-            services.GetRequiredService<IServiceScopeFactory>(),
-            store.Queries,
-            store.Commands,
-            new(root.FullName),
-            store.Catalog,
-            services.GetRequiredService<IManagedPublications>());
-        using DocumentEmbeddings embeddings = new(
-            store.Commands,
-            store.Queries,
-            store.Catalog,
-            new ConfigurationBuilder().Build());
-        var registrations = new ServiceCollection();
-        registrations.AddSingleton(store);
-        registrations.AddSingleton(store.Catalog);
-        registrations.AddSingleton(embeddings);
-        registrations.AddSingleton(library);
-        registrations.AddSingleton<DocumentRequests>();
-        registrations.AddOruxApplication();
-        RecordServices.Register(registrations);
-        using ServiceProvider provider = registrations.BuildServiceProvider();
-        RecordOperations records = provider.GetRequiredService<RecordOperations>();
-        string author = Start(store, "author").RunId!;
-        string input = """
-            {"name":"orux.procedure","version":1,"payload":{"scope":"test",
-            "associations":["release"],"cue":"Use profile A","guidance":"Long description.",
-            "expectation":"Success","reconsiderWhen":"Settings change"}}
-            """;
-        string mixed = input.Replace("{\"name\"", "{\"finding\":\"x\",\"name\"");
-        string rejected = await records.Execute(author, "encode", "", mixed, default);
-        Assert.Contains("invalid_learning_shape", rejected);
-        Assert.Contains("payloadSchema", rejected);
-        string incomplete = input.Replace("reconsiderWhen", "unexpected");
-        string invalid = await records.Execute(author, "encode", "", incomplete, default);
-        Assert.Contains("invalid_memory_payload", invalid);
-        Assert.Contains("reconsiderWhen", invalid);
-        string result = await records.Execute(author, "encode", "", input, default);
-        Assert.Contains("orux.procedure", result);
-        Save(
-            store,
-            store.Queries.Get<
-                ActivationQuery,
-                (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(author)).Require().Item,
-            Procedure());
-        string run = Start(store, "operator").RunId!;
-        string view = await records.Execute(run, "orientSubject", "", "", default);
-        Assert.Contains("Use profile A", view);
-        Assert.Contains("\"expectation\":\"Success\"", view);
-        Assert.Contains("\"reconsiderWhen\":\"Settings change\"", view);
-        Assert.DoesNotContain("Long description", view);
-        Assert.DoesNotContain("Use local settings", view);
-        string context = await records.Execute(
-            run,
-            "attend",
-            "",
-            """{"contextId":"compile","objective":"release"}""",
-            default);
-        Assert.Contains("Use local settings", context);
-        Assert.DoesNotContain("Use profile A", context);
-    }
-
-    /// <summary>Investigate a command receipt without retaining the conversation.</summary>
-    /// <param name="exitCode">The recorded outcome of the command.</param>
-    [Theory]
-    [InlineData(0)]
-    [InlineData(3)]
-    public void CommandWithoutSubject(int exitCode)
-    {
-        using ApplicationRuntime store = SqliteDatabase.Open(Path);
-        BrainReceipt job = Start(store, "job");
-        BrainReceipt review = Start(store, " discovery item");
-        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
-        db.Open();
-        using SqliteCommand command = db.CreateCommand();
-        command.CommandText = """
-            INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,'{}',1,8);
-            UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='job';
-            """;
-        command.ExecuteNonQuery();
-        using ServiceProvider runtime = Runtime(store);
-        DiscoveryQueue queue = runtime.GetRequiredService<DiscoveryQueue>();
-        queue.OfferExperience(job, new("handled"));
-        command.CommandText = "SELECT count(*) FROM discovery_items";
-        Assert.Equal(0L, command.ExecuteScalar());
-        command.CommandText = """
-            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
-            VALUES('cmd',$job,1,1,'shell',datetime('now'),'completed');
-            INSERT INTO process_results(call,exit_code) VALUES('cmd',$exit);
-            """;
-        command.Parameters.AddWithValue("$job", job.RunId);
-        command.Parameters.AddWithValue("$exit", exitCode);
-        command.ExecuteNonQuery();
-        queue.OfferExperience(job, new("handled"));
-        queue.OfferExperience(job, new("handled"));
-        command.CommandText = "SELECT count(*) FROM discovery_items";
-        Assert.Equal(1L, command.ExecuteScalar());
-        command.CommandText = """
-            UPDATE discovery_items SET id='item',run=$review,state='running';
-            UPDATE brain_inbox SET state='discovering',message='item' WHERE run=$review;
-            """;
-        command.Parameters.AddWithValue("$review", review.RunId);
-        command.ExecuteNonQuery();
-        JsonElement view = JsonSerializer.SerializeToElement(
-            store.Commands.Send<DiscoveryViewCommand, object>(
-                new DiscoveryViewCommand(review)).Require());
-        Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
-        Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
-        Assert.Empty(runtime.GetRequiredService<ConversationAttentionReader>().WorkingContexts());
-        Assert.NotNull(store.Queries.Get<InvestigateQuery, object>(
-            new InvestigateQuery(review, new())).Require());
-        Assert.Throws<ApiError>(
-            () => store.Queries.Get<InvestigateQuery, object>(
-                new InvestigateQuery(review, new() { ["eventId"] = "other" })).Require());
-        StoredDocument saved = Save(store, review, Procedure());
-        Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
     }
 
     /// <summary>A small allowance keeps the cue without a partial prediction.</summary>

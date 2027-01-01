@@ -64,18 +64,10 @@ internal sealed class BrainLibrary(
                 catalog.Secrets.Reject(field);
         if (queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Require())
             throw new ApiError(409, "brain_already_configured");
-        string? template = Fields.Text(data, "template", 16);
-        bool learn = SetupDiscovery(data);
-        if (learn && template == "sequential")
+        if (Fields.Text(data, "template", 16) is not (null or "callable"))
             throw new ApiError(422, "invalid_template");
-        JsonElement design = template switch
-        {
-            null or "callable" => await Template(settings, true),
-            "sequential" => JsonSerializer.SerializeToElement(
-                ReadDesign("SequentialBrain", settings),
-                WorkflowDesign.Json),
-            _ => throw new ApiError(422, "invalid_template"),
-        };
+        bool learn = SetupDiscovery(data);
+        JsonElement design = await Template(settings, true);
         (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
             : null;
         string version = await PublishCoordinator(id, design);
@@ -155,9 +147,7 @@ internal sealed class BrainLibrary(
         using Stream template = typeof(BrainApi).Assembly.GetManifestResourceStream(
             $"Orux.Hosting.{path}.json") ?? throw new ApiError(422, "missing_brain_template: "
                 + path);
-        WorkflowDesign graph = DiscoveryEvents.Unified
-            ? GraphTemplates.Read(path, template)
-            : JsonSerializer.Deserialize<WorkflowDesign>(template, WorkflowDesign.Json)!;
+        WorkflowDesign graph = GraphTemplates.Read(path, template);
         WorkflowRow[] rows = graph.Rows.Select(
             row => row.IsAi
                 ? row with

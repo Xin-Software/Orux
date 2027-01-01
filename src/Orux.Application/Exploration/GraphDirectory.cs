@@ -52,10 +52,8 @@ internal static class GraphDirectory
     internal static object[] Starters(
         IGraphReader graph,
         string text,
-        long ceiling,
-        HashSet<long>? active = null) =>
+        long ceiling) =>
         graph.Search(Terms(text), ceiling, 12)
-            .Where(n => active == null || n.Sources.Any(s => !active.Contains(s)))
             .Take(3).Select(Card).ToArray();
 
     internal static void Capture(
@@ -77,8 +75,6 @@ internal static class GraphDirectory
             Clip(turn.Reply, 160),
             Clip(text, 4096));
         store.Save(new(id, 1, now, now, retain, [sequence], body));
-        if (!DiscoveryEvents.Navigation)
-            return;
         foreach (string key in store.Consulted(run))
         {
             if (store.Find(key, sequence) is { } target && target.Id != id)
@@ -93,10 +89,9 @@ internal static class GraphDirectory
     {
         var links = new List<object>();
         HashSet<string> seen = [node.Id];
-        IEnumerable<MemoryArc> arcs = DiscoveryEvents.Navigation
-            ? graph.Neighbours(node.Id, ceiling).Where(e => e.Source == node.Id)
-                .Select(e => new MemoryArc(e.Target, e.Label))
-            : node.Body.Links ?? [];
+        IEnumerable<MemoryArc> arcs = graph
+            .Neighbours(node.Id, ceiling).Where(e => e.Source == node.Id)
+                .Select(e => new MemoryArc(e.Target, e.Label));
         foreach (MemoryArc arc in arcs)
         {
             GraphMemory? target = graph.Find(arc.Id, ceiling);

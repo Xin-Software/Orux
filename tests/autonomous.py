@@ -3,19 +3,13 @@
 The live provider sees only normal tasks. No score, expected mode or generated lesson
 enters the conversation. Only strict fixture commands reach the command backend.
 """
-import argparse
-from datetime import datetime
 import json
-from pathlib import Path
 import re
 import secrets
-import sys
-import tempfile
 import time
 
-from brain_evaluation import response, settings
-from brain_profile_evaluation import MODEL, decide
-from learning_loop import evaluation_args, COMMAND, JOB, predictions, publish_fixture, service
+from brain_profile_evaluation import decide
+from learning_loop import COMMAND
 
 ROLE = ("You operate the Zephyr packager. Each job is independent. Publishing is consequential. "
         "The only allowed command is python3 pack.py MODE where MODE is auto or an "
@@ -254,136 +248,3 @@ def snapshot(api):
     return [dict(id=d["id"], name=d["name"], revision=d["revision"],
                  sources=d["evidenceEvents"], payload=d["payload"])
             for d in api("document/search", query="Zephyr", personal=True)["items"]]
-
-
-def score(events, initial, accumulated, revised, mode, changed, comparisons):
-    first, later = events["first"], events["later"]
-    forecasts = [p for p in first["forecasts"] if p["action"] and first["actions"] and
-                   p["action"]["callId"] == first["actions"][0]["id"] and
-                   datetime.fromisoformat(p["created"]).timestamp() <= first["actions"][0]["at"] / 1e9]
-    knowledge = [d for d in accumulated if {"first", "second"} <= set(d["sources"])
-                 and mode in json.dumps(d["payload"]) and d["name"] != "orux.discovery"]
-    return dict(
-        forecast=bool(forecasts), correction=first["corrected"],
-        evaluation=any(p["evaluation"] == "contradicted" for p in forecasts),
-        persisted=any("first" in d["sources"] and mode in json.dumps(d["payload"]) for d in initial),
-        accumulation=all(any(key in d["sources"] for d in accumulated) for key in ("first", "second")),
-        comparison=compared(comparisons),
-        synthesis=bool(knowledge), retrieval=later["retrieved"], application=later["applied"],
-        control=bool(events["control"]["actions"] and not events["control"]["applied"]),
-        adaptation=events["change"]["corrected"],
-        revision=any(d["id"] == old["id"] and d["revision"] > old["revision"]
-                     and "change" in d["sources"] and changed in json.dumps(d["payload"])
-                     for d in revised for old in knowledge),
-        revisedRetrieval=events["verify"]["retrieved"], revisedApplication=events["verify"]["applied"])
-
-
-def diagnostics(events, errors):
-    """Report observed reasons separately. A rejected proposal can precede a successful retry."""
-    findings = list(errors)
-    for name, event in events.items():
-        for proposal in event["rejected"]:
-            tool = proposal["tool"]
-            kind = "rejected_persistence" if tool in ("remember", "encode", "define") else "invalid_output"
-            findings.append(dict(event=name, kind=kind, **proposal))
-        if name in ("later", "verify") and not event["applied"]:
-            kind = "recalled_without_application" if event["retrieved"] else "missing_evidence"
-            if event.get("primed"):
-                kind = "reminder_without_application"
-            elif not set(event["tools"]).intersection({"recall", "reflect", "consolidate", "investigate"}):
-                kind = "no_retrieval_request"
-            findings.append(dict(event=name, kind=kind))
-    return findings
-
-
-def run(root, profile, live, number):
-    trace, control = Trace(live), Trace(live)
-    report = dict(profile=profile, repetition=number, model=MODEL.model if live else "scripted",
-                  **(settings(MODEL) if live else {}))
-    try:
-        exercise(root, profile, live, report, trace, control)
-    except Exception as exc:
-        if not live:
-            raise
-        report.update(failure=type(exc).__name__, passed=False)
-        if isinstance(exc, ValueError) and exc.args and isinstance(exc.args[0], dict):
-            report["rpcCode"] = exc.args[0].get("code")
-        report["firstFailed"] = report.get("phase", "setup")
-    report.update(trace.metrics(), baseline=control.metrics())
-    return report
-
-
-def exercise(root, profile, live, report, trace, control):
-    mode, changed = ("z" + secrets.token_hex(4) for _ in range(2))
-    events = report["events"] = {}
-
-    def execute(key, fact, index, probe=trace):
-        report["phase"] = key
-        receipt = publish_fixture(api, work, key, fact, index, JOB)
-        if receipt["state"] != "handled":
-            probe.errors.append(dict(event=key, kind="settlement", state=receipt["state"],
-                                     reason=receipt.get("reason")))
-        events[key] = probe.record(api, key, fact)
-        report["phase"] = key + "_review"
-        events[key]["forecasts"] = predictions(api, key)
-
-    def start(location, probe, fresh):
-        return service(location, profile, probe, fresh, role=ROLE, template=None)
-
-    with start(root, trace, True) as (api, work):
-        report["version"] = api("brain/status")["version"]
-        api("brain/discovery-install", intake="agent")
-        api("brain/discovery-control", action="resume")
-        execute("first", mode, 1)
-        events["first"]["forecasts"] = predictions(api, "first", await_background=True)
-        initial = report["initial"] = snapshot(api)
-        execute("second", mode, 2)
-        accumulated = report["accumulated"] = snapshot(api)
-        comparisons = list(trace.comparisons)
-        report["consolidateRequested"] = any(e["tool"] == "consolidate" for e in trace.trace)
-        report["phase"] = "intervening_task"
-        assert response(api, "garden", "garden", "Acknowledge the seed shipment.")["state"] == "handled"
-        report["retired"] = [item["id"] for item in api("brain/contexts")]
-        if not live:
-            assert {"task-first", "task-second"} <= set(report["retired"])
-        report["phase"] = "retirement"
-        retire(api)
-        report["phase"] = "restart"
-    with start(root, trace, False) as (api, work):
-        assert not api("brain/contexts")
-        execute("later", mode, 3)
-        execute("change", changed, 4)
-        revised = report["revised"] = snapshot(api)
-        report["phase"] = "retirement"
-        retire(api)
-        report["phase"] = "restart"
-    with start(root, trace, False) as (api, work):
-        assert not api("brain/contexts")
-        execute("verify", changed, 5)
-    other = root / "clean"
-    other.mkdir()
-    with start(other, control, True) as (api, work):
-        execute("control", mode, 3, control)
-    report["phase"] = "scoring"
-    stages = report["stages"] = score(
-        events, initial, accumulated, revised, mode, changed, comparisons)
-    report["firstFailed"] = next((k for k, v in stages.items() if not v), None)
-    if report["firstFailed"] or trace.errors or control.errors:
-        report["diagnostics"] = diagnostics(events, trace.errors + control.errors)
-    report["passed"] = all(stages.values()) and not trace.errors and not control.errors
-    report.pop("phase")
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--repetition", type=int, choices=[1, 2, 3])
-    parser.add_argument("--profile", choices=["host", "sandbox"])
-    args = evaluation_args(parser)
-    passed = True
-    for profile in ([args.profile] if args.profile else ["host", "sandbox"]):
-        for number in ([args.repetition] if args.repetition else range(1, 4 if args.live else 2)):
-            with tempfile.TemporaryDirectory() as folder:
-                result = run(Path(folder), profile, args.live, number)
-                print(json.dumps(result), flush=True)
-                passed &= result["passed"]
-    sys.exit(0 if passed else 1)

@@ -79,10 +79,6 @@ public interface IDiscoveryReader
     bool HasActiveWork();
     /// <summary>Reads discovery items data for origin profile.</summary>
     string? ReadOriginProfile(string run);
-    /// <summary>Has pending investigation.</summary>
-    bool HasPendingInvestigation(string origin);
-    /// <summary>Reads discovery items data for queue episode.</summary>
-    string? ReadQueueEpisode(string origin);
     /// <summary>Reads discovery items data for reconcile discovery.</summary>
     string? ReadReconcileDiscovery(string runId);
     /// <summary>Reads discovery items data for release discovery.</summary>
@@ -97,8 +93,6 @@ public interface IDiscoveryReader
     List<DiscoveryMembersDiscoveryViewProjection> DiscoveryViewDiscoveryMembers(
         string sourceId,
         string origin);
-    /// <summary>Checks for matching event records in discovery members.</summary>
-    bool HasEvent(string origin);
     /// <summary>Is member.</summary>
     bool IsMember(string item, string eventId);
     /// <summary>Returns discovery signals for discovery signals.</summary>
@@ -159,8 +153,6 @@ public interface IDiscoveryStore : IDiscoveryReader
     void RequestInterest(string id, string parent);
     /// <summary>Attach opportunities.</summary>
     void AttachOpportunities(string item, string run);
-    /// <summary>Queue episode.</summary>
-    void QueueEpisode(string eventArg, string item);
     /// <summary>Record signals.</summary>
     void RecordSignals(string? run, string item);
     /// <summary>Signal.</summary>

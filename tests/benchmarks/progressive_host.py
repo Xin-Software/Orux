@@ -55,7 +55,6 @@ class NavigationTrace(Trace):
                     self.targets.update(v["id"] for v in row.get("children") or [])
         answer = super().run(request)
         if self.phase == "foreground" and self.views:
-            cards = {c["id"] for c in self.views[0]["experience"]["memoryIndex"]}
             for call in answer.get("tool_calls", []):
                 fn = call["function"]
                 if fn["name"] != "recall":
@@ -66,7 +65,6 @@ class NavigationTrace(Trace):
                     q = ""
                 address = q.removeprefix("open:")
                 self.actions.append("follow" if address in self.targets else
-                                    "starter" if address in cards else
                                     "open" if q.startswith(("open:", "experience:", "event:")) else "search")
         return answer
 

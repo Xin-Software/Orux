@@ -21,7 +21,7 @@ internal sealed class BrainPolicy(
     private static readonly HashSet<string> IntegrationMethods =
         [
             "settle", "catalogue",
-            "recall", "history", "subjectInput", "orientSubject",
+            "recall", "history", "orient",
             "replace", "learn", "checkpoint",
         ];
 

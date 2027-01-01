@@ -6,12 +6,13 @@ namespace Orux.Hosting;
 
 internal static class ExperiencePolicy
 {
-    internal static bool GraphTool(string method) => method switch
-    {
-        "read_memory" or "search_memory" => DiscoveryEvents.Navigation,
-        "retrieveGraph" or "remember" or "encode" => DiscoveryEvents.Unified,
-        _ => false,
-    };
+    internal static bool GraphTool(string method) =>
+        method switch
+        {
+            "read_memory" or "search_memory" or "retrieveGraph" => true,
+            "remember" or "encode" => true,
+            _ => false,
+        };
 
     internal static void AddDialogue(
         IQueryBus queries,
@@ -22,47 +23,35 @@ internal static class ExperiencePolicy
     {
         if (Read(queries, item, settings) is { } transcript)
         {
-            view["experience"] = transcript as JsonObject
-                ?? JsonSerializer.SerializeToNode(transcript, JsonSerializerOptions.Web);
-            if (view["experience"] is JsonObject dialogue
-                && dialogue["immediate"]?.GetValue<bool>() == true)
-                FitValue(view, dialogue);
-            RegisterDirectory(commands, item, view["experience"]);
+            AddTranscript(commands, view, item, transcript);
             return;
         }
-        int turns = settings.HistoryLimit;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        if (queries.Get<DialogueAttentionQuery, DialogueCue?>(
-            new DialogueAttentionQuery(item, settings)).Require() is { } cue
-            && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
-            view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
         int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
         object[] recent = queries.Get<RecentTurnsQuery, object[]>(
-            new RecentTurnsQuery(item, turns, remaining)).Require();
+            new RecentTurnsQuery(item, int.MaxValue, remaining)).Require();
         if (recent.Length > 0)
             view["recent"] = JsonSerializer.SerializeToNode(recent, JsonSerializerOptions.Web);
-        remaining -= Capacity.SerializedSize(recent);
-        object? checkpoint = queries.Get<WorkingCheckpointQuery, object?>(
-            new WorkingCheckpointQuery(item)).Require();
-        if (checkpoint != null && Capacity.SerializedSize(checkpoint) + 32 < remaining)
-        {
-            view["workingState"] = JsonSerializer.SerializeToNode(checkpoint);
-            remaining -= Capacity.SerializedSize(checkpoint) + 32;
-        }
-        object[] blocks = queries.Get<BlocksQuery, object[]>(new(item, turns)).Require();
-        if (blocks.Length > 0 && Capacity.SerializedSize(blocks) + 32 < remaining)
-            view["conversationBlocks"] = JsonSerializer.SerializeToNode(
-                blocks,
-                JsonSerializerOptions.Web);
+    }
+
+    private static void AddTranscript(
+        ICommandBus commands,
+        JsonObject view,
+        BrainReceipt item,
+        object transcript)
+    {
+        view["experience"] = transcript as JsonObject
+            ?? JsonSerializer.SerializeToNode(transcript, JsonSerializerOptions.Web);
+        if (view["experience"] is not JsonObject dialogue)
+            return;
+        FitValue(view, dialogue);
+        RegisterDirectory(commands, item, dialogue);
     }
 
     // The workflow stores the entire orientation as a JSON string before inference.
     private static void FitValue(JsonObject view, JsonObject dialogue)
     {
         JsonArray recent = dialogue["recent"]!.AsArray();
-        JsonArray cards = dialogue["memoryIndex"]!.AsArray();
-        while (cards.Count > 0 && OverLimit())
-            cards.RemoveAt(cards.Count - 1);
         while (recent.Count > 0 && OverLimit())
         {
             ConversationCompaction.PreserveAddress(dialogue, recent[0]!);
@@ -76,28 +65,22 @@ internal static class ExperiencePolicy
     private static void RegisterDirectory(
         ICommandBus commands,
         BrainReceipt item,
-        JsonNode? context)
+        JsonObject directory)
     {
-        if (DiscoveryEvents.Navigation && context is JsonObject directory)
+        // Register addresses only. Keep transcripts out of the command payload.
+        JsonArray recent = directory["recent"]!.AsArray();
+        var addresses = new JsonObject
         {
-            if (DiscoveryEvents.Immediate && directory["recent"] is JsonArray recent)
-            {
-                // Register addresses only. Keep transcripts out of the command payload.
-                directory = new JsonObject
-                {
-                    ["addresses"] = new JsonArray(
-                        recent.Select(turn => turn!["memoryId"]!.DeepClone()).ToArray()),
-                    ["compacted"] = directory["compacted"]?.DeepClone(),
-                    ["memoryIndex"] = directory["memoryIndex"]!.DeepClone(),
-                };
-            }
-            _ = commands.Send<GraphOperationCommand, string>(
-                new GraphOperationCommand(
-                    item.RunId!,
-                    item.RunId!,
-                    "directory",
-                    directory.ToJsonString())).Require();
-        }
+            ["addresses"] = new JsonArray(
+                recent.Select(turn => turn!["memoryId"]!.DeepClone()).ToArray()),
+            ["compacted"] = directory["compacted"]?.DeepClone(),
+        };
+        _ = commands.Send<GraphOperationCommand, string>(
+            new GraphOperationCommand(
+                item.RunId!,
+                item.RunId!,
+                "directory",
+                addresses.ToJsonString())).Require();
     }
 
     internal static object? Read(
@@ -108,7 +91,7 @@ internal static class ExperiencePolicy
         IReadOnlyDictionary<string, long>? selected = null)
     {
         int bytes = HistoryBytes(settings);
-        bool worker = DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId);
+        bool worker = DiscoveryEvents.IsDiscovery(item.EventId);
         if (bytes == 0 || (!worker && !BrainInbox.IsOperatorEvent(item.EventId)))
             return null;
         return queries.Get<ExperienceQuery, object?>(
@@ -159,11 +142,6 @@ internal static class ExperiencePolicy
     {
         if (settings.HistoryLimit == 0 || settings.RecallLimit == 0)
             return 0;
-        string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_EXPERIENCE_BYTES");
-        int bytes = 4096;
-        if (!DiscoveryEvents.Navigation && (!int.TryParse(raw, out bytes) || bytes < 512))
-            return 0;
-        int ceiling = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        return DiscoveryEvents.Immediate ? ceiling : Math.Min(bytes, ceiling / 3);
+        return Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
     }
 }

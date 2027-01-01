@@ -12,7 +12,7 @@ internal sealed class DialogueRecording(
         if (Catalog.DesignFor(version)?.Rows.Any(
             row => row.Kind == "Agent records"
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                && method.GetString() == "orientSubject") != true)
+                && method.GetString() == "orient") != true)
             return;
         conversationData.RecordDialogue(item.EventId, item.ConversationId);
         Memory.IndexDialogueLinks();

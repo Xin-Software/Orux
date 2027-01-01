@@ -185,14 +185,6 @@ internal sealed partial class SqliteConversationStore
             """,
             new { thread, route, id }) != null;
 
-    public bool HasReviewedLink(string origin) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM dialogue_turns d JOIN exchange_links l ON l.newer=d.seq
-            WHERE d.event=@origin AND l.origin='inferred' AND l.active
-            """,
-            new { origin }) != null;
-
     public IEnumerable<RecentTurnsProjection> RecentTurns(
         string conversationId,
         string? route,

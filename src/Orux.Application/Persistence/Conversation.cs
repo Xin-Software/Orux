@@ -46,8 +46,6 @@ public interface IConversationReader
     List<ExchangeProjection> Neighbours(string thread, string? route, long seq);
     /// <summary>Reads dialogue turns data for relationship history.</summary>
     bool HasDialogueTurn(string thread, string? route, string id);
-    /// <summary>Reads dialogue turns data for review relationship.</summary>
-    bool HasReviewedLink(string origin);
     /// <summary>Returns recent turns for dialogue turns.</summary>
     IEnumerable<RecentTurnsProjection> RecentTurns(
         string conversationId,
@@ -134,16 +132,12 @@ public interface IConversationReader
     List<string> EmergencyCue(string id, int pageLimit);
     /// <summary>Returns experiences for focus episodes.</summary>
     List<ExperiencesProjection> Experiences(string id);
-    /// <summary>Checks for matching event records in focus episodes.</summary>
-    bool HasEventFocusEpisodes(string eventId);
     /// <summary>Reads focus episodes data for attention.</summary>
     IEnumerable<AttentionProjection> ReadAttentionFocusEpisodes(string id, int limit);
     /// <summary>Reads focus episodes data for consolidate.</summary>
     long? ReadConsolidate(string events);
     /// <summary>Reads focus episodes data for discovery sources.</summary>
     long? ReadDiscoverySources(string events);
-    /// <summary>Reads focus episodes data for offer reduction.</summary>
-    string? ReadOfferReduction(string id);
     /// <summary>Reads focus episodes data for previous subject.</summary>
     string? ReadPreviousSubject(string thread);
     /// <summary>Reads focus episodes data for retained run.</summary>

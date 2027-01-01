@@ -70,7 +70,7 @@ class Reader(Evolution):
         exp = view["experience"]
         assert not exp["recent"] and not exp.get("compacted")
         self.views.append(view)
-        self.cards = [c["id"] for c in exp["memoryIndex"]]
+        self.cards = []
         arm,index,adj = self.study
         if arm=="pages":
             self.session = Session(index,"pages")
@@ -89,7 +89,7 @@ class Reader(Evolution):
                 if arm=="pages":
                     self.session.call("search_memory",'{"query":"Larch"}')
                 else:
-                    self.session.call("read_memory",json.dumps(dict(ids=self.cards)))
+                    self.session.call("search_memory",'{"query":"Larch"}')
                 return dict(role="assistant",content="OK")
             body = dict(model=MODEL.model,input=inputs,store=False,reasoning=dict(effort="low"))
             if turn<6:
@@ -141,7 +141,7 @@ def replay(root,turns,meter,consult=False):
 
 def run(root,worker,seed,point,phase,live,reader=Reader):
     turns = history(seed)[0][:point]
-    authored,redirects,old,digest = archive(worker,seed,point)
+    authored,redirects,_,digest = archive(worker,seed,point)
     state = root/"state"
     meter = reader(False)
     consulted = {}
@@ -209,8 +209,7 @@ def run(root,worker,seed,point,phase,live,reader=Reader):
             elapsed = round(time.monotonic()-start,3)
         shutil.rmtree(state)
         assert starters.setdefault(case,meter.cards)==meter.cards
-        if case in old:
-            assert old[case]==meter.cards
+        assert not meter.cards, "A new conversation must start without previews"
         assert fingerprint_bodies(graph)==bodies
         emit(dict(kind="trial",case=case,arm=arm,model=model,answer=answer[:120],correct=answer==expected,
                   distance=reach(adj,meter.cards,point,case,redirects),seconds=elapsed,cards=meter.cards,

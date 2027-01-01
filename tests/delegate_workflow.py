@@ -2,7 +2,7 @@
 import json
 import tempfile
 import time
-from brain import wait
+from brain import provider, wait
 from grants import client, scope, rejected
 from record_queries import records
 from pathlib import Path
@@ -22,7 +22,7 @@ def notifications(api, thread, count, initial_event=None):
 
 def exercise(state):
     with host(state, True) as api:
-        api("brain/setup", template="sequential", identity="Atlas", instructions="Handle requests.", model="default")
+        api("brain/setup", identity="Atlas", instructions="Handle requests.", model="default")
         approval = dict(row("ask", "Confirmation", "", [
             route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
             route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))
@@ -93,10 +93,22 @@ def exercise(state):
 
         assert api("session/close-child", sessionId=session, name="worker")[0]["closed"]
         uncertain_provider(api)
+
+    def delegate(request):
+        last = request["messages"][-1]
+        if last["role"] == "tool":
+            return dict(role="assistant", content=json.dumps(dict(disposition="handled", reply=last["content"])))
+        if json.loads(last["content"]).get("eventId") == "issue":
+            from brain import call
+            return call("parent", input="Review issue 42")
+        return dict(role="assistant", content="Received")
+
+    with provider(state, chat=delegate) as (config, _), host(
+            state, True, configuration={**config, "ORUX_EXECUTION_SLOTS": "2"}) as api:
         graph = api("workflow/manage/get", id="orux-brain")["draft"]
         design = graph["design"]
-        agent = next(r for r in design["rows"] if r["kind"] == "Managed Agent")
-        agent.update(tools=[helper_binding],
+        agent = next(r for r in design["rows"] if r["id"] == "reason")
+        agent.update(model="check", tools=[helper_binding],
                      childSessions={helper_binding: {"name": "issue", "delegate": True}})
         revision = publish(api, design, graph["revision"])["basis"]
         api("brain/activate", workflow="orux-brain", version=revision)

@@ -8,7 +8,6 @@ global using Orux.Application.Accounting;
 global using Orux.Application.Brain;
 global using Orux.Application.Commitments;
 global using Orux.Application.Composition;
-global using Orux.Application.Conversations;
 global using Orux.Application.Exploration;
 global using Orux.Application.Learning;
 global using Orux.Application.Recall;

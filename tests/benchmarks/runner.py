@@ -15,11 +15,10 @@ from delayed_learning import drain
 from learning_loop import service
 from responses_probe import forward
 
-ARMS = ("direct", "review", "fresh", "persistent", "discovery", "sequential")
+ARMS = ("direct", "review", "fresh", "persistent", "discovery")
 MODELS = ("gpt-6-luna", "gpt-6-sol")
 ROLE = "Solve the supplied problem. Use no external tools. Follow the required answer format."
-INTERNAL = {"recall", "remember", "reflect", "evaluate", "predict", "encode", "define",
-            "compact", "retire", "investigate", "explore", "consolidate", "attend"}
+INTERNAL = {"read_memory", "search_memory", "remember", "progress", "task", "recall", "encode"}
 
 
 def automatic_response(body):
@@ -62,14 +61,7 @@ class Relay:
                 answer = response_answer(result["output"])
             else:
                 self.usage.append({})
-                content = "OK"
-                try:
-                    turn = json.loads(request["messages"][-1]["content"])
-                    if isinstance(turn, dict) and turn.get("stage") == "attention":
-                        content = json.dumps(dict(contextId=turn["conversationId"], query="Problem"))
-                except json.JSONDecodeError:
-                    pass
-                answer = dict(content=content)
+                answer = dict(content="OK")
             for call in answer.get("tool_calls", []):
                 name = call["function"]["name"]
                 if name not in {t["function"]["name"] for t in allowed}:
@@ -93,9 +85,8 @@ def session(arm, live):
         return
     if live and os.getenv("ORUX_TEST_DEDICATED_HOST") != "1":
         raise RuntimeError("Prepare a dedicated Host account.")
-    template = "sequential" if arm == "sequential" else None
     with tempfile.TemporaryDirectory() as root:
-        with service(Path(root), "host", probe, True, role=ROLE, template=template,
+        with service(Path(root), "host", probe, True, role=ROLE,
                      window=32768) as (api, _):
             if arm == "discovery":
                 api("brain/discovery-install", intake="automatic", hourly=64)

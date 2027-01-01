@@ -67,11 +67,6 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id });
 
-    public bool HasEventFocusEpisodes(string eventId) =>
-        db.Scalar<long?>(
-            "SELECT 1 FROM focus_episodes WHERE event=@eventId",
-            new { eventId }) != null;
-
     public IEnumerable<AttentionProjection> ReadAttentionFocusEpisodes(string id, int limit) =>
         db.Stream<AttentionProjection>(
             """
@@ -97,14 +92,6 @@ internal sealed partial class SqliteConversationStore
                 AND event IN (SELECT value FROM json_each(@events))
             """,
             new { events });
-
-    public string? ReadOfferReduction(string id) =>
-        db.Scalar<string>(
-            """
-            SELECT event FROM focus_episodes WHERE focus=@id AND archived=0
-                AND processed=0 AND instr(event,' ')=0 ORDER BY seq DESC LIMIT 1
-            """,
-            new { id });
 
     public string? ReadPreviousSubject(string thread) =>
         db.Scalar<string>(

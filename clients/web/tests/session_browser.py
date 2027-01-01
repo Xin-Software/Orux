@@ -58,9 +58,8 @@ def check_memory(page, workflow):
 
 
 def check_brain(page):
-    """Share one corrected preference across independent conversations."""
+    """Keep saved notes separate from automatic conversation history."""
     page.get_by_role("link", name="Brain", exact=True).click()
-    # This fixture uses the earlier automatic recall behaviour.
     page.evaluate(r"""async () => {
         const base = location.pathname.replace(/\/brain$/, "");
         const result = await fetch(base + "/editor/brain-setup", {
@@ -68,7 +67,7 @@ def check_brain(page):
             headers: {"Content-Type": "application/json",
                       "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content},
             body: JSON.stringify({identity: "Atlas", instructions: "Coordinate incident reviews.",
-                                  model: "default", template: "sequential"})
+                                  model: "default"})
         });
         if (!result.ok) throw Error(await result.text());
     }""")
@@ -100,8 +99,8 @@ def check_brain(page):
     expect(history.locator("article")).to_have_count(1)
     expect(page.get_by_role("navigation", name="Recent conversations").get_by_role("link")).to_have_count(1)
     ask()
-    expect(history).to_contain_text("UTC")
-    expect(history.get_by_role("link", name="Memory source · revision 1")).to_be_visible()
+    expect(history).not_to_contain_text("UTC")
+    expect(history).not_to_contain_text("Memory source")
     page.get_by_role("button", name="Operator memory").click()
     dialog = page.get_by_role("dialog", name="Operator memory")
     dialog.get_by_role("button", name="Edit").click()
@@ -110,9 +109,9 @@ def check_brain(page):
     expect(dialog.get_by_text("Use local time for incident reports.")).to_be_visible()
     dialog.get_by_role("button", name="Close").click()
     ask()
-    expect(history).to_contain_text("local time")
+    expect(history).not_to_contain_text("local time")
     expect(history).not_to_contain_text("UTC")
-    expect(history.get_by_role("link", name="Memory source · revision 2")).to_be_visible()
+    expect(history).not_to_contain_text("Memory source")
     page.get_by_role("button", name="Operator memory").click()
     dialog.get_by_role("button", name="Forget").click()
     expect(dialog.get_by_text("No matching memories.")).to_be_visible()

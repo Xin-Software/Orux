@@ -13,10 +13,9 @@ import sqlite3
 import tempfile
 import time
 
-from brain import provider
+from brain import call, provider
 from brain_evaluation import response
 from brain_profile_evaluation import MODEL, decide
-from callable_brain import call
 from workflow_invocation import finish, host, publish, ref, ret, route, row, typed_graph, waiting
 
 
@@ -338,7 +337,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             probe.errors.append([probe.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
             raise
 
-    with provider(state, chat=send, window=32768, live_subjects=bool(model)) as (config, _):
+    with provider(state, chat=send, window=32768) as (config, _):
         if beyond and not control:
             path = Path(config["ORUX_MODEL_PROFILES"])
             profile, = json.loads(path.read_text())

@@ -18,10 +18,10 @@
     <details>
       <summary>Advanced memory settings</summary>
       <div class="columns2">
-        <label>Recent turns per conversation<input name="historyLimit" required type="number" min="0" max="2147483647" value="6"></label>
-        <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
+        <label>Conversation history<select name="historyLimit"><option value="6">Fit available space</option><option value="0">Off</option></select></label>
+        <label>Results per memory search<input name="recallLimit" required type="number" min="0" max="3" value="3"></label>
       </div>
-      <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+      <p class="muted">Memory searches can find evidence from other conversations. Turn history off or set results to zero to disable graph access.</p>
     </details>
     {{ template "brain-profile" . }}
     <button class="primary" disabled>Set up brain</button>
@@ -47,7 +47,7 @@
       <details>
         <summary>Workflow and recovery · {{ .Detail.workflow }}</summary>
         <p class="literal">{{ .Detail.instructions }}</p>
-        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ .Detail.historyLimit }} recent turns · {{ .Detail.recallLimit }} memories</p>
+        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ if .Detail.historyLimit }}History fits available space{{ else }}History off{{ end }} · {{ if and .Detail.historyLimit .Detail.recallLimit }}{{ .Detail.recallLimit }} results per search{{ else }}Graph access off{{ end }}</p>
         <p>Active version · <code>{{ .Detail.version }}</code></p>
         {{ if .Environments }}
         <form id="brain-profile" method="post">

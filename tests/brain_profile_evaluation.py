@@ -99,7 +99,7 @@ def evaluate(root, profile, number):
             selected, = [p for p in api("brain/profiles") if p["profile"] == profile]
             if not selected["available"]:
                 return dict(scores, failure="unavailable")
-            scores["version"] = api("brain/setup", template="sequential", profile=profile, **SETUP)["version"]
+            scores["version"] = api("brain/setup", profile=profile, **SETUP)["version"]
             directory = Path(selected["directory"])
             (directory / "data.txt").write_text(f"31\n{number}\n")
             (directory / "total.py").write_text(SCRIPT)

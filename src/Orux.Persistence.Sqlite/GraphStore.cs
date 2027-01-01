@@ -3,6 +3,15 @@ using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
+[LedgerTable("GraphNodes")]
+[LedgerTable("GraphVersions")]
+[LedgerTable("GraphSearch")]
+[LedgerTable("GraphReads")]
+[LedgerTable("GraphWrites")]
+[LedgerTable("GraphEdges")]
+[LedgerTable("GraphKnown")]
+[LedgerTable("GraphAccess")]
+[LedgerTable("GraphBodies")]
 internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
 {
     private static GraphMemory Parse(string json) =>
@@ -145,15 +154,12 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             new { node.Id, node.Revision, node.Created });
         if (changed != 1)
             throw new InvalidOperationException("graph_conflict");
-        GraphMemory version = DiscoveryEvents.Navigation
-            ? node with { Body = node.Body with { Links = null } }
-            : node;
+        GraphMemory version = node with { Body = node.Body with { Links = null } };
         db.Execute(
             "INSERT INTO graph_versions VALUES(@Id,@Revision,@data)",
             new { node.Id, node.Revision, data = JsonSerializer.Serialize(version) });
         RemoveIndex(node.Id);
-        if (DiscoveryEvents.Navigation)
-            IndexRelationships(node);
+        IndexRelationships(node);
         db.Execute(
             """
             INSERT INTO graph_search(rowid,title,description,content)

@@ -6,8 +6,7 @@ namespace Orux.Application.Conversations;
 internal sealed class AttentionCapacity(
     IConversationStore conversationData,
     ConversationAttentionReader attentionReader,
-    DecisionJournal Journal,
-    DiscoveryQueue discoveryQueue)
+    DecisionJournal Journal)
 {
     internal void VerifyDetailLimit()
     {
@@ -66,7 +65,6 @@ internal sealed class AttentionCapacity(
     internal void StoreRepresentation(string id, string level, string summary)
     {
         conversationData.SaveSummary(id, level, summary);
-        discoveryQueue.OfferReduction(id);
         Journal.CapacityChanged();
         if (level == "retired")
             conversationData.ArchiveFocus(id);

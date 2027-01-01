@@ -130,7 +130,7 @@ def run_sequence(args, label, events, output):
                                     timeout=config["timeout"], env_config=config["env_config"])
             stack.callback(env.close)
             env.reset()
-        persistent = args.arm in ("persistent", "sequential", "discovery")
+        persistent = args.arm in ("persistent", "discovery")
         if persistent:
             state = stack.enter_context(session(args.arm, args.live))
         history = []

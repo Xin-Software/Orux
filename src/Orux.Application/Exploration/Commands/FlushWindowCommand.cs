@@ -13,13 +13,12 @@ internal sealed class FlushWindowHandler(
     /// <inheritdoc />
     public Result<bool> Handle(FlushWindowCommand message, CancellationToken cancellation)
     {
-        int size = ExperienceWindows.Frequency;
-        if (size == 0 || Interval <= 0 || queue.AgentIntake())
+        if (Interval <= 0 || queue.AgentIntake())
             return Result<bool>.Success(false);
         if (brain.RequireBrain().Settings is not { HistoryLimit: > 0, RecallLimit: > 0 }
             || !reader.WindowDue(DiscoveryTime - Interval))
             return Result<bool>.Success(false);
-        queue.SealWindow(size, partial: true);
+        queue.SealWindow(ExperienceWindows.Frequency, partial: true);
         return Result<bool>.Success(true);
     }
 }

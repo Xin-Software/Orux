@@ -10,7 +10,6 @@ internal sealed class DiscoveryQueue(
     IDiscoveryStore discoveryData,
     IDispatchReader dispatchData,
     IPromiseReader promiseData,
-    Catalog Catalog,
     ConversationBlocks Conversation,
     IBrainReader inbox,
     IGraphStore graph)
@@ -53,10 +52,6 @@ internal sealed class DiscoveryQueue(
             OfferDiscovery(new(item.EventId, "finding", document.Id, document.Revision));
     }
 
-    // The inbox settlement trigger activates root interests before we offer the block.
-    private bool PendingInvestigation(string origin) =>
-        discoveryData.HasPendingInvestigation(origin);
-
     internal void OfferExperience(
         BrainReceipt item,
         BrainDisposition disposition,
@@ -76,28 +71,14 @@ internal sealed class DiscoveryQueue(
             return;
         if (AgentIntake())
             RecordOpportunity(item);
-        else if (ExperienceWindows.Frequency is > 0 and var size)
-        {
-            if (settings is { HistoryLimit: > 0, RecallLimit: > 0 })
-                SealWindow(size);
-        }
-        else if (Conversation.ClosedBlock(item.EventId))
-        {
-            if (!PendingInvestigation(item.EventId))
-                OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        }
-        else if (ReviewRelationship(item.EventId))
-            OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        else if (conversationData.HasEventFocusEpisodes(item.EventId))
-            QueueEpisode(item.EventId);
-        else if (HasCommand(item))
-            OfferDiscovery(new(item.EventId, "experience", item.RunId!));
+        else if (settings is { HistoryLimit: > 0, RecallLimit: > 0 })
+            SealWindow(ExperienceWindows.Frequency);
         discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
     }
 
     private void Capture(BrainReceipt item, BrainSettings? settings)
     {
-        if (!Unified || !IsOperatorEvent(item.EventId))
+        if (!IsOperatorEvent(item.EventId))
             return;
         if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
@@ -107,7 +88,7 @@ internal sealed class DiscoveryQueue(
                 conversationData,
                 sequence,
                 item.RunId!,
-                Navigation && inbox.GetRememberByEvent(item.EventId) == 1);
+                inbox.GetRememberByEvent(item.EventId) == 1);
         graph.Collect(DiscoveryTime);
     }
 
@@ -138,7 +119,7 @@ internal sealed class DiscoveryQueue(
     }
 
     internal bool Delivered(string? run, string eventId) =>
-        Maintenance && discoveryData.DeliveredExperience(run, eventId);
+        discoveryData.DeliveredExperience(run, eventId);
 
     internal string[] WindowSources(string item) =>
         discoveryData.WindowMembers(item, ExperienceWindows.MaximumTurns)
@@ -147,18 +128,6 @@ internal sealed class DiscoveryQueue(
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
     private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
         dispatchData.HasCommand(item.RunId, failedOnly);
-
-    // Combine up to four ordinary turns before admission. Never append to a claimed page.
-    private void QueueEpisode(string origin)
-    {
-        if (discoveryData.HasEvent(origin))
-            return;
-        string? id =
-            discoveryData.ReadQueueEpisode(origin)
-                ?? OfferDiscovery(new(origin, "experience"));
-        if (id != null)
-            discoveryData.QueueEpisode(origin, id);
-    }
 
     internal bool DiscoveryMember(string item, string eventId) =>
         discoveryData.IsMember(item, eventId);
@@ -177,26 +146,10 @@ internal sealed class DiscoveryQueue(
         }
     }
 
-    internal void OfferReduction(string id)
-    {
-        if (AgentIntake() || ExperienceWindows.Frequency > 0)
-            return;
-        if (!discoveryData.IsConfigured())
-            return;
-        if (conversationData.ReadOfferReduction(id) is string origin)
-            QueueEpisode(origin);
-    }
-
     internal string? DiscoveryOrigin(string eventId) =>
         discoveryData.ReadDiscoveryOrigin(
                                 DiscoveryItem(eventId));
-    private bool ReviewRelationship(string origin) =>
-        conversationData.HasReviewedLink(origin) && DiscoveryRevision()
-            is { } revision
-            && Catalog.DesignFor(revision.Version)?.Rows.Any(
-                row => row.Kind == "Agent records"
-                    && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                    && method.GetString() == "discoveryGraph") == true;
+
     internal BrainRevision? DiscoveryRevision() =>
         discoveryData.ReadDiscoveryRevision();
 

@@ -62,7 +62,6 @@ umask 077
 export ORUX_STATE="$(mktemp -d)"
 export ORUX_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 export ORUX_PORT=17331 ORUX_OLLAMA_PORT=11434
-export ORUX_MEMORY_GRAPH=1 ORUX_GRAPH_CONTEXT=1 ORUX_GRAPH_SUBJECT=0
 export ORUX_MODEL_PROFILES="$ORUX_STATE/models.json"
 printf 'Private state %s\n' "$ORUX_STATE"
 cat >"$ORUX_MODEL_PROFILES" <<'JSON'
@@ -120,17 +119,10 @@ A correct answer alone cannot establish whether the model read the graph. Inspec
 
 ## 4. Compare the context policies
 
-Set the switches before setup. Preserve them on every restart. Keep `ORUX_MEMORY_GRAPH=1` throughout.
-
-| Condition | ORUX_GRAPH_CONTEXT | ORUX_GRAPH_SUBJECT | Purpose |
-| --- | --- | --- | --- |
-| Previous graph | 0 | 0 | Existing 4,096-byte dialogue allowance and subject inference |
-| Immediate history with subject | 1 | 1 | Isolate retention and budgeting changes |
-| Immediate history | 1 | 0 | Measure the effect of skipping subject inference |
-
+Use the default settings for immediate history.
 The new policy reads eligible exchanges from the same conversation until it fills the available space.
 It preserves each message, ordered local calls with results, and reply as a unit.
-The provider budget includes instructions and tools. It can discard low-ranked previews and older exchanges.
+The provider budget includes instructions and tools. It can discard older exchanges.
 Orux marks the latest task completion, abandonment, recorded focus change, task change or pause of at least 30 minutes.
 These markers preserve earlier exchanges that still fit. Text alone does not force a subject change.
 The compact view describes the last displaced exchange and lists up to eight recent displaced IDs.
@@ -163,7 +155,7 @@ For the subsequent local evaluation, use the following comparison design.
 A complete-history prompt must fit the loaded window. Mark oversized controls ineligible.
 Keep the same model digest, context, decoding settings, prompts and tool limits across paired trials.
 For each attempt record revision, seed, history length, condition, case, actual answer, expected answer and exact match.
-Also record input and output tokens, elapsed time, subject calls, tool calls, retained turns, displaced IDs and failures.
+Also record input and output tokens, elapsed time, tool calls, retained turns, displaced IDs and failures.
 Report correct answers over attempted cases, completion rate, mean tokens and median latency by condition.
 Keep timeouts, rejected calls and truncations visible. Never combine smoke checks with scored results.
 

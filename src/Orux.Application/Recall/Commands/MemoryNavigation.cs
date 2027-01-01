@@ -30,14 +30,10 @@ internal sealed class MemoryNavigation(
     private bool Directory(JsonElement input)
     {
         // The provider budget can displace additional turns after orientation.
-        if (DiscoveryEvents.Immediate && input.TryGetProperty("addresses", out JsonElement ids))
-        {
-            string[] keys = ids.EnumerateArray().Select(id => id.GetString()!).ToArray();
-            if (keys.Length > 0)
-                graph.ExposeRecent(run, keys);
-        }
-        foreach (JsonElement card in input.GetProperty("memoryIndex").EnumerateArray())
-            graph.Expose(run, card.GetProperty("id").GetString()!);
+        string[] keys = input.GetProperty("addresses").EnumerateArray()
+            .Select(id => id.GetString()!).ToArray();
+        if (keys.Length > 0)
+            graph.ExposeRecent(run, keys);
         if (input.TryGetProperty("compacted", out JsonElement compacted)
             && compacted.ValueKind == JsonValueKind.Object)
         {
@@ -85,8 +81,7 @@ internal sealed class MemoryNavigation(
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
             throw new ApiError(422, "use_one_to_four_known_ids");
         GraphMemory[] nodes = ids.EnumerateArray().Select(Resolve).DistinctBy(n => n.Id).ToArray();
-        if (DiscoveryEvents.Immediate
-            && input.TryGetProperty("sourceOffset", out JsonElement offset))
+        if (input.TryGetProperty("sourceOffset", out JsonElement offset))
         {
             if (nodes.Length != 1 || offset.ValueKind != JsonValueKind.Number
                 || !offset.TryGetInt32(out int start) || start < 0)

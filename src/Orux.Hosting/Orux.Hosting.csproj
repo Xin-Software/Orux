@@ -13,7 +13,6 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <EmbeddedResource Include="DefaultBrain.json" />
     <EmbeddedResource Include="Discovery.json" />
-    <EmbeddedResource Include="SequentialBrain.json" />
     <EmbeddedResource Include="Cognition/*.json" />
     <Content Update="Definitions/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

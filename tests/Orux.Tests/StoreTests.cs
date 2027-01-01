@@ -86,6 +86,7 @@ public sealed class StoreTests : IDisposable
         string[] mappings = typeof(IMemoryStore).Assembly.GetTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IMemoryStore).Namespace
                 && type.Name.EndsWith("Store", StringComparison.Ordinal))
+            .Append(typeof(Orux.Application.Exploration.IGraphStore))
             .Select(type => ledger.Services.GetRequiredService(type).GetType())
             .SelectMany(type => type.GetCustomAttributes(typeof(LedgerTableAttribute), false))
             .Cast<LedgerTableAttribute>()

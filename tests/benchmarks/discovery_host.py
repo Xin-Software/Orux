@@ -17,9 +17,9 @@ from delayed_learning import drain
 
 class Probe(Native):
     def run(self, request):
-        allowed = {"recall", "shell"}
+        allowed = {"read_memory", "search_memory", "shell"}
         if self.phase == "discovery":
-            allowed = {"recall", "remember", "encode", "consolidate"}
+            allowed = {"recall", "encode"}
             if len(self.usage) >= 120:
                 raise RuntimeError("Discovery inference limit")
             if not self.live:

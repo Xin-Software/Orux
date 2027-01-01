@@ -81,7 +81,7 @@ def check(root):
             for i in range(point-8,point):
                 meter.begin("script","foreground")
                 exchange(api,work,meter,f"train-{i}","project",f"Larch change {i} pool 8123")
-        assert meter.views[0]["experience"]["compacted"]["memories"]
+        assert len(meter.views[0]["experience"]["recent"]) == point - 1
         assert not meter.error
         nodes=inspect(state,"SELECT id FROM graph_nodes")
         assert len(nodes)==point+(point>8),nodes
@@ -92,14 +92,11 @@ def check(root):
         if point==8:
             age(state)
     assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(meter.doc,)]
-    for i,q in enumerate(("open:m1","search:Larch")):
-        meter.begin("script","foreground")
-        meter.query=q
-        with host() as (api,work):
-            exchange(api,work,meter,f"ask-{i}",f"fresh-{i}","Larch")
-        assert meter.reads,meter.retrieved
-        if i==0:
-            assert meter.reads==[meter.doc]
+    meter.begin("script","foreground")
+    meter.query="search:Larch"
+    with host() as (api,work):
+        exchange(api,work,meter,"ask","fresh","Larch")
+    assert meter.reads,meter.retrieved
     assert inspect(state,"SELECT revision FROM graph_versions WHERE id='m1'")==[(1,)]
     inspect(state,"UPDATE graph_nodes SET retired=retired-2073600 WHERE id='m1'")
     meter.begin("script","foreground")
@@ -109,10 +106,10 @@ def check(root):
     assert not inspect(state,"PRAGMA foreign_key_check")
     inspect(state,"INSERT INTO dialogue_exclusions VALUES('train-0')")
     meter.begin("script","foreground")
-    meter.query="open:"+meter.doc
+    meter.query="search:Larch"
     with host() as (api,work):
         exchange(api,work,meter,"hidden","private","Recall")
-    assert not meter.reads
+    assert meter.doc not in meter.reads
 
 
 if __name__=="__main__":

@@ -1,11 +1,12 @@
 """Exercise the editable brain through the running AI service."""
 from contextlib import contextmanager
+import json
 import tempfile
 import time
 from pathlib import Path
 
 from operator_memory import rejected
-from workflow_invocation import host, publish
+from workflow_invocation import host
 
 
 def wait(api, thread, event, state="handled"):
@@ -19,67 +20,46 @@ def wait(api, thread, event, state="handled"):
     raise AssertionError(history)
 
 
-def exercise(state):
-    first = dict(eventId="one", conversationId="a", text="Use UTC for incident reports.", remember=True)
-    with host(state, True) as api:
-        assert not api("brain/status")["configured"]
-        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate incident reviews.", model="default")
-        assert status["enabled"] and status["workflow"] == "orux-brain"
-        assert api("workflow/manage/get", id=status["workflow"])["published"] == status["version"]
-        api("brain/send", **first)
-        assert api("brain/send", **first)["eventId"] == "one"
-        rejected("idempotency_conflict", api, "brain/send", **{**first, "text": "changed"})
-        saved = wait(api, "a", "one")
-        api("brain/send", conversationId="a", eventId="two", text="PRIVATE-MARKER")
-        wait(api, "a", "two")
-    with host(state, True) as api:
-        assert api("brain/send", **first)["runId"] == saved["runId"]
-        api("brain/send", conversationId="b", eventId="three", text="Write an incident report")
-        result = wait(api, "b", "three")
-        assert result["sources"] == [dict(runId=saved["runId"], revision=1)], result
-        assert "UTC" in result["reply"] and "PRIVATE-MARKER" not in result["reply"], result
-        assert len(api("brain/history", conversationId="a")) == 2
-        previous = api("brain/status")
-        rejected("brain_already_configured", api, "brain/setup", template="sequential",
-                 identity="Other", instructions="Other", model="default")
-        rejected("protected_brain_session", api, "run/submit",
-                 sessionId=api("run/get", runId=saved["runId"])["sessionId"],
-                 input={"value": "Injected"}, idempotencyKey="inject")
-        graph = api("workflow/manage/get", id="orux-brain")
-        design = graph["draft"]["design"]
-        design["title"] = "New coordinator"
-        publish(api, design, graph["draft"]["revision"])
-        version = api("workflow/manage/get", id="orux-brain")["published"]
-        assert version != previous["version"]
-        assert api("brain/status")["version"] == previous["version"]
-        api("brain/activate", workflow="orux-brain", version=version)
-        api("memory/save", runId=saved["runId"], text="Report incident times locally", expectedRevision=1)
-        api("brain/send", conversationId="c", eventId="updated", text="Write an incident report")
-        current = wait(api, "c", "updated")
-        assert "locally" in current["reply"] and "UTC" not in current["reply"]
-        assert api("run/get", runId=current["runId"])["workflowVersion"] == version
-        assert api("brain/restore", target="previous")["version"] == previous["version"]
-        for title in ("Untried", "Another untried revision"):
-            draft = api("workflow/manage/get", id="orux-brain")["draft"]
-            design["title"] = title
-            publish(api, design, draft["revision"])
-            untried = api("workflow/manage/get", id="orux-brain")["published"]
-            api("brain/activate", workflow="orux-brain", version=untried)
-        assert api("brain/restore", target="previous")["version"] == previous["version"]
-        rejected("incompatible_brain", api, "brain/activate", workflow="wrong", version=version)
-        api("brain/disable")
-        rejected("brain_disabled", api, "brain/send", conversationId="a", eventId="four", text="hello")
-        assert api("brain/restore", target="default")["enabled"]
+def call(name, /, **args):
+    return dict(role="assistant", tool_calls=[dict(id="call_" + name, type="function",
+                function=dict(name=name, arguments=json.dumps(args)))])
 
 
-if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as folder:
-        exercise(Path(folder))
+def send(api, event, thread, message):
+    api("brain/send", eventId=event, conversationId=thread, text=message)
+    return wait(api, thread, event)
+
+
+def delivered(api, key):
+    for _ in range(200):
+        item, = api("brain/promises", id=key)
+        if item["state"] == "delivered":
+            return item
+        time.sleep(.05)
+    raise AssertionError(item)
+
+
+def until(check, timeout=40):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = check()
+        if result:
+            return result
+        time.sleep(.05)
+    raise AssertionError("Discovery did not make progress")
+
+
+def resources(api, **filters):
+    page = api("brain/resources", **filters)
+    rows = page["items"]
+    while page.get("cursor"):
+        page = api("brain/resources", cursor=page["cursor"], **filters)
+        rows.extend(page["items"])
+    return rows
 
 
 @contextmanager
-def provider(state, controls=None, respond=None, *, chat=None, window=8192, live_subjects=False):
-    import json
+def provider(state, controls=None, respond=None, *, chat=None, window=8192):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
 
@@ -112,23 +92,13 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192, live
             assert self.path == "/v1/chat/completions"
             messages.append(request["messages"])
             turn = {} if chat else json.loads(messages[-1][-1]["content"])
-            # Script the isolated subject call separately from the task-specific chat fixture.
-            # Keep the request and its usage in the trace. Live evaluations handle both calls.
-            if (not live_subjects and not request.get("tools")
-                    and any("Identify the subject of the current message" in str(m["content"])
-                            for m in messages[-1] if m["role"] in ("system", "developer"))):
-                view = json.loads(messages[-1][-1]["content"])
-                assert set(view) == {"message", "recent"} and view["recent"]
-                assert all(set(t) == {"message", "reply"} for t in view["recent"])
-                content = dict(role="assistant", content="Synthetic subject") if chat else "Synthetic subject"
-            elif chat:
+            if chat:
                 content = chat(request)
             elif respond:
                 content = respond(turn)
-            elif turn.get("stage") == "attention":
-                content = "{}"
-            elif turn.get("stage") == "prediction":
-                content = json.dumps(dict(evaluation="unknown", explanation="Await verification."))
+            elif "message" not in turn and any("Correct only the invalid proposal" in str(m) for m in messages[-1]):
+                # Repeat the invalid disposition during the single correction attempt.
+                content = json.dumps(dict(disposition="deferred"))
             else:
                 content = turn["message"]
             if content == "hold admission":
@@ -166,17 +136,15 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192, live
 def provider_checks(state, queue_probe=None):
     from threading import Event
     started, resume = Event(), Event()
-    import json
 
     with provider(state, (started, resume)) as (configuration, messages):
         with host(state, True, configuration=configuration) as api:
-            api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate reviews.", model="check")
+            api("brain/setup", identity="Atlas", instructions="Coordinate reviews.", model="check")
             if queue_probe:
                 try:
                     queue_probe(api, started, resume)
                     turns = [json.loads(m[-1]["content"]) for m in messages]
-                    assert len([t for t in turns if not t.get("stage")]) == 2
-                    assert all(t.get("stage") in (None, "attention") for t in turns)
+                    assert [t["message"] for t in turns] == ["hold admission", "after revoke"]
                 finally:
                     resume.set()
                 return
@@ -193,10 +161,6 @@ def provider_checks(state, queue_probe=None):
                 wait(api, "first", str(i), "failed")
             assert not api("brain/status")["enabled"]
             assert api("brain/restore", target="default")["enabled"]
-            time.sleep(1.2)
-            assert len(messages) == 9
-            assert [json.loads(m[-1]["content"]).get("stage") for m in messages] == (
-                [None] + ["attention", None] * 4)
 
 
 if __name__ == "__main__":
@@ -211,7 +175,7 @@ def recovery(state):
             print(next(line for line in status.read_text().splitlines() if line.startswith("VmRSS")))
     event = dict(conversationId="safety", text="Use UTC for reports.", remember=True, eventId="receipt")
     with host(state, True) as api:
-        api("brain/setup", template="sequential", identity="Atlas", instructions="Answer directly", model="default")
+        api("brain/setup", identity="Atlas", instructions="Answer directly", model="default")
         rss(api)
         api("brain/send", **event)
     with host(state, True) as api:
@@ -240,17 +204,17 @@ def installation_recovery(state):
 
     settings = dict(identity="Atlas", instructions="Review", model="default")
     with host(state, True) as api:
-        original = api("brain/setup", template="sequential", **settings)
+        original = api("brain/setup", **settings)
     # Recreate the boundary between publication and the configuration commit.
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("DELETE FROM brain_config")
     with host(state, True) as api:
-        rejected("brain_workflow_exists", api, "brain/setup", template="sequential", **settings)
+        rejected("brain_workflow_exists", api, "brain/setup", **settings)
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("INSERT INTO brain_install(id) VALUES(1)")
     with host(state, True) as api:
-        rejected("brain_workflow_exists", api, "brain/setup", template="sequential", **dict(settings, model="other"))
-        assert api("brain/setup", template="sequential", **settings)["version"] == original["version"]
+        rejected("brain_workflow_exists", api, "brain/setup", **dict(settings, model="other"))
+        assert api("brain/setup", **settings)["version"] == original["version"]
 
 
 if __name__ == "__main__":

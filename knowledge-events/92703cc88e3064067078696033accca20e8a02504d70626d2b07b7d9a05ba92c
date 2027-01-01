@@ -1,0 +1,6 @@
+ƒx@48ae5ab0007e12657b98a8bb493bd5ebe4ab445d34175e9628394ccf4279832bx$43d13656-135d-4e4a-b4a1-55f2ca878c51x7concept:engineering/architecture/immediate-conversationgConcepty€Preserve eligible conversation exchanges while the remaining request budget permits.
+A task transition can change the current objective while earlier instructions and corrections remain relevant.
+A fixed exchange count discards short replies unnecessarily and cannot bound the size of large observations.
+Treat page sizes and recovery reference counts as independent of the conversation budget.
+Measure direct history and fresh conversation retrieval separately. The latter also tests whether the model finds earlier evidence.
+The coordinator makes no separate subject request. It searches graph memory on demand without automatic previews.xImmediate conversation capacityxPThe default graph brain keeps available conversation history across transitions.eDraftx!2027-01-01T13:47:00.4970119+00:00x!2027-01-01T15:18:50.8567650+00:00x@d9e859aae8dd176d8a4f2d7e92923e0051631a485b0b619e73d225e33520ac2bhguidance‚ebraingcontextƒƒx-source:docs/architecture/native-navigation.mdööƒx!source:tests/immediate_context.pyööƒx=source:benchmarks/native-navigation/2027-01-01-host/README.mdöö€€

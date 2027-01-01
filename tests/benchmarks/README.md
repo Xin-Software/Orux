@@ -44,9 +44,8 @@ A different seed does not guarantee unique questions.
 | fresh | Orux starts a new Host installation for each question. |
 | persistent | Orux keeps one default Host installation per family and repetition. |
 | discovery | Orux also enables automatic Discovery and drains the queue after each turn. |
-| sequential | Orux uses the existing sequential template with the same installation lifetime as persistent. |
 
-Use `--arm managed` for the model baseline. The default selection preserves the original six conditions.
+Use `--arm managed` for the model baseline. The default selection runs the five other conditions.
 The managed workflow disables history and grants no tools. It does not configure a brain.
 It uses one provider response per question. The relay can retry transport errors before receiving a valid response.
 The metrics count the returned response and include its completion status and incomplete reason.

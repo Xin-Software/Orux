@@ -11,9 +11,8 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
-from brain import provider, wait
+from brain import delivered, provider, wait
 from browser import launch
-from commitments import delivered
 from workflow_invocation import host
 
 
@@ -218,7 +217,7 @@ def check_strategies(page, api, requests, screenshots):
     planning = next(c for c in api("brain/contexts") if c["id"] == "planning")
     assert planning["cue"] == "Deploy at 21:00."
 
-    # Explicit adoption creates a separate draft, preserving the edited sequential brain.
+    # Explicit adoption creates a separate draft, preserving the edited coordinator.
     original = api("brain/status")["version"]
     design = api("workflow/manage/get", id="orux-brain")["draft"]["design"]
     page.get_by_text("Workflow and recovery", exact=False).click()
@@ -314,7 +313,7 @@ def respond(turn):
 
 
 def check_discovery(page, api, screenshots):
-    from discovery import until
+    from brain import until
     from explore import collection
 
     panel = page.locator("#brain-discovery")
@@ -388,7 +387,7 @@ def check_discovery(page, api, screenshots):
 
 
 def discovery_chat(request):
-    from callable_brain import call
+    from brain import call
     message = request["messages"][-1]
     if message["role"] != "tool":
         turn = json.loads(message["content"])
@@ -442,7 +441,7 @@ def main():
         available = [p["profile"] for p in api("brain/profiles") if p["available"]]
         if not args.callable and not args.discovery:
             # Exercise adoption from an existing installation.
-            api("brain/setup", template="sequential", identity="Atlas", model="check",
+            api("brain/setup", identity="Atlas", model="check",
                 instructions="Coordinate incident reviews.", profile="none")
             page.reload()
             assert not api("brain/discovery")["configured"]

@@ -2,7 +2,7 @@ name: Native experience on Host
 on:
   push:
     branches: [experiment/context-and-memory]
-    paths: ['src/**', '.github/workflows/native-experience.yml', 'tests/benchmarks/native_experience.py', 'tests/native_experience_scope.py']
+    paths: ['src/**', '.github/workflows/native-experience.yml', 'tests/benchmarks/native_experience.py']
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
           python tests/benchmarks/test_context.py
           python tests/benchmarks/test_benchmarks.py
           python experiments/context/test_episodes.py
-          python tests/native_experience_scope.py
+          python tests/immediate_context.py
           python tests/benchmarks/native_experience.py --model gpt-6-luna --arm native --seed 301 > smoke.log
           test "$(grep -c '^RESULT ' smoke.log)" = 24
   context:

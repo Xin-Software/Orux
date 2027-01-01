@@ -48,7 +48,7 @@ def scope(operation, resource):
 def exercise(state):
     expiry = int(time.time()) + 300
     with host(state, True) as api:
-        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Review incidents.", model="default")
+        status = api("brain/setup", identity="Atlas", instructions="Review incidents.", model="default")
         message = dict(eventId="same", conversationId="thread", text="Incident report")
         api("brain/send", **message, remember=True)
         operator = wait(api, "thread", "same")
@@ -158,7 +158,7 @@ def revoke_waiting(api, started, resume):
     api("brain/send", eventId="after", conversationId="local", text="after revoke")
     wait(api, "local", "after")
     failed, = api("brain/history", conversationId="external", grantId=child["grant"]["id"])
-    assert failed["state"] == "failed" and failed["reason"] == "unauthorized"
+    assert failed["state"] == "failed" and failed["reason"] == "unauthorized", failed
     assert not failed["runId"]
     assert api("brain/status")["enabled"]
 
@@ -178,11 +178,14 @@ def custom_brains(state):
     started, resume = Event(), Event()
     with provider(state, (started, resume)) as (config, requests), host(
             state, True, configuration=config) as api:
-        api("brain/setup", template="sequential", identity="Atlas", instructions="Review.", model="check")
+        api("brain/setup", identity="Atlas", instructions="Review.", model="check")
 
         def activate(title):
             draft = api("workflow/manage/get", id="orux-brain")["draft"]
             design = dict(draft["design"], title=title)
+            # Custom integrations cannot bind local memory or task tools.
+            for step in design["rows"]:
+                step.pop("tools", None)
             version = publish(api, design, draft["revision"])["basis"]
             api("brain/activate", workflow="orux-brain", version=version)
             return version

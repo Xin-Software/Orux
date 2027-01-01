@@ -7,89 +7,41 @@ namespace Orux.Hosting;
 internal sealed class OrientationRecords(
     ICommandBus commands,
     IQueryBus queries,
-    ExecutionLimits limits,
-    ExperienceRecords experience)
+    ExecutionLimits limits)
 {
-    internal string SubjectInput(BrainReceipt item, BrainSettings settings)
-    {
-        if (DiscoveryEvents.Immediate && settings.RecallLimit > 0
-            && Environment.GetEnvironmentVariable("ORUX_GRAPH_SUBJECT") != "1")
-            return "";
-        if (settings.HistoryLimit <= 0 || queries.Get<StimulusKindQuery, string>(
-            new StimulusKindQuery(item)).Require() != "operator")
-            return "";
-        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        object[] turns = queries.Get<RecentTurnsQuery, object[]>(
-            new RecentTurnsQuery(item, settings.HistoryLimit, limit / 3)).Require();
-        if (turns.Length == 0)
-            return "";
-        JsonArray recent = JsonSerializer.SerializeToNode(turns, JsonSerializerOptions.Web)!
-            .AsArray();
-        foreach (JsonNode? turn in recent)
-            turn!.AsObject().Remove("eventId");
-        return RecordJson.Encode(new { recent, message = item.Text });
-    }
-
-    internal string Orient(
-        BrainReceipt item,
-        BrainSettings settings,
-        string subjectHint)
+    internal string Orient(BrainReceipt item, BrainSettings settings)
     {
         JsonObject view = RecordJson.Object(queries.Get<ActivationViewQuery, string>(
             new ActivationViewQuery(item)).Require());
         string kind = queries.Get<StimulusKindQuery, string>(new StimulusKindQuery(item)).Require();
         view["stage"] = kind;
         RecordJson.AddPressureCues(view);
-        string situation = item.Text;
         if (kind == "operator")
         {
             if (settings.HistoryLimit > 0)
-            {
-                string? previous = queries.Get<PreviousSubjectQuery, string?>(
-                    new PreviousSubjectQuery(item.ConversationId)).Require();
-                view["previous"] = previous;
-                if (queries.Get<HasExplicitRouteQuery, bool>(
-                    new HasExplicitRouteQuery(item.EventId)).Require())
-                {
-                    (string id, string objective) = queries.Get<
-                        RouteFocusQuery,
-                        (string Id, string Objective)>(new RouteFocusQuery(item)).Require();
-                    view["route"] = id;
-                    situation = $"{id} {objective} {item.Text}";
-                }
-                view["attention"] = JsonSerializer.SerializeToNode(
-                    queries.Get<AttentionCuesQuery, object>(new(previous)).Require(),
-                    JsonSerializerOptions.Web);
-            }
+                AddRoute(view, item);
             if (limits.Weekly is { OperatingTokens: not null } or { OperatingGbp: not null })
                 view["continuation"] = item.Reason;
             view["budgetProgress"] = JsonSerializer.SerializeToNode(
                 queries.Get<BudgetProgressQuery, object?>(new BudgetProgressQuery(item)).Require(),
                 JsonSerializerOptions.Web);
-            view["discoveries"] =
-                JsonSerializer.SerializeToNode(queries.Get<PendingDiscoveriesQuery, object>(
-                    new PendingDiscoveriesQuery(item)).Require());
-            view["attentionSignals"] = JsonSerializer.SerializeToNode(
-                commands.Send<DiscoverySignalsCommand, object>(
-                    new DiscoverySignalsCommand(item)).Require(),
-                JsonSerializerOptions.Web);
         }
         foreach (string key in view.Where(
             pair => pair.Value is null or JsonArray { Count: 0 }).Select(pair => pair.Key).ToList())
             view.Remove(key);
-        if (kind == "operator")
-        {
-            AddSubjectHint(view, subjectHint);
-            experience.AddExperience(view, item, situation, settings);
-            if (settings.HistoryLimit > 0)
-                ExperiencePolicy.AddDialogue(queries, commands, view, item, settings);
-        }
+        if (kind == "operator" && settings.HistoryLimit > 0)
+            ExperiencePolicy.AddDialogue(queries, commands, view, item, settings);
         return view.ToJsonString();
     }
 
-    private static void AddSubjectHint(JsonObject view, string? hint)
+    private void AddRoute(JsonObject view, BrainReceipt item)
     {
-        if (hint is { Length: > 0 and <= 256 } && !string.IsNullOrWhiteSpace(hint))
-            view["subjectHint"] = hint.Trim();
+        if (!queries.Get<HasExplicitRouteQuery, bool>(
+            new HasExplicitRouteQuery(item.EventId)).Require())
+            return;
+        (string id, string objective) = queries.Get<RouteFocusQuery, (string Id, string Objective)>(
+            new RouteFocusQuery(item)).Require();
+        view["route"] = id;
+        view["objective"] = objective;
     }
 }

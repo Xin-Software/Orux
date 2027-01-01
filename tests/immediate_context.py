@@ -6,24 +6,43 @@ import tempfile
 
 from threading import Event
 
-from brain import provider, wait
-from callable_brain import call
-from cognition import send
+from brain import call, provider, send, wait
+from operator_memory import rejected
 from workflow_invocation import host
+
+
+def setup_checks(state):
+    with provider(state) as (config, requests), host(state, True, configuration=config) as api:
+        settings = dict(identity="Atlas", instructions="Review work.", model="check")
+        rejected("invalid_template", api, "brain/setup", template="sequential", **settings)
+        assert not api("brain/status")["configured"]
+        api("brain/setup", historyLimit=0, **settings)
+        for event in ("first", "second"):
+            assert send(api, event, "work", event)["reply"] == event
+        assert len(requests) == 2
+        view = json.loads(requests[-1][-1]["content"])
+        assert "experience" not in view and "recent" not in view
+        assert "first" not in str(view)
 
 
 def exercise(state):
     views, pages = [], []
     entered, release = Event(), Event()
+    prompts, searches = [], []
 
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "tool":
+            if views[-1]["eventId"] == "reset":
+                searches.extend(json.loads(json.loads(last["content"])["value"])["cards"])
             if views[-1]["eventId"] == "read":
                 pages.append(json.loads(json.loads(last["content"])["value"]))
         else:
             view = json.loads(last["content"])
             views.append(view)
+            prompts.append(request)
+            if view["eventId"] == "reset":
+                return call("search_memory", query="Ticket")
             if view["eventId"] == "seed-0":
                 return call("task", id="review", objective="Review release", state="open")
             if view["eventId"] == "seed-1":
@@ -38,8 +57,8 @@ def exercise(state):
 
     @contextmanager
     def start(window, **limits):
-        with provider(state, chat=chat, window=window, live_subjects=True) as (config, _):
-            config.update(ORUX_MEMORY_GRAPH="1", ORUX_GRAPH_CONTEXT="1", **limits)
+        with provider(state, chat=chat, window=window) as (config, _):
+            config.update(limits)
             with host(state, True, configuration=config) as api:
                 yield api
 
@@ -48,6 +67,15 @@ def exercise(state):
         for i in range(24):
             text = f"Ticket {i} " + "record the previous release value " * 58
             assert send(api, f"seed-{i}", "work", text)["reply"] == "OK"
+            assert "memoryIndex" not in views[-1]["experience"]
+            assert not set(views[-1]).intersection({
+                "previous", "attention", "attentionSignals", "discoveries", "subjectHint",
+                "similarRequests", "predictions", "opportunities", "reminders", "semanticComplete",
+            })
+        tools = {tool["function"]["name"] for tool in prompts[0]["tools"]}
+        assert tools == {"read_memory", "search_memory", "remember", "progress", "task"}, tools
+        instructions = str(prompts[0]["messages"][:-1])
+        assert "similarRequests" not in instructions and "Predict" not in instructions
     with start(32768) as api:
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
         recent = views[-1]["experience"]["recent"]
@@ -72,8 +100,10 @@ def exercise(state):
         assert summary["pressure"] and summary["last"]["id"] == pages[0]["id"]
         assert "Ticket" in pages[0]["source"]
     with start(32768) as api:
-        assert send(api, "reset", "other", "New task")["reply"] == "OK"
+        assert send(api, "reset", "other", "Find a previous Ticket")["reply"] == "OK"
         assert not views[-1]["experience"]["recent"]
+        assert "memoryIndex" not in views[-1]["experience"]
+        assert searches and searches[0]["id"].startswith("m")
 
     request = dict(eventId="interrupt", conversationId="work", text="Interrupted work")
     try:
@@ -96,6 +126,8 @@ def exercise(state):
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        setup_checks(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         exercise(Path(folder))
     print("Immediate context, pressure, read-back and restart checks passed")

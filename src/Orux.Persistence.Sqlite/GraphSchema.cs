@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SchemaInitialization
 {
-    private void InitializeExperimentalGraph() => writer.Execute(
+    private void InitializeGraph() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS graph_nodes(
             id TEXT PRIMARY KEY, revision INTEGER NOT NULL, created INTEGER NOT NULL,

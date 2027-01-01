@@ -13,7 +13,7 @@ import time
 from progressive_host import NavigationTrace, expand
 from retrieval_host import (MODELS, ROLE, configure, drain, emit, exchange, inventory,
                             pad, service, trial)
-from callable_brain import call
+from brain import call
 
 POLICIES = ("pointers", "descriptive")
 TEAMS = ("Cedar", "Birch", "Juniper", "Maple")

@@ -47,31 +47,23 @@ For new brains the web client selects **Host** when policy and prerequisites all
 Otherwise it selects **No environment**.
 To change the selection, open **Workflow and recovery**.
 Select another profile and then **Apply profile**.
-[Edit the brain](brain.md) to change how it selects subjects, recalls evidence and learns.
-The model can receive messages, instructions and matching operator memories, including notes from other conversations.
-Set **Memories per message** to zero during setup to stop automatic recall.
+[Edit the brain](brain.md) to change its instructions and tool bindings.
+The model receives complete exchanges from the current conversation while space permits.
+Set **Conversation history** to **Off** to disable automatic history and graph access.
+Set **Results per memory search** to zero to disable graph access while keeping local dialogue.
 
 ### Check recall across conversations
 
-The callable coordinator decides whether to search. Inspect the Recall execution to verify its choice.
+1. Send “Use UTC for incident reports.”
+2. Wait for **handled**.
+3. Select **New conversation**.
+4. Send “Search memory for my incident report time zone.”
+5. Open **Execution**.
+6. Check the results of `search_memory` and any subsequent `read_memory` calls.
 
-1. Enter “Use UTC for incident reports.” in **Message**.
-2. Select **Remember this message across conversations**.
-3. Select **Send**.
-4. Wait for **handled**.
-5. Select **New conversation**.
-6. Send “Write an incident report.”
-7. Follow **Memory source** to inspect the execution that supplied the note.
-
-![The test provider uses UTC in a new conversation. The reply links to revision 1 of the note.](images/brain-recall.png)
-
-Select **Operator memory** to [edit or forget the note](#reuse-a-note-across-sessions).
-Test the change in a new conversation.
+The coordinator decides when to search. A new conversation starts without automatic memory previews.
+Select **Operator memory** to [edit or forget a saved note](#reuse-a-note-across-sessions).
 Previous messages can still contain the old preference.
-
-Open **Brain** to resume the default operator discussion. Existing conversation links still open their original thread.
-The [revised coordinator](brain.md#continue-a-discussion) can receive recent exchanges without a memory search.
-Set **Recent turns per conversation** to zero to disable automatic dialogue history.
 
 The conversation list shows up to 100 recent conversations.
 Each conversation shows up to 32 recent messages with their results.
@@ -214,7 +206,7 @@ Keep credentials and private information out of notes.
 Orux keeps one note per execution. **Source execution** opens the original run.
 **Edit** changes the saved note. **Forget** removes the note and its revisions.
 The original transcript, execution records, backups and messages that already contain the text remain.
-The brain can recall matching notes automatically. Other workflows receive a note when you include it in their input.
+Operator notes and the conversation graph use separate records.
 
 ## Find or organise your sessions
 
