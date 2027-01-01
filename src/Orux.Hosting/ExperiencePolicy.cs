@@ -90,6 +90,6 @@ internal static class ExperiencePolicy
         if (!DiscoveryEvents.Navigation && (!int.TryParse(raw, out bytes) || bytes < 512))
             return 0;
         int ceiling = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        return Math.Min(bytes, ceiling / 3);
+        return DiscoveryEvents.Immediate ? ceiling / 3 : Math.Min(bytes, ceiling / 3);
     }
 }

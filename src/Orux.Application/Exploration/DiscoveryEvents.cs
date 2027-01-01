@@ -9,6 +9,10 @@ public static class DiscoveryEvents
     public static bool Navigation =>
         Environment.GetEnvironmentVariable("ORUX_MEMORY_GRAPH") == "1";
 
+    /// <summary>Uses the model budget for immediate graph history.</summary>
+    public static bool Immediate =>
+        Navigation && Environment.GetEnvironmentVariable("ORUX_GRAPH_CONTEXT") == "1";
+
     /// <summary>Enables local graph storage and retrieval.</summary>
     public static bool Unified => Navigation || ExperienceWindows.IndexPolicy == "unified";
 

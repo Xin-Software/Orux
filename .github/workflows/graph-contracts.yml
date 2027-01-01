@@ -1,7 +1,7 @@
 name: Graph contracts on Host
 on:
   push:
-    branches: [dev]
+    branches: [dev, experiment/local-context-qwen]
     paths: ['.github/workflows/graph-contracts.yml', 'tests/benchmarks/native_graph_smoke.py', 'src/**']
 permissions:
   contents: read

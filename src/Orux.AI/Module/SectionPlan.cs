@@ -102,6 +102,7 @@ i++)
                     () =>
                     {
                         firstTurn++;
+                        PreserveAddress(dialogue, recent[0]!);
                         recent.RemoveAt(0);
                         if (recent.Count == 0)
                             dialogue.Remove("recent");
@@ -111,6 +112,23 @@ i++)
         Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
         work.Tokens = RequestCost.Message(messages[current]).Tokens
             - conversation.Tokens - memory.Tokens;
+    }
+
+    private static void PreserveAddress(JsonObject dialogue, JsonNode turn)
+    {
+        if (turn["memoryId"] is not JsonValue address)
+            return;
+        if (dialogue["compacted"] is not JsonObject summary)
+        {
+            summary = new JsonObject { ["count"] = 0, ["memories"] = new JsonArray() };
+            dialogue["compacted"] = summary;
+        }
+        if (summary["memories"] is not JsonArray keys)
+            return;
+        summary["count"] = (int)summary["count"]! + 1;
+        keys.Add(address.DeepClone());
+        if (keys.Count > 8)
+            keys.RemoveAt(0);
     }
 
     private void Optional(Group group, params string[] names)

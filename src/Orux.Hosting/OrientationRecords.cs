@@ -12,6 +12,9 @@ internal sealed class OrientationRecords(
 {
     internal string SubjectInput(BrainReceipt item, BrainSettings settings)
     {
+        if (DiscoveryEvents.Immediate && settings.RecallLimit > 0
+            && Environment.GetEnvironmentVariable("ORUX_GRAPH_SUBJECT") != "1")
+            return "";
         if (settings.HistoryLimit <= 0 || queries.Get<StimulusKindQuery, string>(
             new StimulusKindQuery(item)).Require() != "operator")
             return "";

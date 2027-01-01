@@ -78,6 +78,8 @@ internal sealed class ExperienceHandler(
 
     private object Orient(BrainReceipt item, int bytes)
     {
+        if (DiscoveryEvents.Immediate)
+            return new ImmediateContext(reader, graph).Build(item, bytes);
         Experience[] turns = Page(item.ConversationId, 1, long.MaxValue, PageSize)
             .Select(Project).ToArray();
         Experience[] recent = Experience.Retain(

@@ -25,6 +25,12 @@ internal sealed class MemoryNavigation(IGraphStore graph, string run, long ceili
 
     private bool Directory(JsonElement input)
     {
+        // The provider budget can displace additional turns after orientation.
+        if (DiscoveryEvents.Immediate && input.TryGetProperty("recent", out JsonElement turns))
+        {
+            foreach (JsonElement turn in turns.EnumerateArray())
+                graph.Expose(run, turn.GetProperty("memoryId").GetString()!);
+        }
         foreach (JsonElement card in input.GetProperty("memoryIndex").EnumerateArray())
             graph.Expose(run, card.GetProperty("id").GetString()!);
         if (input.TryGetProperty("compacted", out JsonElement compacted)
