@@ -85,7 +85,8 @@ class Scenario:
             event = {"Switch during work": "switch", "Interrupt me": "interrupt"}.get(
                 text, text.removeprefix("Please "))
         if request.get("tools"):
-            self.offered.append((turn.get("stage"), event))
+            names = {tool["function"]["name"] for tool in request["tools"]}
+            self.offered.append((turn.get("stage"), event, names))
         if turn.get("stage") == "attention":
             return dict(role="assistant", content="{}")
         if event in self.commands and request.get("tools"):
@@ -312,7 +313,9 @@ python3 -c 'import socket;assert socket.socket().connect_ex(("127.0.0.1",{listen
             before = len(scenario.offered)
             api("brain/send", conversationId="other", eventId="limited", text="Check work")
             wait(api, "other", "limited")
-            assert len(scenario.offered) == before
+            assert scenario.offered[before:] == [("operator", "Check work", {
+                "read_memory", "search_memory", "memory_tree", "task", "progress",
+            })], scenario.offered[before:]
         if profile == "sandbox":
             enable_task_tools(root, state)
         with host(state, True, configuration=config) as api:
