@@ -27,6 +27,7 @@ jobs:
           dotnet build src/Orux.AI
           python tests/benchmarks/test_frozen.py
           python tests/benchmarks/test_navigation.py
+          python tests/benchmarks/test_investigation.py
           PHASE=A python tests/benchmarks/navigation_native.py
           PHASE=B python tests/benchmarks/navigation_native.py
       - id: selection

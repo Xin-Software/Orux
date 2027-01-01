@@ -7,6 +7,7 @@ Start at Cylon `concept:engineering/overview` for the durable invariants and the
 See [execution environments and session state](architecture/execution-environments.md) and [capacity accounting](architecture/capacity.md).
 
 See the proposed [persistent memory and context architecture](architecture/brain-memory.md) for the brain design.
+See [native memory navigation](architecture/native-navigation.md) for the optional graph installation and its verification.
 
 ## Implemented architecture
 

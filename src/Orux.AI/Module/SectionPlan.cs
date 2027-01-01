@@ -8,6 +8,9 @@ namespace Orux.AI;
 // Project the durable Context into a single provider request. Never mutate the checkpoint.
 internal sealed class SectionPlan
 {
+    private static readonly HashSet<string> MemoryTools =
+        ["recall", "investigate", "explore", "search_memory", "read_memory"];
+
     private sealed record Candidate(int Tokens, Action Release, bool Protected = false);
 
     private sealed class Group(string name, int share)
@@ -132,8 +135,7 @@ i++)
         {
             int tokens = messages[batch].Sum(m => RequestCost.Message(m).Tokens);
             Group owner = messages[batch.Start].Contents.OfType<FunctionCallContent>()
-                .All(c => c.Name is "recall" or "investigate" or "explore"
-                    or "search_memory" or "read_memory") ? memory : execution;
+                .All(c => MemoryTools.Contains(c.Name)) ? memory : execution;
             if (owner == memory)
             {
                 memoryBatches += tokens;
