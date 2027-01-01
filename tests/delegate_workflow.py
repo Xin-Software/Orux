@@ -98,7 +98,7 @@ def exercise(state):
         last = request["messages"][-1]
         if last["role"] == "tool":
             return dict(role="assistant", content=json.dumps(dict(disposition="handled", reply=last["content"])))
-        if json.loads(last["content"]).get("eventId") == "issue":
+        if last["content"] == "Review issue 42":
             from brain import call
             return call("parent", input="Review issue 42")
         return dict(role="assistant", content="Received")

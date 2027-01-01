@@ -176,7 +176,13 @@ def custom_brains(state):
     from workflow_invocation import caller, row, route
 
     started, resume = Event(), Event()
-    with provider(state, (started, resume)) as (config, requests), host(
+
+    def echo(turn):
+        text = turn["message"]
+        # Integration requests still carry the grant-scoped envelope.
+        return json.loads(text)["message"] if text.startswith("{") else text
+
+    with provider(state, (started, resume), respond=echo) as (config, requests), host(
             state, True, configuration=config) as api:
         api("brain/setup", identity="Atlas", instructions="Review.", model="check")
 

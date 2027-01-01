@@ -53,7 +53,7 @@ def reapply(root, config, scenario):
         api("brain/setup", profile="host", **SETUP)
         work = Path(config["Brain__HostDirectory"])
         scenario.commands["hold"] = "touch active; while ! test -f proceed; do sleep .1; done; orux work"
-        api("brain/send", conversationId="data", eventId="hold", text="Check work")
+        api("brain/send", conversationId="data", eventId="hold", text="Please hold")
         for _ in range(150):
             if (work / "active").exists():
                 break
