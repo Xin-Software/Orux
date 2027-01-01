@@ -48,7 +48,7 @@ Several observations can contribute to one conclusion without multiplying its re
   The first page includes up to 64 attempts. Read `totals.calls` for the full count.
   Supply `usage.attemptCursor` as `after` to `execution/models` with the same `executionId`.
   Continue with each `nextCursor` until null.
-  The server measures `durationMs`. Providers report token counts. Offline fixtures supply synthetic counts.
+  The server measures `durationMs`. Providers report token counts.
   Reservations can use estimated input or fixed limits. They do not measure consumption.
   A null measurement means unavailable. Older installations can lack model bindings and elapsed times.
 - `toolCalls` counts registered tool records and admitted callable tools.
@@ -155,7 +155,6 @@ Custom base URLs and Ollama retain Chat Completions compatibility.
 
 A profile can set `ReasoningEffort` to `none`, `low`, `medium` or `high` when the model supports it.
 An explicit workflow setting takes precedence. Otherwise, omit the setting to use the provider default.
-Use `ChatSimulator` only with a loopback `SimulatorPort` for old Chat Completions fixtures.
 
 The change of protocol changes the binding revision. Finish active work before upgrading.
 Start a fresh session for work pinned to the previous adapter. Check receipts before repeating any external action.

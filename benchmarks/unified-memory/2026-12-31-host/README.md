@@ -1,6 +1,6 @@
 # Stage 3.15 · Unified memory on Host
 
-[Architecture and consolidation review](../../../docs/architecture/unified-memory.md) · [Corrected live run](https://github.com/Xin-Software/Orux/actions/runs/53050869123) · [Isolation and scale](https://github.com/Xin-Software/Orux/actions/runs/53051202852)
+[Corrected live run](https://github.com/Xin-Software/Orux/actions/runs/53050869123) · [Isolation and scale](https://github.com/Xin-Software/Orux/actions/runs/53051202852)
 
 The experiment leaves the default brain unchanged. Keep automatic retirement experimental.
 Sol reduced the active graph considerably. Neither worker improved aggregate accuracy over the unmanaged graph.

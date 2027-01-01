@@ -1,6 +1,6 @@
 # Orux Web development
 
-For installation, connecting to a server and first use, see [Get started with Orux](../../docs/getting-started.md). For the interactive development loop, see [Web UI development with Air](../../docs/development.md#web-ui-development-with-air).
+For installation, connecting to a server and first use, see [Get started with Orux](../../docs/getting-started.md). See the [Air configuration](.air.toml) for local development.
 
 <a id="install-and-open"></a>
 <a id="connect-to-a-server"></a>

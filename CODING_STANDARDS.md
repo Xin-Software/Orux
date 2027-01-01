@@ -81,8 +81,6 @@ offer type-level tests. The current constraints need only project information an
 - Preserve the public registration methods on `IOruxModule`. New required methods break existing
   extensions. Review other public additions individually. The tests do not freeze the entire API.
 
-See [the architecture reference](docs/architecture.md) for the design.
-
 The Roslyn rule `ORUX007` checks resolved process calls, MXC access, receipt settlement and workflow entry points.
 Offline storage inspection and the interactive configuration editor can start host processes.
 BrainHost.Execute may start the fixed Linux brain launcher under the designated non-root account.

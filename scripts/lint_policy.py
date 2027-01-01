@@ -2,7 +2,7 @@ PRODUCT = "Orux"
 
 
 def architecture(module, dependency):
-    """Apply the layer constraints in docs/architecture.md, including transitive references."""
+    """Apply the layer constraints in CODING_STANDARDS.md, including transitive references."""
     name = dependency.casefold()
     reason = None
     if name.startswith(("elsa", "orux.elsa")):

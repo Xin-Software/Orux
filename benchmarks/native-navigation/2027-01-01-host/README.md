@@ -1,6 +1,6 @@
 # Native memory navigation on Host
 
-[Installation contract](../../../docs/architecture/native-navigation.md) · [Stage 3.18](../../graph-navigation/2027-01-01-host/README.md) · [Frozen memories](../../unified-memory/2026-12-31-host/README.md)
+[Stage 3.18](../../graph-navigation/2027-01-01-host/README.md) · [Frozen memories](../../unified-memory/2026-12-31-host/README.md)
 
 [Main matrix](https://github.com/Xin-Software/Orux/actions/runs/53135815932) · [Strict control](https://github.com/Xin-Software/Orux/actions/runs/53137238891) · [Reference agents](https://github.com/Xin-Software/Orux/actions/runs/53136144739)
 

@@ -36,7 +36,7 @@ python3 clients/orux.py brain/discovery-control '{"action":"resume"}'
 python3 clients/orux.py brain/resources '{"layer":"discovery"}'
 ```
 
-[Experiment reviews](brain.md#deliberate-experiments) can wait in the queue before installation or while processing is paused.
+[Experiment reviews](commitments.md#inspect-a-review) can wait in the queue before installation or while processing is paused.
 They require a revision with **Route experiment**. This branch evaluates the prediction without tools.
 Normal Discovery still decides whether a retained experience warrants further investigation.
 
@@ -140,7 +140,7 @@ An agent can leave the graph unchanged. The foreground does not need to request 
 
 The graph includes the origin and earlier turns from the same conversation and route.
 It prioritises the origin and direct links. It can then include one older term match before filling the remaining places with recent turns.
-The match uses the [attention score](brain.md#how-earlier-exchanges-attract-attention) against the origin message.
+The match uses the attention score against the origin message.
 It need not have an existing link. Discovery can review the evidence and propose a relationship through Relate.
 Later exchanges cannot enter the original review through this match. No new investigation starts just because two messages match.
 The history setting controls the count, up to eight turns.

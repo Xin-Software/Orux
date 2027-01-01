@@ -103,7 +103,7 @@ Run the smallest relevant build or test first. Run `./scripts/qualify.sh` for fr
 
 ### Temporary brain research exception
 
-During design iterations on `feature/brain`, use the [focused checks](docs/development.md#iterate-on-the-brain) instead of full qualification.
+During design iterations on `feature/brain`, use the [focused checks](CONTRIBUTING.md#iterate-on-the-brain) instead of full qualification.
 Use Host for command experiments. Skip Sandbox during these iterations.
 Keep the C# lint requirement. Test the changed behaviour and report omitted coverage.
 Run full qualification and restore Sandbox coverage before release or merge.

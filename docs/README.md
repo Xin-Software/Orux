@@ -34,5 +34,4 @@
 - [Troubleshoot Orux](troubleshooting.md) when you cannot connect, publish or complete an execution.
 - [Workflow data reference](typed-workflows.md) for supported types, bindings and outcomes.
 - [API reference](api.md) for applications that connect to Orux.
-- [Brain research log](brain-research.md) covers experiments, results and open questions.
-- [Developer guide](development.md), [engineering architecture](architecture.md) and [Orux release notes](releases/README.md).
+- [Orux release notes](releases/README.md) describe changes in each version.

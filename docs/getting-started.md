@@ -20,7 +20,6 @@ You need a Linux computer with an x64 or ARM64 processor, a browser and an inter
 
 [Download the server installer](https://github.com/Xin-Software/Orux/releases/latest/download/install.sh) and [download the web installer](https://github.com/Xin-Software/Orux/releases/latest/download/install-web.sh).
 [Orux Releases](https://github.com/Xin-Software/Orux/releases/latest) includes the archives and checksums.
-Developers can [build packages from source](development.md#release-archives).
 
 The server installer offers to install missing [Linux sandbox packages](administration.md#linux-sandbox-packages).
 Accept the prompt to use networked tools. Only the package manager needs administrator access.

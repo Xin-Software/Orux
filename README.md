@@ -17,7 +17,7 @@ dotnet run --project src/Orux.Service
 ```
 
 Reuse that directory when testing restarts. To run the AI service, select `src/Orux.AI`.
-See [architecture](docs/architecture.md) for checkpoint and recovery behaviour.
+See [troubleshooting](docs/troubleshooting.md#continue-a-session-after-an-uncertain-execution) before you retry an uncertain execution.
 
 Orux is a browser workspace for building and running workflows. Use it to review a request before work continues, turn meeting notes into a checklist with an AI assistant, or reuse the same steps across several tasks.
 
@@ -49,4 +49,4 @@ You can change workflows during a session.
 
 ![A meeting notes assistant answers a follow-up in the same session.](docs/images/conversation.png)
 
-[Manage an installation](docs/administration.md) · [API reference](docs/api.md) · [Develop Orux](docs/development.md)
+[Manage an installation](docs/administration.md) · [API reference](docs/api.md) · [Contribute to Orux](CONTRIBUTING.md)

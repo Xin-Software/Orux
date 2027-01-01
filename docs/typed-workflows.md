@@ -157,10 +157,10 @@ Managed activities can use server skills under **Inference settings → Skills**
 Managed Agent can also [inherit project guidance](environments.md#add-an-environment-in-the-web-client).
 A selected server skill takes precedence over an inherited skill with the same name.
 
-[Editable workflow examples](../examples/typed-workflows/README.md) · [Compatibility and development state](development.md#development-state)
+[Editable workflow examples](../examples/typed-workflows/README.md)
 
 <a id="upgrading-workflows"></a>
 
 ## Upgrade stored workflows
 
-Suspended work keeps its pinned revision. If a workflow relies on a skipped numeric initialisation during failure recovery, finish its active executions and initialise the variable on every relevant path before publishing a corrected revision. Use the [administrator setup guidance](administration.md#start-with-current-development-state) for installed state and [development state guidance](development.md#development-state) for incompatible pre-release formats.
+Suspended work keeps its pinned revision. If a workflow relies on a skipped numeric initialisation during failure recovery, finish its active executions and initialise the variable on every relevant path before publishing a corrected revision. Use the [administrator setup guidance](administration.md#start-with-current-development-state) for incompatible installation formats.
