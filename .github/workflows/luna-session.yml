@@ -12,12 +12,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [managed, brain]
+        include:
+          - {variant: managed, arm: managed, ref: 9f4b75eaa1c214313b946ce879b1323230ee3cf9}
+          - {variant: brain, arm: brain, ref: 9f4b75eaa1c214313b946ce879b1323230ee3cf9}
+          - {variant: previous, arm: brain, ref: de025dbfee02025ad4389ab6f790ddc1d9570659}
     env:
       ARM: ${{ matrix.arm }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ matrix.ref }}
           persist-credentials: false
           submodules: true
       - uses: actions/setup-dotnet@v4
@@ -28,6 +32,9 @@ jobs:
           python-version: '3.12'
       - name: Build and verify compaction with scripted responses
         run: |
+          # Present the same log as data, without asking for an external archive action.
+          grep -q 'Archive diagnostics for batch' tests/benchmarks/long_session.py
+          sed -i 's/Archive diagnostics for batch/Service diagnostics for batch/' tests/benchmarks/long_session.py
           python -m pip install -q websocket-client==1.9.0
           dotnet build src/Orux.AI
           python tests/benchmarks/long_session.py --arm "$ARM" > smoke.jsonl
@@ -40,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: session-${{ matrix.arm }}
+          name: session-${{ matrix.variant }}
           path: ${{ matrix.arm }}.jsonl
           retention-days: 7
