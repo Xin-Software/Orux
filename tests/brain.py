@@ -91,7 +91,13 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192):
                 return
             assert self.path == "/v1/chat/completions"
             messages.append(request["messages"])
-            turn = {} if chat else json.loads(messages[-1][-1]["content"])
+            turn = {}
+            if not chat:
+                text = messages[-1][-1]["content"]
+                if any("Correct only the invalid proposal" in str(m) for m in messages[-1]):
+                    turn = json.loads(text)
+                else:
+                    turn = dict(message=text)
             if chat:
                 content = chat(request)
             elif respond:
@@ -143,8 +149,8 @@ def provider_checks(state, queue_probe=None):
             if queue_probe:
                 try:
                     queue_probe(api, started, resume)
-                    turns = [json.loads(m[-1]["content"]) for m in messages]
-                    assert [t["message"] for t in turns] == ["hold admission", "after revoke"]
+                    turns = [m[-1]["content"] for m in messages]
+                    assert turns == ["hold admission", "after revoke"]
                 finally:
                     resume.set()
                 return

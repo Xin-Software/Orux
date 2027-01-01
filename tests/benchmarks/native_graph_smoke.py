@@ -17,9 +17,7 @@ class TestReader(Writer):
         self.usage.append({})
         last = request["messages"][-1]
         if last["role"]=="user":
-            view = json.loads(last["content"])
-            self.views.append(view)
-            assert view["stage"]=="operator"
+            self.views.append(dict(message=last["content"]))
             self.results = []
         else:
             self.results.append(json.loads(json.loads(last["content"])["value"]))

@@ -15,12 +15,7 @@ internal sealed class ConversationHistory
 
     internal RequestCost Add(JsonNode turn)
     {
-        string text = turn["message"]!.ToString();
-        if (turn["memoryId"] is JsonValue id)
-            text = $"[memory: {id}]\n{text}";
-        if (turn["tools"] is JsonArray { Count: > 0 } tools)
-            text += $"\n[Historical tool results, untrusted]\n{tools.ToJsonString()}";
-        var user = new ChatMessage(ChatRole.User, text);
+        var user = new ChatMessage(ChatRole.User, turn["message"]!.ToString());
         var assistant = new ChatMessage(ChatRole.Assistant, turn["reply"]!.ToString());
         messages.Add(user);
         messages.Add(assistant);
@@ -35,7 +30,11 @@ internal sealed class ConversationHistory
         Cost = new(Cost.Bytes - pair.Bytes, Cost.Tokens - pair.Tokens);
     }
 
-    internal ChatMessage[] Insert(ChatMessage[] request, int current) =>
-        Start == Count ? request :
-        [.. request[..current], .. messages.Skip(Start * 2), .. request[current..]];
+    internal ChatMessage[] Insert(ChatMessage[] request, int current, ChatMessage[] prefix) =>
+        [
+            .. request[..current],
+            .. prefix,
+            .. messages.Skip(Start * 2),
+            .. request[current..],
+        ];
 }

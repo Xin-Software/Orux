@@ -42,11 +42,11 @@ internal sealed class SectionPlan
     private readonly int fixedTokens;
     private readonly int current;
     private readonly JsonObject? stimulus;
-    private readonly List<string> released = [];
     private int memoryBatches;
     private int omittedRecall;
     private readonly ConversationHistory dialogue = new();
-    private bool changed;
+    private ChatMessage[] prefix = [];
+    private ChatMessage? input;
     private int limit;
 
     internal SectionPlan(
@@ -70,7 +70,7 @@ internal sealed class SectionPlan
         before = Counts();
     }
 
-    internal int ProjectedCount => messages.Length + dialogue.MessageCount;
+    internal int ProjectedCount => messages.Length + dialogue.MessageCount + prefix.Length;
 
     private JsonObject? ReadStimulus()
     {
@@ -81,7 +81,8 @@ internal sealed class SectionPlan
             if (JsonNode.Parse(text.Text) is JsonObject view
                 && view["version"]?.ToString() == "1"
                 && view["stage"]?.ToString() == "operator"
-                && view["source"]?.ToString() == "operator")
+                && view["source"]?.ToString() == "operator"
+                && view["message"] is JsonValue message && message.TryGetValue(out string? _))
                 return view;
         }
         catch (JsonException)
@@ -95,15 +96,18 @@ internal sealed class SectionPlan
     {
         if (current < 0)
             return;
-        Optional(conversation, "conversationBlocks");
-        Optional(memory, "memoryLink", "similarRequests", "procedureEffort", "reminders");
-        Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
-        work.Tokens = RequestCost.Message(messages[current]).Tokens
-            - conversation.Tokens - memory.Tokens;
-        JsonObject? source = stimulus?["experience"] as JsonObject ?? stimulus;
-        if (source?["recent"] is not JsonArray { Count: > 0 } recent || !recent.All(IsExchange))
+        work.Tokens = RequestCost.Message(messages[current]).Tokens;
+        if (stimulus == null)
             return;
-        source.Remove("recent");
+        input = new(ChatRole.User, stimulus["message"]!.GetValue<string>());
+        JsonObject source = stimulus["experience"] as JsonObject ?? stimulus;
+        if (source["recent"] is JsonArray recent && recent.All(IsExchange))
+            IndexHistory(source, recent);
+        ReplaceInput(ref cost);
+    }
+
+    private void IndexHistory(JsonObject source, JsonArray recent)
+    {
         foreach (JsonNode? node in recent)
         {
             JsonNode turn = node!;
@@ -117,25 +121,11 @@ internal sealed class SectionPlan
                 },
                 dialogue.Count == recent.Count);
         }
-        ReplaceInput(ref cost);
     }
 
     private static bool IsExchange(JsonNode? node) =>
         node is JsonObject turn && turn["eventId"] is JsonValue
         && turn["message"] is JsonValue && turn["reply"] is JsonValue;
-
-    private void Optional(Group group, params string[] names)
-    {
-        foreach (string name in names)
-            if (stimulus?[name] is { } node)
-                group.Add(
-                    RequestCost.Estimate(node.ToJsonString()),
-                    () =>
-                    {
-                        released.Add(name);
-                        stimulus.Remove(name);
-                    });
-    }
 
     private void IndexBatches()
     {
@@ -174,7 +164,7 @@ internal sealed class SectionPlan
         before,
         Counts(),
         omitted.Count,
-        new(dialogue.Start, dialogue.Count - dialogue.Start, omittedRecall, released.ToArray()));
+        new(dialogue.Start, dialogue.Count - dialogue.Start, omittedRecall, []));
 
     private Group? Select(bool hard, int capacity) =>
         groups.Where(g => g.Eligible(hard))
@@ -196,12 +186,13 @@ internal sealed class SectionPlan
                 break;
             Release(selected, ref cost);
         }
-        ChatMessage[] result = changed ? messages.ToArray() : messages;
-        if (changed)
-            result[current] = new(ChatRole.User, stimulus!.ToJsonString());
-        if (omitted.Count > 0)
-            result = RequestCost.Omit(result, omitted);
-        return dialogue.Insert(result, current);
+        ChatMessage[] result = omitted.Count == 0 ? messages : RequestCost.Omit(messages, omitted);
+        if (input == null)
+            return result;
+        if (result == messages)
+            result = messages.ToArray();
+        result[current] = input;
+        return dialogue.Insert(result, current, prefix);
     }
 
     private void Release(Group selected, ref RequestCost cost)
@@ -224,16 +215,42 @@ internal sealed class SectionPlan
 
     private void ReplaceInput(ref RequestCost cost)
     {
-        changed = true;
+        prefix = RecoveryMessages();
         RequestCost previous = lastInput ?? RequestCost.Message(messages[current]);
-        RequestCost next = RequestCost.Message(new(ChatRole.User, stimulus!.ToJsonString()))
-            + dialogue.Cost;
+        RequestCost next = RequestCost.Message(input!) + dialogue.Cost;
+        foreach (ChatMessage message in prefix)
+            next += RequestCost.Message(message);
         lastInput = next;
         cost = new(
             cost.Bytes - previous.Bytes + next.Bytes,
             cost.Tokens - previous.Tokens + next.Tokens);
         work.Tokens = next.Tokens - conversation.Tokens - memory.Tokens + memoryBatches;
     }
+
+    private ChatMessage[] RecoveryMessages()
+    {
+        var result = new List<ChatMessage>();
+        JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
+        if (source["compacted"]?["memories"] is JsonArray { Count: > 0 } ids)
+        {
+            string[] keys = ids.Select(id => id!.GetValue<string>()).ToArray();
+            if (keys.All(IsMemory))
+                result.Add(new(ChatRole.System, "Earlier memories: " + string.Join(" ", keys)));
+        }
+        if (stimulus!["continuation"] != null || stimulus["budgetProgress"] != null)
+        {
+            var evidence = new JsonObject
+            {
+                ["continuation"] = stimulus["continuation"]?.DeepClone(),
+                ["budgetProgress"] = stimulus["budgetProgress"]?.DeepClone(),
+            };
+            result.Add(new(ChatRole.User, "Resumption evidence: " + evidence.ToJsonString()));
+        }
+        return result.ToArray();
+    }
+
+    private static bool IsMemory(string key) =>
+        key.Length > 1 && key[0] == 'm' && key.Skip(1).All(char.IsAsciiDigit);
 
     private void RemoveBatch(ref RequestCost cost)
     {

@@ -40,7 +40,8 @@ class Relay:
         self.live, self.arm = live, arm
         self.error = None
 
-    def start(self):
+    def start(self, number, text):
+        self.number, self.text = number, text
         self.usage, self.tools = [], []
         self.history = None
         self.displaced = 0
@@ -57,8 +58,15 @@ class Relay:
                 messages = [history_item(i) for i in body["input"] if i["type"] == "message"]
                 self.history = sum(m["role"] == "assistant" for m in messages)
                 if self.arm == "brain":
-                    view = json.loads(messages[-1]["content"])
-                    self.displaced = view["experience"].get("compacted", {}).get("count", 0)
+                    assert messages[-1] == dict(role="user", content=self.text)
+                    self.displaced = self.number - 1 - self.history
+                    refs = [m["content"] for m in messages if m["role"] in ("system", "developer")
+                            and m["content"].startswith("Earlier memories: ")]
+                    assert bool(refs) == bool(self.displaced), (refs, self.displaced)
+                    if refs:
+                        keys = refs[0].split()[2:]
+                        assert len(keys) == min(8, self.displaced)
+                        assert all(k.startswith("m") and k[1:].isdigit() for k in keys)
             if self.live:
                 result = automatic_response(body)
             else:
@@ -109,7 +117,7 @@ def benchmark(api, relay, seed):
         sid = "work"
     pressure = False
     for n, (kind, text, target) in enumerate(turns(seed), 1):
-        relay.start()
+        relay.start(n, text)
         start = time.monotonic()
         answer, rid = submit(api, arm, sid, f"turn-{n}", text)
         elapsed = time.monotonic() - start

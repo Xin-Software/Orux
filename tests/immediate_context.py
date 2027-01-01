@@ -20,9 +20,7 @@ def setup_checks(state):
         for event in ("first", "second"):
             assert send(api, event, "work", event)["reply"] == event
         assert len(requests) == 2
-        view = json.loads(requests[-1][-1]["content"])
-        assert "experience" not in view and "recent" not in view
-        assert "first" not in str(view)
+        assert [m["content"] for m in requests[-1] if m["role"] == "user"] == ["second"]
 
 
 def exercise(state):
@@ -33,46 +31,50 @@ def exercise(state):
     def history():
         messages = [m for m in prompts[-1]["messages"] if m["role"] != "system"]
         assert messages[-1]["role"] == "user"
-        assert json.loads(messages[-1]["content"]) == views[-1]
+        assert messages[-1]["content"] == views[-1]
         pairs = list(zip(messages[:-1:2], messages[1:-1:2], strict=True))
-        if pairs:
-            assert "recent" not in views[-1]["experience"]
-        else:
-            assert not views[-1]["experience"].get("recent")
         assert all(u["role"] == "user" and a["role"] == "assistant" for u, a in pairs)
         return [(u["content"], a["content"]) for u, a in pairs]
+
+    def references():
+        refs = [m["content"] for m in prompts[-1]["messages"] if m["role"] == "system"
+                and m["content"].startswith("Earlier memories: ")]
+        if not refs:
+            return []
+        line, = refs
+        keys = line.removeprefix("Earlier memories: ").split()
+        assert 1 <= len(keys) <= 8 and all(k[0] == "m" and k[1:].isdigit() for k in keys)
+        return keys
 
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "tool":
-            event = views[-1]["eventId"]
-            if event in ("resume", "reset", "read"):
+            event = views[-1]
+            if event in ("Continue", "Find a previous Ticket", "Check previous work"):
                 result = json.loads(json.loads(last["content"])["value"])
-                if event == "reset":
+                if event == "Find a previous Ticket":
                     searches.extend(result["cards"])
-                elif event == "resume":
+                elif event == "Continue":
                     direct_reads.append(result)
                 else:
                     pages.append(result)
         else:
-            view = json.loads(last["content"])
+            view = last["content"]
             views.append(view)
             prompts.append(request)
-            if view["eventId"] == "resume":
-                label = history()[-1][0].splitlines()[0]
-                key = label.removeprefix("[memory: ").removesuffix("]")
-                return call("read_memory", ids=[key], sourceOffset=0)
-            if view["eventId"] == "reset":
+            if view == "Continue":
+                return call("read_memory", ids=["m24"], sourceOffset=0)
+            if view == "Find a previous Ticket":
                 return call("search_memory", query="Ticket")
-            if view["eventId"] == "seed-0":
+            if view.startswith("Ticket 0 "):
                 return call("task", id="review", objective="Review release", state="open")
-            if view["eventId"] == "seed-1":
+            if view.startswith("Ticket 1 "):
                 return call("task", id="review", state="completed")
-            if view.get("eventId") == "interrupt":
+            if view == "Interrupted work":
                 entered.set()
                 release.wait(15)
-            if view.get("eventId") == "read":
-                key = view["experience"]["compacted"]["memories"][-1]
+            if view == "Check previous work":
+                key = references()[-1]
                 return call("read_memory", ids=[key], sourceOffset=0)
         return dict(role="assistant", content="OK")
 
@@ -88,44 +90,38 @@ def exercise(state):
         for i in range(24):
             text = f"Ticket {i} " + "record the previous release value " * 58
             assert send(api, f"seed-{i}", "work", text)["reply"] == "OK"
-            if i == 1:
-                assert history() == [("[memory: m1]\n" + views[0]["message"], "OK")]
-            assert "memoryIndex" not in views[-1]["experience"]
-            assert not set(views[-1]).intersection({
-                "previous", "attention", "attentionSignals", "discoveries", "subjectHint",
-                "similarRequests", "predictions", "opportunities", "reminders", "semanticComplete",
-            })
+            assert views[-1] == text and not references()
+            assert history() == [(prior, "OK") for prior in views[:-1]]
+            if i:
+                previous = prompts[-2]["messages"]
+                assert prompts[-1]["messages"][:len(previous)] == previous
         tools = {tool["function"]["name"] for tool in prompts[0]["tools"]}
         assert tools == {"read_memory", "search_memory", "memory_tree", "progress", "task"}, tools
         instructions = str(prompts[0]["messages"][:-1])
         assert "similarRequests" not in instructions and "Predict" not in instructions
     with start(32768) as api:
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
-        assert history() == [(f"[memory: m{i+1}]\n" + views[i]["message"], "OK")
-                             for i in range(24)]
+        assert history() == [(prior, "OK") for prior in views[:24]]
         page, = direct_reads
-        assert page["id"] == "m24" and page["source"].startswith(views[23]["message"])
-        assert views[2]["experience"]["transition"] == dict(reason="completed", eventId="seed-2")
+        assert page["id"] == "m24" and page["source"].startswith(views[23])
+        assert not references()
         assert len(views) == 25
         assert "Use read_memory directly" in instructions
     with start(32768, ORUX_REQUEST_BYTES="24576") as api:
         assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
-        context = views[-1]["experience"]
-        summary = context["compacted"]
-        assert summary["count"] > 8 and len(summary["memories"]) == 8
-        assert summary["count"] + len(history()) == 25, summary
-        assert history()[-1] == ("[memory: m25]\nContinue", "OK")
+        displaced = 25 - len(history())
+        assert displaced > 8
+        assert references() == [f"m{i}" for i in range(displaced-7, displaced+1)]
+        assert history()[-1] == ("Continue", "OK")
     with start(4096) as api:
         assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
-        context = views[-1]["experience"]
-        summary = context["compacted"]
-        assert summary["count"] + len(history()) == 26
-        assert summary["pressure"] and summary["last"]["id"] == pages[0]["id"]
+        displaced = 26 - len(history())
+        assert references()[-1] == pages[0]["id"] == f"m{displaced}"
         assert "Ticket" in pages[0]["source"]
     with start(32768) as api:
         assert send(api, "reset", "other", "Find a previous Ticket")["reply"] == "OK"
         assert not history()
-        assert "memoryIndex" not in views[-1]["experience"]
+        assert not references()
         assert searches and searches[0]["id"].startswith("m")
 
     request = dict(eventId="interrupt", conversationId="work", text="Interrupted work")
@@ -134,7 +130,7 @@ def exercise(state):
         with start(4096) as api:
             api("brain/send", **request)
             assert entered.wait(10)
-            assert views[-1]["experience"]["compacted"]["pressure"]
+            assert references()
     finally:
         release.set()
     with start(32768) as api:
@@ -146,7 +142,7 @@ def exercise(state):
         messages = [text for text, _ in history()]
         assert all("Interrupted work" not in text for text in messages)
         assert messages[-1].endswith("Check previous work")
-        assert sum(v.get("eventId") == "interrupt" for v in views) == 1
+        assert views.count("Interrupted work") == 1
 
 
 if __name__ == "__main__":

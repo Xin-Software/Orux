@@ -12,15 +12,17 @@ The default thread ID is `operator`. Operators with shared access see the same d
 
 The coordinator reads complete exchanges from this conversation in chronological order.
 For each previous exchange, the default coordinator sends a user message followed by an assistant reply.
-A label such as `[memory: m4]` identifies the exchange for `read_memory`.
-The user message includes any recorded local tool results as untrusted evidence.
-The current user message contains the request and operational data in JSON.
+The coordinator sends the original user text without labels or an operational wrapper.
+Orux keeps routing information and exchange IDs internally.
+Use memory tools to recover earlier local tool evidence.
+On resumption, Orux supplies separate evidence about interrupted work.
 Live tool calls and results keep their original roles.
 Instructions, available tools and response space reduce the budget for conversation.
 Orux removes the oldest exchanges first when space runs out.
 Task changes and pauses preserve earlier exchanges that still fit.
 
-The model receives recovery IDs for up to eight displaced exchanges.
+Orux lists up to eight IDs before the retained conversation, oldest first.
+It omits excerpts and summaries. Search for older exchanges when necessary.
 The default coordinator uses visible evidence first.
 For missing details, it can pass up to four known IDs directly to `read_memory`.
 For example, `{"ids":["m4"],"sourceOffset":0}` requests the first page of the original exchange.
