@@ -240,6 +240,9 @@ internal sealed class SectionPlan
         }
         if (stimulus!["continuation"] != null || stimulus["budgetProgress"] != null)
         {
+            result.Add(new(
+                ChatRole.System,
+                "Check resumption evidence before repeating any action."));
             var evidence = new JsonObject
             {
                 ["continuation"] = stimulus["continuation"]?.DeepClone(),

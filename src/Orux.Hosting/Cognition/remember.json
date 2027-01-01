@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Immediately save a scoped discovery. Returns a searchable version with evidence. Contrary findings can coexist.",
+    "description": "Save a memory with scope, finding and uncertainty.",
     "input": {
       "type": "schema",
       "contract": {
@@ -29,7 +29,7 @@
               "type": "string"
             },
             "maxItems": 32,
-            "description": "Use retained event IDs or, in Discovery, exact ref/ID/revision values from Explore. Combine both for mixed evidence. Omit to inherit linked evidence or the current experience."
+            "description": "Use memory IDs only after a full read with read_memory."
           }
         },
         "required": [

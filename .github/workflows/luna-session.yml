@@ -12,16 +12,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {variant: managed, arm: managed, ref: 9f4b75eaa1c214313b946ce879b1323230ee3cf9}
-          - {variant: brain, arm: brain, ref: 9f4b75eaa1c214313b946ce879b1323230ee3cf9}
-          - {variant: previous, arm: brain, ref: de025dbfee02025ad4389ab6f790ddc1d9570659}
+        variant: [neutral, original]
     env:
-      ARM: ${{ matrix.arm }}
+      ARM: brain
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref }}
           persist-credentials: false
           submodules: true
       - uses: actions/setup-dotnet@v4
@@ -34,7 +30,9 @@ jobs:
         run: |
           # Present the same log as data, without asking for an external archive action.
           grep -q 'Archive diagnostics for batch' tests/benchmarks/long_session.py
-          sed -i 's/Archive diagnostics for batch/Service diagnostics for batch/' tests/benchmarks/long_session.py
+          if [ "${{ matrix.variant }}" = neutral ]; then
+            sed -i 's/Archive diagnostics for batch/Service diagnostics for batch/' tests/benchmarks/long_session.py
+          fi
           python -m pip install -q websocket-client==1.9.0
           dotnet build src/Orux.AI
           python tests/benchmarks/long_session.py --arm "$ARM" > smoke.jsonl

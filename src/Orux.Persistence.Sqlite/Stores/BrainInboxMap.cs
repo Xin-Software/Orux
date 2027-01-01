@@ -164,13 +164,13 @@ internal sealed partial class SqliteBrainStore
             """,
             new { reference });
 
-    public bool IsBrainRun(string run) =>
-        db.Scalar<long?>(
+    public string? BrainEventFor(string run) =>
+        db.Scalar<string>(
             """
-            SELECT 1 FROM brain_inbox
+            SELECT event FROM brain_inbox
             WHERE run=coalesce((SELECT root FROM invocations WHERE child=@run),@run)
             """,
-            new { run }) != null;
+            new { run });
 
     public bool HasHandledEvent(string sessionId) =>
         db.Scalar<long?>(

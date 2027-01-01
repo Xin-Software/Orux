@@ -47,8 +47,8 @@ public interface IBrainReader
     long ReadHeldWorkCount();
     /// <summary>Reads brain inbox data for improvement evidence.</summary>
     string? ReadImprovementEvidence(string reference);
-    /// <summary>Reads brain inbox data for instructions for.</summary>
-    bool IsBrainRun(string run);
+    /// <summary>Returns the brain event for a root run or its child.</summary>
+    string? BrainEventFor(string run);
     /// <summary>Reads brain inbox data for last working.</summary>
     bool HasHandledEvent(string sessionId);
     /// <summary>Reads brain inbox data for procedure authority.</summary>
