@@ -110,6 +110,8 @@ class NativeReader(Reader):
             answer = dict(content="",tool_calls=[dict(type="function",id=f"probe{step}",function=fn)])
         else:
             body = dict(model=MODEL.model,input=inputs,store=False,reasoning=dict(effort="low"))
+            if arm=="only" and step==0:
+                body["parallel_tool_calls"] = False
             if step<6:
                 body["tools"] = tools
             else:

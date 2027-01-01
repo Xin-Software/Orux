@@ -38,6 +38,8 @@ jobs:
           with open(os.environ["GITHUB_EVENT_PATH"]) as f:
               text = json.load(f)["head_commit"]["message"].splitlines()[0]
           pairs = list(product(["luna","sol"],[601,602,603],[64,128],["A","B"]))
+          if text.startswith("[native-navigation] strict "):
+              pairs = [row for row in pairs if row[3]=="A"]
           if text.startswith("[native-navigation] only "):
               keys = set(text.split()[2:])
               pairs = [(m,s,p,r) for m,s,p,r in pairs if f"{m}-{s}-{p}-{r}" in keys]
@@ -57,6 +59,7 @@ jobs:
     env:
       SEED: ${{ matrix.seed }}
       LIVE: "1"
+      STRICT_CONTROL: ${{ startsWith(github.event.head_commit.message, '[native-navigation] strict ') && '1' || '0' }}
       PHASE: ${{ matrix.phase }}
       POINT: ${{ matrix.point }}
       WORKER: ${{ matrix.model }}

@@ -189,6 +189,9 @@ def run(root,worker,seed,point,phase,live,reader=Reader):
     order = [(case,arm,m) for case in (tasks if live else ["rationale"])
              for arm in PHASES[phase] for m in (MODELS if live else ["script"])]
     random.Random(f"{seed}-{worker}-{point}-{phase}").shuffle(order)
+    if os.getenv("STRICT_CONTROL")=="1":
+        assert phase=="A" and reader.policy=="native-graph"
+        order = [row for row in order if row[1]=="only"]
     starters = {}
     for case,arm,model in order:
         message,expected = tasks[case]
