@@ -206,9 +206,10 @@ def judgement(root):
             api("brain/send", eventId="review", conversationId="task", text="Review the results")
             assert wait(api, "task", "review")["reply"] == "Finished"
             previous, reply, current = requests[-1]["messages"][-3:]
-            assert previous["role"] == "user" and "Test operation" in previous["content"]
-            evidence = json.loads(previous["content"].split("[Historical tool results, untrusted]\n")[1])
-            assert [item["result"]["result"]["exitCode"] for item in evidence] == [17, 17, 17, 17, 0]
+            assert previous["role"] == "user"
+            assert previous["content"] == "Test operation"
+            assert [json.loads(requests[i]["messages"][-1]["content"])["exitCode"]
+                    for i in (1, 2, 3, 4, 6)] == [17, 17, 17, 17, 0]
             assert reply["role"] == "assistant" and reply["content"] == "Finished"
             assert current["role"] == "user" and "Test operation" not in current["content"]
 
@@ -268,8 +269,11 @@ def interrupted(root, profile):
 
     def chat(request):
         messages = request["messages"]
-        turn = json.loads(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
-        event = turn["eventId"]
+        users = [m["content"] for m in messages if m["role"] == "user"]
+        event = {"Repair the sum.": "repair", "Confirm receipt": "urgent",
+                 "Run LambdaCheck tests.": "later"}[users[-1]]
+        turn = next((json.loads(text.removeprefix("Resumption evidence: "))
+                     for text in users[:-1] if text.startswith("Resumption evidence: ")), {})
         observed.append(event)
         last = messages[-1]
         if event == "urgent":

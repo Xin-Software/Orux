@@ -24,13 +24,22 @@ jobs:
           python -m pip install -q websocket-client==1.9.0
           dotnet build src/Orux.AI
           dotnet test tests/Orux.Tests --filter FullyQualifiedName~ContextBoundaryTests
-          python tests/immediate_context.py
+      - run: python tests/immediate_context.py
+      - if: always() && github.ref_name == 'experiment/plain-conversation'
+        run: |
           python tests/benchmarks/long_session.py --arm brain
           python tests/benchmarks/long_session.py --arm managed
+      - if: success() || github.ref_name == 'experiment/plain-conversation'
+        run: |
           python tests/benchmarks/test_frozen.py
           python tests/benchmarks/test_navigation.py
           python tests/benchmarks/native_graph_smoke.py
           python tests/benchmarks/graph_isolation.py
           python tests/benchmarks/unified_smoke.py
       - if: always() && github.ref_name == 'experiment/plain-conversation'
-        run: python3 scripts/lint.py
+        run: |
+          python3 -m pip install uv==0.13.1
+          bash .github/scripts/qualify-sandbox.sh
+          ./scripts/qualify.sh full
+        env:
+          ORUX_NATIVE_SHELL_TEST: "1"

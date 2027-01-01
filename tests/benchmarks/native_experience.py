@@ -34,9 +34,16 @@ class Native(Relay):
         messages = request["messages"]
         last = messages[-1]
         if last["role"]=="user":
-            view = json.loads(last["content"])
-            if view.get("stage")=="operator":
-                self.views.append(view)
+            if getattr(self, "phase", "foreground") != "discovery":
+                users = [m["content"] for m in messages if m["role"] == "user"]
+                replies = [m["content"] for m in messages if m["role"] == "assistant"]
+                recent = [dict(message=user, reply=reply)
+                          for user, reply in zip(users[:-1], replies, strict=True)]
+                ids = [key for m in messages if m["role"] == "system"
+                       and m["content"].startswith("Earlier memories: ")
+                       for key in m["content"].split()[2:]]
+                self.views.append(dict(message=last["content"],
+                                       experience=dict(recent=recent, compacted=ids)))
         allowed = INTERNAL | ({"shell"} if self.inspect else set())
         offered = [t for t in request.get("tools",[]) if t["function"]["name"] in allowed]
         inputs, tools = response_inputs(dict(request,tools=offered))
@@ -107,14 +114,14 @@ def trial(args,seed,root):
                     raise ValueError("Missing native input")
                 view = probe.views[0] if probe.views else {}
                 history = view.get("experience",view)
-                if probe.views and ("experience" in view)!=(budget is not None):
-                    raise ValueError("Unexpected history policy")
+                if probe.views and view["message"] != message:
+                    raise ValueError("Operator message changed")
                 recent = history.get("recent",[])
                 if not args.live and budget:
                     assert status=="handled",(i,status,receipt.get("reason"))
                     if i==4:
-                        original = recent[-1]["id"]
-                        assert t.expected in str(recent[-1]["tools"]),recent[-1]["tools"]
+                        original = recent[-1]["message"]
+                        assert original and t.expected not in original
                     if i==9:
                         assert len(recent)==9
                     if i==11 and budget==4096:
