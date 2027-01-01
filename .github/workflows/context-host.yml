@@ -1,0 +1,79 @@
+name: Context on Host
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths: [.github/workflows/context-host.yml, tests/benchmarks/context*.py, tests/benchmarks/test_context.py]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/test_context.py
+          python tests/benchmarks/test_benchmarks.py
+          for arm in managed default linked; do
+            python tests/benchmarks/context_host.py --model gpt-6-luna --arm "$arm" --seed 301 > smoke.log
+            test "$(grep -c '^RESULT ' smoke.log)" = 21
+          done
+  context:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-context]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gpt-6-luna, gpt-6-sol]
+        batch: [managed, default, retained, passive, index, linked, full]
+        pair: ['301 302', '303 304']
+    env:
+      MODEL: ${{ matrix.model }}
+      BATCH: ${{ matrix.batch }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/context_host.py --model "$MODEL" --arm "$BATCH" --seed ${{ matrix.pair }} --live | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-${{ matrix.model }}-${{ matrix.batch }}-${{ matrix.pair }}
+          path: trials.log
+

@@ -87,7 +87,11 @@ internal sealed class BrainStimulusReader(
                         id = d.Id,
                         name = d.Name,
                         version = d.Version,
-                        links = d.Links,
+                        links = DiscoveryEvents.Progressive
+                            ? (object)JsonSerializer.SerializeToElement(
+                                d.Links,
+                                JsonSerializerOptions.Web)
+                            : d.Links,
                         evidenceEvents = d.EvidenceEvents,
                         references = JsonSerializer.SerializeToElement(
                             d.References,

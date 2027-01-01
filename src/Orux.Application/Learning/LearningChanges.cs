@@ -81,9 +81,11 @@ internal sealed class LearningChanges(
             edit,
             prior != null && prior.Version != change.Version,
             model);
-        string[] sources =
-            (prior?.EvidenceEvents ?? []).Union(Effort.DiscoverySources(change, events))
-            .TakeLast(64).ToArray();
+        string[] inherited = prior?.EvidenceEvents ?? [];
+        string[] selected = Effort.DiscoverySources(change, events);
+        if (DiscoveryEvents.Lineage && DiscoveryEvents.IsDiscovery(item.EventId))
+            inherited = inherited.Except(selected).ToArray();
+        string[] sources = inherited.Union(selected).TakeLast(64).ToArray();
         documentData.LearnDocument(
             document.Id,
             document.Revision,

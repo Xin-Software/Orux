@@ -1,0 +1,102 @@
+name: Frozen graph retrieval on Host
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths: ['.github/workflows/frozen.yml', 'tests/benchmarks/frozen_*.py', 'tests/benchmarks/evolution_cases.py', 'tests/benchmarks/horizon_cases.py']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      jobs: ${{ steps.selection.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -q websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/benchmarks/test_evolution.py
+          python tests/benchmarks/test_lineage.py
+          python -m py_compile tests/benchmarks/unified_host.py tests/benchmarks/unified_cases.py tests/benchmarks/frozen_*.py
+          python tests/benchmarks/unified_smoke.py
+          python tests/benchmarks/graph_scale.py
+          python tests/benchmarks/graph_isolation.py
+          python tests/benchmarks/test_frozen.py
+          python tests/benchmarks/frozen_host.py
+          HORIZON=1 python tests/benchmarks/frozen_host.py
+      - id: selection
+        shell: python
+        run: |
+          import json, os
+          from itertools import product
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              text = json.load(f)["head_commit"]["message"].splitlines()[0]
+          pairs = list(product(["luna","sol"],[601,602,603],[64,128]))
+          if text.startswith("[host-horizon]"):
+              pairs = [(m,s,p) for m,s,p in pairs if p==128]
+          if text.startswith("[host-frozen] only "):
+              keys = set(text.split()[2:])
+              pairs = [(m,s,p) for m,s,p in pairs if f"{m}-{s}-{p}" in keys]
+              assert len(pairs) == len(keys) and pairs
+          jobs = [dict(model=m,seed=s,point=p,long=int(text.startswith("[host-horizon]"))) for m,s,p in pairs]
+          if text.startswith("[host-frozen] all "):
+              jobs.extend(dict(model=m,seed=s,point=p,long=1) for m,s,p in pairs if p==128)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("jobs="+json.dumps(jobs),file=f)
+  context:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-frozen]') || startsWith(github.event.head_commit.message, '[host-horizon]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.checks.outputs.jobs) }}
+    env:
+      SEED: ${{ matrix.seed }}
+      LIVE: "1"
+      HORIZON: ${{ matrix.long }}
+      POINT: ${{ matrix.point }}
+      WORKER: ${{ matrix.model }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/frozen_host.py | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frozen-${{ matrix.long }}-${{ matrix.point }}-${{ matrix.seed }}-${{ matrix.model }}
+          path: trials.log

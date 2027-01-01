@@ -18,6 +18,48 @@ internal sealed class CognitiveRecords(
         "empty_memory_field",
     ];
 
+    private string Maintain(BrainReceipt item, string run, string method, string input)
+    {
+        JsonObject result;
+        try
+        {
+            object change = documents.PersonalChange(item, run, method, input);
+            result = RecordJson.Object(RecordJson.Encode(change));
+        }
+        catch (ApiError error)
+        {
+            result = new JsonObject { ["error"] = error.Message };
+        }
+        bool saved = result["error"] == null && result["revision"] != null;
+        result["persisted"] = saved;
+        if (!saved)
+            result["error"] ??= "version_unconfirmed";
+        if ((string?)result["error"] == "evidence_unavailable")
+            result["correction"] = "Recall event:ID first. Cite exact returned event IDs.";
+        if (DiscoveryEvents.Progressive && !saved)
+            result["correction"] = (string?)result["error"] switch
+            {
+                "invalid_address" => "Cite one experience:NUMBER per source, without ranges.",
+                "evidence_unavailable" => "Open the earlier exchange first. Cite its id.",
+                "document_conflict" => "Open the document and use its latest revision.",
+                _ => "Check the tool contract before retrying.",
+            };
+        return result.ToJsonString();
+    }
+
+    private string GraphCall(BrainReceipt item, string operation, string method, string input)
+    {
+        try
+        {
+            return commands.Send<GraphOperationCommand, string>(
+                new GraphOperationCommand(item.RunId!, operation, method, input)).Require();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return RecordJson.Encode(new { error = "invalid_memory" });
+        }
+    }
+
     internal async Task<string> Capability(
         string run,
         BrainReceipt item,
@@ -29,9 +71,14 @@ internal sealed class CognitiveRecords(
     {
         try
         {
+            if (DiscoveryEvents.Unified && method is "retrieveGraph" or "remember" or "encode")
+                return GraphCall(item, run, method, input);
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(
                     new ResearchCommand(run, item, input)).Require());
+            if (DiscoveryEvents.Maintenance && DiscoveryEvents.IsDiscovery(item.EventId)
+                && method is "remember" or "encode")
+                return Maintain(item, run, method, input);
             if (method is "remember" or "encode" or "define")
                 return RecordJson.Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = RecordJson.Object(input);

@@ -10,7 +10,7 @@ from cognition import send
 from workflow_invocation import host, publish
 
 
-def call(name, **args):
+def call(name, /, **args):
     return dict(role="assistant", tool_calls=[dict(id="call_" + name, type="function",
                 function=dict(name=name, arguments=json.dumps(args)))])
 

@@ -5,6 +5,9 @@ namespace Orux.Application.Learning;
 /// <summary>Provides personal learning operations.</summary>
 public sealed class PersonalLearning
 {
+    /// <summary>Identifies a consolidated experience with separate navigation fields.</summary>
+    public const string OverviewType = "orux.overview";
+
     private readonly IDocumentReader Documents;
     private readonly ExperienceSources Effort;
     private readonly ReferenceCollection ResearchQueries;
@@ -40,12 +43,29 @@ public sealed class PersonalLearning
     {
         List<SourceReference> citations = [];
         change = ResearchQueries.SelectCitations(item, change, citations);
+        change = ResolveWindowSources(item, change, citations.Count);
         bool externalOnly = change.Sources == null && citations.Count > 0;
         citations.AddRange(prior?.References ?? []);
         string[] events = PersonalSources(item, change, citations);
         if (change.Links == null && prior != null)
             change = change with { Links = SurvivingLinks(prior) };
         return (change, externalOnly ? [] : events, citations);
+    }
+
+    private Discovery ResolveWindowSources(BrainReceipt item, Discovery change, int citations)
+    {
+        if (!Progressive || !IsDiscovery(item.EventId))
+            return change;
+        if (discoveryQueue.WindowSources(DiscoveryItem(item.EventId)).Length == 0)
+            return change;
+        if (change.Sources is { } sources)
+            return change with
+            {
+                Sources = sources.Select(discoveryQueue.ResolveSource).ToArray(),
+            };
+        if (Lineage && citations == 0)
+            throw new ApiError(422, "invalid_evidence");
+        return change;
     }
 
     // Retaining existing relationships adds no evidence. An explicit empty array clears them.
@@ -84,13 +104,35 @@ public sealed class PersonalLearning
         if (origin != null
             && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
             events.Add(origin);
-        if (change.Sources != null)
+        return change.Sources == null
+            ? events.Distinct().TakeLast(64).ToArray()
+            : SelectedSources(item, change, events);
+    }
+
+    private string[] WindowEvidence(BrainReceipt item, Discovery change, string[] ids)
+    {
+        string[] selected = change.Sources!;
+        if (selected.Length is 0 or > 32)
+            throw new ApiError(422, "invalid_evidence");
+        foreach (string source in selected.Except(ids))
+            if (!discoveryQueue.Delivered(item.RunId, source))
+                throw new ApiError(403, "evidence_unavailable");
+        return Effort.DiscoverySources(change, selected, requireCurrent: false);
+    }
+
+    private string[] SelectedSources(BrainReceipt item, Discovery change, List<string> events)
+    {
+        if (IsDiscovery(item.EventId))
         {
-            if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
+            string[] ids = discoveryQueue.WindowSources(DiscoveryItem(item.EventId));
+            if (ids.Length > 0)
+            {
+                return WindowEvidence(item, change, ids);
+            }
+            if (change.Sources!.Except(events).Any(
                 id => !discoveryQueue.DiscoveryMember(item.Text, id)))
                 throw new ApiError(403, "evidence_unavailable");
-            return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
         }
-        return events.Distinct().TakeLast(64).ToArray();
+        return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
     }
 }

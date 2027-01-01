@@ -159,7 +159,8 @@ class Probe:
 
 
 @contextmanager
-def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192, policy=None):
+def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192, policy=None,
+            experience_bytes=None, discovery_window=None, memory=None, index_policy=None):
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
@@ -180,6 +181,14 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
     with provider(state, chat=probe.chat, window=window, live_subjects=live) as (config, _):
         config.update(Brain__HostAccount=account,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
+        if experience_bytes is not None:
+            config["ORUX_EXPERIMENT_EXPERIENCE_BYTES"] = str(experience_bytes)
+        if discovery_window is not None:
+            config["ORUX_EXPERIMENT_WINDOW_TURNS"] = str(discovery_window)
+        if index_policy is not None:
+            config["ORUX_EXPERIMENT_INDEX"] = index_policy
+        if memory is not None:
+            config["ORUX_EXPERIMENT_MEMORY"] = memory
         if policy is not None:
             limits = state / "evaluation-limits.json"
             limits.write_text(json.dumps(policy))

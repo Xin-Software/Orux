@@ -92,6 +92,13 @@ internal sealed class OrientationRecords(
 
     private void AddDialogue(JsonObject view, BrainReceipt item, BrainSettings settings)
     {
+        if (ExperiencePolicy.Read(queries, item, settings) is { } transcript)
+        {
+            view["experience"] = JsonSerializer.SerializeToNode(
+                transcript,
+                JsonSerializerOptions.Web);
+            return;
+        }
         int turns = settings.HistoryLimit;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (queries.Get<DialogueAttentionQuery, DialogueCue?>(

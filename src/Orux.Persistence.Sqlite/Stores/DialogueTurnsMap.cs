@@ -3,6 +3,48 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
+    public List<ExperienceProjection> ExperiencePage(
+        string? thread,
+        long first,
+        long last,
+        int limit,
+        bool compact = false,
+        string? terms = null,
+        bool earliest = false) =>
+        db.Query<ExperienceProjection>(
+            """
+            WITH page AS (
+                SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply FROM dialogue_turns d
+                JOIN brain_inbox b USING(event)
+                WHERE d.seq BETWEEN @first AND @last AND d.route IS NULL
+                AND (@thread IS NULL OR d.thread=@thread) AND instr(d.event,' ')=0
+                AND b.state='handled' AND b.run IS NOT NULL AND b.reply IS NOT NULL
+                AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
+                AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
+                    m.revision>1)
+                AND (@terms IS NULL OR d.seq IN (
+                    SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
+                    AND @earliest=0 ORDER BY rank LIMIT 256)
+                    OR (@earliest=1 AND d.seq IN (
+                        SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
+                        ORDER BY rowid LIMIT 256)))
+                AND (@compact=0 OR d.seq NOT IN (
+                    SELECT j.value FROM discovery_items i
+                    JOIN json_each(CASE WHEN i.reference GLOB 'window:*'
+                        THEN substr(i.reference,8) ELSE '[]' END) j
+                    WHERE i.reason='experience' AND i.state='done'
+                        AND i.reference GLOB 'window:*'
+                    ORDER BY j.value DESC LIMIT -1 OFFSET 24))
+                ORDER BY d.seq DESC LIMIT @limit
+            )
+            SELECT p.*, (SELECT json_group_array(json_object(
+                'id',c.id,'name',c.tool,'status',c.status,'availability',c.evidence_availability,
+                'result',json(c.result)) ORDER BY c.rowid)
+                FROM local_calls c WHERE c.run=p.run) AS Tools
+            FROM page p ORDER BY p.seq
+            """,
+            new { thread, first, last, limit, compact, terms, earliest });
+
     public List<ActivateDialogueProjection> ActivateDialogue(
         string thread,
         string? route,

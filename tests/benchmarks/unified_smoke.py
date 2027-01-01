@@ -1,0 +1,120 @@
+"""Exercise graph mutation through a real Host, including restarts between operations."""
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+
+from evolution_host import Evolution, ROLE, call, drain, exchange, service
+
+
+def inspect(state, sql, args=()):
+    with closing(sqlite3.connect(state/"orux.db")) as db, db:
+        return db.execute(sql,args).fetchall()
+
+
+def age(state):
+    # Simulate 40 days on a disposable fixture without altering the operational clock.
+    sql = """UPDATE graph_versions SET data=json_set(data,
+        '$.Created',json_extract(data,'$.Created')-3456000,
+        '$.Updated',json_extract(data,'$.Updated')-3456000)"""
+    inspect(state,sql)
+    inspect(state,"UPDATE graph_nodes SET created=created-3456000")
+
+
+class Writer(Evolution):
+    def run(self, request):
+        if self.phase!="discovery":
+            return super().run(request)
+        self.usage.append({})
+        names={t["function"]["name"] for t in request.get("tools",[])}
+        assert {"encode","recall"} <= names and "remember" not in names,names
+        results=[json.loads(json.loads(m["content"])["value"])
+                 for m in request["messages"] if m["role"]=="tool"]
+        def write(**kwargs):
+            data=dict(title="Larch",description="Deployment history",content="Larch pool 8123")
+            data.update(kwargs.pop("extra",{}))
+            return call("encode", name="orux.memory",version=1,payload=data,**kwargs)
+        n=len(results)
+        if self.point==8:
+            if n==0:
+                return write(sources=["m1"],extra=dict(replace=["m1"]))
+            assert results[0]["error"]=="retention_protected", results
+            if n==1:
+                action=write(sources=["m1"],extra=dict(links=[dict(id="m2",description="test")]))
+            else:
+                assert results[-1]["persisted"],results
+                self.doc=results[-1]["id"]
+                return dict(role="assistant",content="Done")
+        else:
+            if n==0:
+                return call("recall",query="open:"+self.doc)
+            assert results[0]["documents"][0]["links"][0]["id"]=="m2",results
+            if n==1:
+                action=write(sources=["m9"],id=self.doc,expectedRevision=9)
+            elif n==2:
+                assert results[-1]["error"]=="graph_conflict",results
+                action=call("recall",query="open:m1")
+            elif n==3:
+                action=write(sources=["m1","m9"],id=self.doc,expectedRevision=1,
+                             extra=dict(replace=["m1"]))
+            else:
+                assert results[-1].get("revision")==2,results
+                return dict(role="assistant",content="Done")
+        action["tool_calls"][0]["id"]+=str(n)
+        return action
+
+
+def check(root):
+    meter=Writer(False)
+    state=root/"state"
+    def host(fresh=False):
+        return service(root,"host",meter,fresh,template=None,role=ROLE,window=32768,
+                       experience_bytes=512,discovery_window=8,memory="combined",
+                       index_policy="unified")
+    for point in (8,16):
+        meter.point=point
+        meter.begin("script","foreground")
+        with host(point==8) as (api,work):
+            if point==8:
+                api("brain/discovery-install",intake="automatic",hourly=1000)
+            for i in range(point-8,point):
+                meter.begin("script","foreground")
+                exchange(api,work,meter,f"train-{i}","project",f"Larch change {i} pool 8123")
+        assert meter.views[0]["experience"]["compacted"]["memories"]
+        assert not meter.error
+        nodes=inspect(state,"SELECT id FROM graph_nodes")
+        assert len(nodes)==point+(point>8),nodes
+        meter.begin("script","discovery")
+        with host() as (api,_):
+            drain(api,meter)
+            meter.check()
+        if point==8:
+            age(state)
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(meter.doc,)]
+    for i,q in enumerate(("open:m1","search:Larch")):
+        meter.begin("script","foreground")
+        meter.query=q
+        with host() as (api,work):
+            exchange(api,work,meter,f"ask-{i}",f"fresh-{i}","Larch")
+        assert meter.reads,meter.retrieved
+        if i==0:
+            assert meter.reads==[meter.doc]
+    assert inspect(state,"SELECT revision FROM graph_versions WHERE id='m1'")==[(1,)]
+    inspect(state,"UPDATE graph_nodes SET retired=retired-2073600 WHERE id='m1'")
+    meter.begin("script","foreground")
+    with host() as (api,work):
+        exchange(api,work,meter,"cleanup","new","Larch")
+    assert not inspect(state,"SELECT revision FROM graph_versions WHERE id='m1'")
+    assert not inspect(state,"PRAGMA foreign_key_check")
+    inspect(state,"INSERT INTO dialogue_exclusions VALUES('train-0')")
+    meter.begin("script","foreground")
+    meter.query="open:"+meter.doc
+    with host() as (api,work):
+        exchange(api,work,meter,"hidden","private","Recall")
+    assert not meter.reads
+
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        check(Path(folder))

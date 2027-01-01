@@ -5,6 +5,37 @@ namespace Orux.Application.Exploration;
 /// <summary>Identifies discovery events and their source activations.</summary>
 public static class DiscoveryEvents
 {
+    /// <summary>Enables local experimental graph storage and retrieval.</summary>
+    public static bool Unified => ExperienceWindows.IndexPolicy == "unified";
+
+    /// <summary>Enables the experimental retrieval maintenance policy.</summary>
+    public static bool Maintenance =>
+        ExperienceWindows.IndexPolicy == "maintenance" || Progressive || Unified;
+
+    /// <summary>Enables progressive memory navigation for the experiment.</summary>
+    public static bool Progressive => ExperienceWindows.IndexPolicy == "progressive" || LocalIndex;
+
+    /// <summary>Enables reference navigation with or without descriptive labels.</summary>
+    public static bool LocalIndex =>
+        ExperienceWindows.IndexPolicy is "descriptive" or "pointers" || Lineage;
+
+    internal static bool Lineage => ExperienceWindows.IndexPolicy == "lineage" || Direct;
+
+    /// <summary>Leaves relationship traversal to the foreground reader.</summary>
+    public static bool Direct => ExperienceWindows.IndexPolicy is "direct" or "preview";
+
+    /// <summary>Returns short search cards until the reader opens a document.</summary>
+    public static bool Preview => ExperienceWindows.IndexPolicy == "preview";
+
+    internal static int Interval
+    {
+        get
+        {
+            string? raw = Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_FLUSH_SECONDS");
+            return Maintenance && int.TryParse(raw, out int n) && n > 0 ? n : 0;
+        }
+    }
+
     internal const string DiscoveryPrefix = " discovery ";
 
     /// <summary>Checks whether the discovery cycle is discovery.</summary>

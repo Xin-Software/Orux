@@ -46,7 +46,7 @@ internal sealed class RecallRecords(
                     item,
                     id.GetValue<string>(),
                     (string?)request["objective"])).Require();
-        string query = RecordJson.Query((string?)request["query"] ?? item.Text);
+        string query = NavigationQuery(item, request, retrieve);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
         if (mode == GraphMode.Expand)
@@ -72,9 +72,57 @@ internal sealed class RecallRecords(
             evidence["assessments"] = JsonSerializer.SerializeToNode(
                 queries.Get<FindAssessmentsQuery, List<Assessment>>(new(query)).Require(),
                 JsonSerializerOptions.Web);
-        string result = evidence.ToJsonString();
+        if (retrieve && SearchDialogue(request, evidenceOrder, order))
+            sources = sources.Union(AddExperience(evidence, item, settings, query)).ToArray();
+        string result = RenderEvidence(item, evidence, query, retrieve);
         _ = commands.Send<RecordRecallCommand, bool>(new(item, result, sources)).Require();
         return result;
+    }
+
+    private static string RenderEvidence(
+        BrainReceipt item,
+        JsonObject evidence,
+        string query,
+        bool retrieve)
+    {
+        if (retrieve && DiscoveryEvents.Preview && BrainInbox.IsOperatorEvent(item.EventId))
+            ExperiencePolicy.Preview(evidence, query);
+        return evidence.ToJsonString();
+    }
+
+    private static string NavigationQuery(BrainReceipt item, JsonObject request, bool retrieve)
+    {
+        string query = RecordJson.Query((string?)request["query"] ?? item.Text);
+        if (!retrieve || !DiscoveryEvents.Progressive)
+            return query;
+        if (DiscoveryEvents.Direct && BrainInbox.IsOperatorEvent(item.EventId))
+            request["follow"] = false;
+        if (query.StartsWith("search:", StringComparison.Ordinal))
+            return RecordJson.Query(query[7..].Trim());
+        if (!query.StartsWith("open:", StringComparison.Ordinal))
+            return query;
+        request["follow"] = false;
+        request["semantic"] = false;
+        return RecordJson.Query(query[5..].Trim());
+    }
+
+    private IEnumerable<BrainEvidence> AddExperience(
+        JsonObject evidence,
+        BrainReceipt item,
+        BrainSettings settings,
+        string query)
+    {
+        if (ExperiencePolicy.Read(queries, item, settings, query) is not { } records)
+            yield break;
+        if (DiscoveryEvents.LocalIndex && evidence["documents"] is JsonArray matches)
+            ExperiencePolicy.AddDirectory(queries, matches, item, settings, query);
+        JsonNode? value = JsonSerializer.SerializeToNode(records, JsonSerializerOptions.Web);
+        evidence["experience"] = value;
+        IEnumerable<JsonNode?> rows = value is JsonArray array
+            ? array : Enumerable.Repeat(value, 1);
+        foreach (JsonNode? row in rows)
+            if (row?["runId"] is { } run && row["eventId"] is { } source)
+                yield return new(run.GetValue<string>(), 1) { EventId = source.GetValue<string>() };
     }
 
     private void PrepareEvidence(

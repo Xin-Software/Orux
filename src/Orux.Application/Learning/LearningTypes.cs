@@ -23,6 +23,11 @@ internal sealed class LearningTypes(
 
     internal void PrepareLearningType(BrainReceipt item, Discovery change)
     {
+        if (DiscoveryEvents.LocalIndex && change.Name == PersonalLearning.OverviewType)
+        {
+            EnsureOverview(item, change);
+            return;
+        }
         if (change.Name is not (ProcedureMemory or MemoryCue))
         {
             if (change.Definition is { } custom)
@@ -42,6 +47,30 @@ internal sealed class LearningTypes(
         }
         EnsurePersonalType(item, change, definition);
     }
+
+    private void EnsureOverview(BrainReceipt item, Discovery change)
+    {
+        string[] fields = ["title", "description", "content"];
+        if (change.Version != 1 || change.Definition != null)
+            throw new ApiError(422, "invalid_memory_definition");
+        if (change.Payload.ValueKind != JsonValueKind.Object
+            || fields.Any(key => !HasText(change.Payload, key))
+            || change.Payload.EnumerateObject().Count() != fields.Length)
+            throw new ApiError(422, "invalid_memory_payload");
+        var text = new { type = "string" };
+        JsonElement schema = JsonSerializer.SerializeToElement(
+            new
+            {
+                type = "object",
+                properties = new { title = text, description = text, content = text },
+                required = fields,
+            });
+        EnsurePersonalType(item, change, new(change.Name, 1, schema, new(["title"], fields)));
+    }
+
+    private static bool HasText(JsonElement payload, string key) =>
+        payload.TryGetProperty(key, out JsonElement value)
+        && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
 
     internal void EnsureFindingType(BrainReceipt item, Discovery change)
     {

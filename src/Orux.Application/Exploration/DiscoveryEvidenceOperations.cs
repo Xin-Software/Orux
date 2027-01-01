@@ -17,7 +17,8 @@ internal sealed class DiscoveryEvidence(
     LearningReads learningReads,
     EffortHistoryReader effortReader,
     DiscoveryCycleReader discoveryReader,
-    DocumentRevisionReader revisions)
+    DocumentRevisionReader revisions,
+    IGraphReader graph)
 {
     internal object DiscoveryView(BrainReceipt item, ReflectionEvidence evidence)
     {
@@ -40,6 +41,14 @@ internal sealed class DiscoveryEvidence(
                 Run = r.Run,
                 Previous = r.Previous,
             }).SingleOrDefault() ?? throw new ApiError(409, "discovery_inactive");
+            if (source.Reason == "experience"
+                && source.Reference.StartsWith(ExperienceWindows.Prefix, StringComparison.Ordinal))
+                return ExperienceWindows.View(
+                    source.Id,
+                    source.Origin,
+                    discoveryData.WindowMembers(source.Id, ExperienceWindows.MaximumTurns),
+                    documentData,
+                    graph);
             return new
             {
                 stage = "discovery",

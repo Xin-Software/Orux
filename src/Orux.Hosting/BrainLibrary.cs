@@ -155,9 +155,9 @@ internal sealed class BrainLibrary(
         using Stream template = typeof(BrainApi).Assembly.GetManifestResourceStream(
             $"Orux.Hosting.{path}.json") ?? throw new ApiError(422, "missing_brain_template: "
                 + path);
-        WorkflowDesign graph = JsonSerializer.Deserialize<WorkflowDesign>(
-            template,
-            WorkflowDesign.Json)!;
+        WorkflowDesign graph = DiscoveryEvents.Unified
+            ? GraphTemplates.Read(path, template)
+            : JsonSerializer.Deserialize<WorkflowDesign>(template, WorkflowDesign.Json)!;
         WorkflowRow[] rows = graph.Rows.Select(
             row => row.IsAi
                 ? row with

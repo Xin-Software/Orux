@@ -88,7 +88,8 @@ internal sealed class SectionPlan
         if (current < 0)
             return;
         Optional(conversation, "conversationBlocks");
-        if (stimulus?["recent"] is JsonArray recent
+        JsonObject? dialogue = stimulus?["experience"] as JsonObject ?? stimulus;
+        if (dialogue?["recent"] is JsonArray recent
             && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
             for (int i = 0;
 i < recent.Count;
@@ -100,7 +101,7 @@ i++)
                         firstTurn++;
                         recent.RemoveAt(0);
                         if (recent.Count == 0)
-                            stimulus.Remove("recent");
+                            dialogue.Remove("recent");
                     },
                     i == recent.Count - 1);
         Optional(memory, "memoryLink", "similarRequests", "procedureEffort", "reminders");
@@ -162,7 +163,8 @@ i++)
         new(firstTurn, RecentCount(), omittedRecall, released.ToArray()));
 
     private int RecentCount() =>
-        stimulus?["recent"] is JsonArray recent ? recent.Count : 0;
+        (stimulus?["experience"] as JsonObject ?? stimulus)?["recent"] is JsonArray recent
+            ? recent.Count : 0;
 
     private Group? Select(bool hard, int capacity) =>
         groups.Where(g => g.Eligible(hard))

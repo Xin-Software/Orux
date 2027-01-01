@@ -1,0 +1,89 @@
+name: Memory lineage on Host
+on:
+  push:
+    branches: [experiment/context-and-memory]
+    paths: ['.github/workflows/memory-lineage.yml', 'tests/benchmarks/evolution_host.py', 'tests/benchmarks/evolution_cases.py']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      jobs: ${{ steps.selection.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -q websocket-client==1.9.0 reasoning-gym==0.1.25
+          dotnet build src/Orux.AI
+          python tests/benchmarks/evolution_host.py --lineage --worker gpt-6-luna --seed 601
+          python tests/benchmarks/test_evolution.py
+          python tests/benchmarks/test_lineage.py
+          python tests/benchmarks/lineage_smoke.py
+      - id: selection
+        shell: python
+        run: |
+          import json, os
+          from itertools import product
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              text = json.load(f)["head_commit"]["message"].splitlines()[0]
+          pairs = list(product(["gpt-6-luna","gpt-6-sol","none"],[601,602,603]))
+          if text.startswith("[host-lineage] only "):
+              keys = set(text.split()[2:])
+              pairs = [(m,s) for m,s in pairs if f"{m}-{s}" in keys]
+              assert len(pairs) == len(keys) and pairs
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("jobs="+json.dumps([dict(model=m,seed=s) for m,s in pairs]),file=f)
+  context:
+    needs: checks
+    if: startsWith(github.event.head_commit.message, '[host-lineage]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.checks.outputs.jobs) }}
+    env:
+      SEED: ${{ matrix.seed }}
+      MODEL: ${{ matrix.model }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and check the task generator
+        run: |
+          python -m pip install -q reasoning-gym==0.1.25 websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Prepare Host
+        run: |
+          python tests/live_shell_probe.py
+          bash tests/prepare_live_host.sh
+      - name: Evaluate
+        env:
+          ORUX_TEST_DEDICATED_HOST: "1"
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/evolution_host.py --lineage --seed "$SEED" --worker "$MODEL" --live | tee trials.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lineage-${{ matrix.seed }}-${{ matrix.model }}
+          path: trials.log

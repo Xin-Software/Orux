@@ -17,6 +17,7 @@ WORKFLOW = "model-baseline"
 class Agent:
     def __init__(self, live):
         self.live = live
+        self.transport = automatic_response if live else None
         self.error = None
         self.result = None
 
@@ -26,10 +27,10 @@ class Agent:
                     or body["model"] != MODEL.model or body["reasoning"]["effort"] != "low"
                     or "max_output_tokens" in body or "previous_response_id" in body):
                 raise ValueError("Unexpected Managed Agent request")
-            if not self.live:
+            if not self.live and not self.transport:
                 self.result = completed(MODEL.model, dict(content="OK"))
             else:
-                self.result = automatic_response(body)
+                self.result = self.transport(body)
             return self.result
         except Exception as error:
             self.error = error
@@ -63,10 +64,12 @@ class Agent:
 
 
 @contextmanager
-def managed(live):
+def managed(live, *, role=ROLE, transport=None):
     if live and os.getenv("ORUX_TEST_DEDICATED_HOST") != "1":
         raise RuntimeError("Prepare a dedicated Host account.")
     agent = Agent(live)
+    if transport is not None:
+        agent.transport = transport
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         with provider(root, chat=agent.send, window=None) as (config, _):
@@ -79,6 +82,7 @@ def managed(live):
             binary = Path("/opt/orux/Orux.AI") if live else None
             with host(root, True, binary=binary, configuration=config) as api:
                 work = dict(row("solve", "Managed Agent", "", [route("done", "Done", "ret")]),
-                            model="check", instructions=ROLE, history=False, tools=[], value=ref("ports.entry.done"))
+                            model="check", instructions=role, history=False, tools=[], value=ref("ports.entry.done"))
                 publish(api, typed_graph(WORKFLOW, [work, ret("ret", "ports.solve.done")]))
                 yield agent, api
+

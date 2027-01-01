@@ -1,0 +1,128 @@
+[
+  {
+    "nodes": 96,
+    "bytes": 1449984,
+    "query": "open:s1",
+    "ms": 983,
+    "results": 1
+  },
+  {
+    "nodes": 96,
+    "bytes": 1449984,
+    "query": "search:unique96",
+    "ms": 347,
+    "results": 1
+  },
+  {
+    "nodes": 96,
+    "bytes": 1449984,
+    "query": "search:inspection",
+    "ms": 278,
+    "results": 3
+  },
+  {
+    "nodes": 672,
+    "bytes": 2088960,
+    "query": "open:s1",
+    "ms": 881,
+    "results": 1
+  },
+  {
+    "nodes": 672,
+    "bytes": 2088960,
+    "query": "search:unique672",
+    "ms": 276,
+    "results": 1
+  },
+  {
+    "nodes": 672,
+    "bytes": 2088960,
+    "query": "search:inspection",
+    "ms": 370,
+    "results": 3
+  },
+  {
+    "nodes": 2880,
+    "bytes": 3788800,
+    "query": "open:s1",
+    "ms": 1342,
+    "results": 1
+  },
+  {
+    "nodes": 2880,
+    "bytes": 3788800,
+    "query": "search:unique2880",
+    "ms": 769,
+    "results": 1
+  },
+  {
+    "nodes": 2880,
+    "bytes": 3788800,
+    "query": "search:inspection",
+    "ms": 324,
+    "results": 3
+  },
+  {
+    "nodes": 8640,
+    "bytes": 7593984,
+    "query": "open:s1",
+    "ms": 1436,
+    "results": 1
+  },
+  {
+    "nodes": 8640,
+    "bytes": 7593984,
+    "query": "search:unique8640",
+    "ms": 316,
+    "results": 1
+  },
+  {
+    "nodes": 8640,
+    "bytes": 7593984,
+    "query": "search:inspection",
+    "ms": 377,
+    "results": 3
+  },
+  {
+    "nodes": 17280,
+    "bytes": 12193792,
+    "query": "open:s1",
+    "ms": 918,
+    "results": 1
+  },
+  {
+    "nodes": 17280,
+    "bytes": 12193792,
+    "query": "search:unique17280",
+    "ms": 342,
+    "results": 1
+  },
+  {
+    "nodes": 17280,
+    "bytes": 12193792,
+    "query": "search:inspection",
+    "ms": 368,
+    "results": 3
+  },
+  {
+    "nodes": 35040,
+    "bytes": 22507520,
+    "query": "open:s1",
+    "ms": 1856,
+    "results": 1
+  },
+  {
+    "nodes": 35040,
+    "bytes": 22507520,
+    "query": "search:unique35040",
+    "ms": 953,
+    "results": 1
+  },
+  {
+    "nodes": 35040,
+    "bytes": 22507520,
+    "query": "search:inspection",
+    "ms": 1233,
+    "results": 3
+  }
+]

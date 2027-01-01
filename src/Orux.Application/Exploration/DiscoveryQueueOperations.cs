@@ -11,7 +11,8 @@ internal sealed class DiscoveryQueue(
     IDispatchReader dispatchData,
     IPromiseReader promiseData,
     Catalog Catalog,
-    ConversationBlocks Conversation)
+    ConversationBlocks Conversation,
+    IGraphStore graph)
 {
     // The settlement transaction owns delivery. Terminal rows retain deduplication keys.
     internal string? OfferDiscovery(Opportunity work)
@@ -55,10 +56,15 @@ internal sealed class DiscoveryQueue(
     private bool PendingInvestigation(string origin) =>
         discoveryData.HasPendingInvestigation(origin);
 
-    internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
+    internal void OfferExperience(
+        BrainReceipt item,
+        BrainDisposition disposition,
+        BrainSettings? settings = null)
     {
-        if (disposition.State != "handled"
-            || !discoveryData.IsConfigured())
+        if (disposition.State != "handled")
+            return;
+        Capture(item, settings);
+        if (!discoveryData.IsConfigured())
             return;
         if (IsReview(item.EventId))
         {
@@ -69,6 +75,11 @@ internal sealed class DiscoveryQueue(
             return;
         if (AgentIntake())
             RecordOpportunity(item);
+        else if (ExperienceWindows.Frequency is > 0 and var size)
+        {
+            if (settings is { HistoryLimit: > 0, RecallLimit: > 0 })
+                SealWindow(size);
+        }
         else if (Conversation.ClosedBlock(item.EventId))
         {
             if (!PendingInvestigation(item.EventId))
@@ -82,6 +93,50 @@ internal sealed class DiscoveryQueue(
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
     }
+
+    private void Capture(BrainReceipt item, BrainSettings? settings)
+    {
+        if (!Unified || !IsOperatorEvent(item.EventId))
+            return;
+        if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
+            return;
+        if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
+            GraphDirectory.Capture(graph, conversationData, sequence);
+        graph.Collect(DiscoveryTime);
+    }
+
+    // Membership is the durable intake cursor. The same transaction admits the work.
+    internal void SealWindow(int size, bool partial = false)
+    {
+        List<ExperienceProjection> rows = discoveryData.WindowMembers(null, size);
+        if (rows.Count == 0 || (!partial && rows.Count < size))
+            return;
+        string members = JsonSerializer.Serialize(rows.Select(r => r.Seq));
+        OfferDiscovery(new(
+            rows[^1].Event,
+            "experience",
+            ExperienceWindows.Prefix + members,
+            rows[^1].Seq));
+    }
+
+    internal string ResolveSource(string address)
+    {
+        if (address.StartsWith("event:", StringComparison.Ordinal))
+            return address.Length > 6 ? address[6..] : throw new ApiError(422, "invalid_address");
+        if (!address.StartsWith("experience:", StringComparison.Ordinal))
+            return address;
+        if (!long.TryParse(address.AsSpan(11), out long seq) || seq <= 0)
+            throw new ApiError(422, "invalid_address");
+        return discoveryData.ExperienceEvent(seq)
+            ?? throw new ApiError(403, "evidence_unavailable");
+    }
+
+    internal bool Delivered(string? run, string eventId) =>
+        Maintenance && discoveryData.DeliveredExperience(run, eventId);
+
+    internal string[] WindowSources(string item) =>
+        discoveryData.WindowMembers(item, ExperienceWindows.MaximumTurns)
+            .Select(row => row.Event).ToArray();
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
     private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
@@ -118,7 +173,7 @@ internal sealed class DiscoveryQueue(
 
     internal void OfferReduction(string id)
     {
-        if (AgentIntake())
+        if (AgentIntake() || ExperienceWindows.Frequency > 0)
             return;
         if (!discoveryData.IsConfigured())
             return;
