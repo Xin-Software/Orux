@@ -1,8 +1,8 @@
 name: Graph contracts on Host
 on:
   push:
-    branches: [dev, experiment/local-context-qwen]
-    paths: ['tests/immediate_context.py', '.github/workflows/graph-contracts.yml', 'tests/benchmarks/native_graph_smoke.py', 'src/**']
+    branches: [dev, experiment/local-context-qwen, experiment/plain-conversation]
+    paths: ['tests/**', '.github/workflows/graph-contracts.yml', 'src/**']
 permissions:
   contents: read
 jobs:
@@ -25,8 +25,12 @@ jobs:
           dotnet build src/Orux.AI
           dotnet test tests/Orux.Tests --filter FullyQualifiedName~ContextBoundaryTests
           python tests/immediate_context.py
+          python tests/benchmarks/long_session.py --arm brain
+          python tests/benchmarks/long_session.py --arm managed
           python tests/benchmarks/test_frozen.py
           python tests/benchmarks/test_navigation.py
           python tests/benchmarks/native_graph_smoke.py
           python tests/benchmarks/graph_isolation.py
           python tests/benchmarks/unified_smoke.py
+      - if: always() && github.ref_name == 'experiment/plain-conversation'
+        run: python3 scripts/lint.py
