@@ -37,6 +37,9 @@ public interface IGraphStore : IGraphReader
     /// <summary>Records a preview without granting a revision receipt.</summary>
     void Expose(string run, string id);
 
+    /// <summary>Registers the eligible exchange addresses supplied in immediate history.</summary>
+    void ExposeRecent(string run, string[] addresses);
+
     /// <summary>Tracks bodies by the digest of their tool result.</summary>
     void Track(string run, string operation, string digest, GraphMemory node);
 

@@ -30,14 +30,11 @@ internal sealed class MemoryNavigation(
     private bool Directory(JsonElement input)
     {
         // The provider budget can displace additional turns after orientation.
-        if (DiscoveryEvents.Immediate && input.TryGetProperty("recent", out JsonElement turns))
+        if (DiscoveryEvents.Immediate && input.TryGetProperty("addresses", out JsonElement ids))
         {
-            foreach (JsonElement turn in turns.EnumerateArray())
-            {
-                string id = turn.GetProperty("memoryId").GetString()!;
-                if (graph.Find(id, ceiling) != null)
-                    graph.Expose(run, id);
-            }
+            string[] keys = ids.EnumerateArray().Select(id => id.GetString()!).ToArray();
+            if (keys.Length > 0)
+                graph.ExposeRecent(run, keys);
         }
         foreach (JsonElement card in input.GetProperty("memoryIndex").EnumerateArray())
             graph.Expose(run, card.GetProperty("id").GetString()!);

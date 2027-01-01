@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import tempfile
 
-from brain import provider
+from threading import Event
+
+from brain import provider, wait
 from callable_brain import call
 from cognition import send
 from workflow_invocation import host
@@ -12,6 +14,7 @@ from workflow_invocation import host
 
 def exercise(state):
     views, pages = [], []
+    entered, release = Event(), Event()
 
     def chat(request):
         last = request["messages"][-1]
@@ -20,6 +23,9 @@ def exercise(state):
         else:
             view = json.loads(last["content"])
             views.append(view)
+            if view.get("eventId") == "interrupt":
+                entered.set()
+                release.wait(15)
             if view.get("eventId") == "read":
                 key = view["experience"]["compacted"]["memories"][-1]
                 return call("read_memory", ids=[key], sourceOffset=0)
@@ -33,7 +39,7 @@ def exercise(state):
                 yield api
 
     with start(32768) as api:
-        api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+        setup = api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
         for i in range(24):
             text = f"Ticket {i} " + "record the previous release value " * 10
             assert send(api, f"seed-{i}", "work", text)["reply"] == "OK"
@@ -53,6 +59,25 @@ def exercise(state):
     with start(32768) as api:
         assert send(api, "reset", "other", "New task")["reply"] == "OK"
         assert not views[-1]["experience"]["recent"]
+
+    request = dict(eventId="interrupt", conversationId="work", text="Interrupted work")
+    try:
+        # The host fixture kills the process on exit while the provider still holds its reply.
+        with start(4096) as api:
+            api("brain/send", **request)
+            assert entered.wait(10)
+            assert views[-1]["experience"]["compacted"]["pressure"]
+    finally:
+        release.set()
+    with start(32768) as api:
+        receipt = wait(api, "work", "interrupt", "uncertain")
+        assert api("brain/send", **request)["runId"] == receipt["runId"]
+        if not api("brain/status")["enabled"]:
+            api("brain/activate", workflow="orux-brain", version=setup["version"])
+        assert send(api, "continue", "work", "Resume safely")["reply"] == "OK"
+        events = [t["eventId"] for t in views[-1]["experience"]["recent"]]
+        assert "interrupt" not in events and events[-1] == "read"
+        assert sum(v.get("eventId") == "interrupt" for v in views) == 1
 
 
 if __name__ == "__main__":

@@ -64,6 +64,13 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         "INSERT OR IGNORE INTO graph_known VALUES(@run,@id)",
         new { run, id });
 
+    public void ExposeRecent(string run, string[] addresses) => db.Execute(
+        """
+        INSERT OR IGNORE INTO graph_known(run,id)
+        SELECT @run,n.id FROM json_each(@ids) j JOIN graph_nodes n ON n.id=j.value
+        """,
+        new { run, ids = JsonSerializer.Serialize(addresses) });
+
     public bool Known(string run, string id) => db.Scalar<long>(
         "SELECT EXISTS(SELECT 1 FROM graph_known WHERE run=@run AND id=@id)",
         new { run, id }) != 0;

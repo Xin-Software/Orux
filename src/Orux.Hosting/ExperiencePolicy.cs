@@ -18,12 +18,25 @@ internal static class ExperiencePolicy
         JsonNode? context)
     {
         if (DiscoveryEvents.Navigation && context is JsonObject directory)
+        {
+            if (DiscoveryEvents.Immediate && directory["recent"] is JsonArray recent)
+            {
+                // Register addresses only. Keep transcripts out of the command payload.
+                directory = new JsonObject
+                {
+                    ["addresses"] = new JsonArray(
+                        recent.Select(turn => turn!["memoryId"]!.DeepClone()).ToArray()),
+                    ["compacted"] = directory["compacted"]?.DeepClone(),
+                    ["memoryIndex"] = directory["memoryIndex"]!.DeepClone(),
+                };
+            }
             _ = commands.Send<GraphOperationCommand, string>(
                 new GraphOperationCommand(
                     item.RunId!,
                     item.RunId!,
                     "directory",
                     directory.ToJsonString())).Require();
+        }
     }
 
     internal static object? Read(
