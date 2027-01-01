@@ -78,11 +78,12 @@ internal sealed class SectionPlan
             return null;
         try
         {
-            if (JsonNode.Parse(text.Text) is JsonObject view
-                && view["version"]?.ToString() == "1"
+            if (JsonNode.Parse(text.Text) is not JsonObject view
+                || view["message"] is not JsonValue message || !message.TryGetValue(out string? _))
+                return null;
+            if (view["version"]?.ToString() == "1"
                 && view["stage"]?.ToString() == "operator"
-                && view["source"]?.ToString() == "operator"
-                && view["message"] is JsonValue message && message.TryGetValue(out string? _))
+                && view["source"]?.ToString() == "operator")
                 return view;
         }
         catch (JsonException)

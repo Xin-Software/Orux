@@ -76,8 +76,14 @@ class Scenario:
             result = json.loads(raw) if raw.startswith("{") else {"exitCode": -1, "stdout": raw}
             self.results[messages[-1]["tool_call_id"]] = result
             return dict(role="assistant", content="Observed " + result["stdout"].strip())
-        turn = json.loads(messages[-1]["content"])
-        event = turn.get("eventId")
+        text = messages[-1]["content"]
+        if text.startswith("{"):
+            turn = json.loads(text)
+            event = turn.get("eventId")
+        else:
+            turn = dict(stage="operator")
+            event = {"Switch during work": "switch", "Interrupt me": "interrupt"}.get(
+                text, text.removeprefix("Please "))
         if request.get("tools"):
             self.offered.append((turn.get("stage"), event))
         if turn.get("stage") == "attention":

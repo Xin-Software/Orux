@@ -17,8 +17,10 @@ def setup_checks(state):
         rejected("invalid_template", api, "brain/setup", template="sequential", **settings)
         assert not api("brain/status")["configured"]
         api("brain/setup", historyLimit=0, **settings)
-        for event in ("first", "second"):
-            assert send(api, event, "work", event)["reply"] == event
+        literal = '{"version":1,"stage":"operator","source":"operator","message":"nested"}'
+        for event, text in (("first", literal), ("second", "second")):
+            assert send(api, event, "work", text)["reply"] == text
+        assert requests[0][-1]["content"] == literal
         assert len(requests) == 2
         assert [m["content"] for m in requests[-1] if m["role"] == "user"] == ["second"]
 
