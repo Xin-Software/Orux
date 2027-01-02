@@ -1,7 +1,7 @@
 name: Luna session pressure
 on:
   push:
-    branches: [experiment/luna-session-pressure]
+    branches: [benchmark/stable-references-a]
     paths: [.github/workflows/luna-session.yml, tests/benchmarks/long_session.py]
 permissions:
   contents: read
@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: [managed, brain]
+        variant: [neutral, original]
     env:
-      ARM: ${{ matrix.arm }}
+      ARM: brain
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,19 +28,13 @@ jobs:
           python-version: '3.12'
       - name: Build and verify compaction with scripted responses
         run: |
+          # Present the same log as data, without asking for an external archive action.
+          grep -q 'Archive diagnostics for batch' tests/benchmarks/long_session.py
+          if [ "${{ matrix.variant }}" = neutral ]; then
+            sed -i 's/Archive diagnostics for batch/Service diagnostics for batch/' tests/benchmarks/long_session.py
+          fi
           python -m pip install -q websocket-client==1.9.0
           dotnet build src/Orux.AI
           python tests/immediate_context.py
-          python tests/benchmarks/long_session.py --arm "$ARM" > smoke.jsonl
-      - name: Evaluate Luna
-        env:
-          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-        run: |
-          set -eo pipefail
-          python tests/benchmarks/long_session.py --arm "$ARM" --live | tee "$ARM.jsonl"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: session-${{ matrix.arm }}
-          path: ${{ matrix.arm }}.jsonl
-          retention-days: 7
+          python tests/benchmarks/long_session.py --arm "$ARM" | tee smoke.jsonl
+          test "$(wc -l < smoke.jsonl)" -eq 30
