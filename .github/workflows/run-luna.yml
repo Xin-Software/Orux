@@ -1,0 +1,14 @@
+name: Luna qualification on 6af787c
+on:
+  push:
+    branches: [audit/luna-6af787c]
+permissions:
+  contents: read
+jobs:
+  luna:
+    uses: ./.github/workflows/luna.yml
+    with:
+      model: gpt-6-luna
+      include_sandbox: true
+    secrets:
+      ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
