@@ -203,15 +203,13 @@ def judgement(root):
             assert after["progress"]["context"]["limit"] == 65536
             assert after["progress"]["context"]["estimatedInput"] > 0
 
-            api("brain/send", eventId="review", conversationId="task", text="Review the results")
-            assert wait(api, "task", "review")["reply"] == "Finished"
-            history = [m for m in requests[-1]["messages"] if m["role"] != "system"]
-            previous, *tools, reply, current = history
+            previous, *tools = [m for m in requests[7]["messages"] if m["role"] != "system"]
             assert len(tools) == 14
             for i, (assistant, result) in enumerate(zip(tools[::2], tools[1::2], strict=True), 1):
                 assert assistant["role"] == "assistant"
                 call_record, = assistant["tool_calls"]
                 original, = requests[i]["messages"][-2]["tool_calls"]
+                assert call_record["id"] == original["id"]
                 assert call_record["function"]["name"] == original["function"]["name"]
                 assert json.loads(call_record["function"]["arguments"]) == json.loads(
                     original["function"]["arguments"])
@@ -221,8 +219,14 @@ def judgement(root):
             assert previous["content"] == "Test operation"
             assert [json.loads(requests[i]["messages"][-1]["content"])["exitCode"]
                     for i in (1, 2, 3, 4, 6)] == [17, 17, 17, 17, 0]
+            api("brain/send", eventId="review", conversationId="task", text="Review the results")
+            assert wait(api, "task", "review")["reply"] == "Finished"
+            history = [m for m in requests[-1]["messages"] if m["role"] != "system"]
+            prior, reply, current = history
+            assert prior == previous
+            assert not any(m.get("tool_calls") or m["role"] == "tool" for m in history)
             assert reply["role"] == "assistant" and reply["content"] == "Finished"
-            assert current["role"] == "user" and "Test operation" not in current["content"]
+            assert current["role"] == "user" and current["content"] == "Review the results"
 
 
 def iterations(root, count=65, preference=None):

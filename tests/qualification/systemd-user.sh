@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if ! command -v systemd-run >/dev/null || ! systemctl --user show-environment >/dev/null 2>&1; then
-    echo "Native user service test skipped (no user manager)."
-    exit 0
+    echo "Native user service test requires a systemd user manager."
+    exit 77
 fi
 case $(uname -m) in x86_64) rid=linux-x64;; aarch64) rid=linux-arm64;; esac
 base=$(mktemp -d "$HOME/.orux-qual-XXXXXXXX")

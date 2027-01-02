@@ -1,4 +1,4 @@
-name: Procedural memory
+name: Graph qualification
 on:
   workflow_call:
     inputs:
@@ -8,16 +8,13 @@ on:
       include_sandbox:
         type: boolean
         default: true
-      full:
-        type: boolean
-        default: true
     secrets:
       ORUX_TESTING_OPENAI_KEY:
         required: true
   workflow_dispatch:
     inputs:
       model:
-        description: Model for foreground, Discovery and controls
+        description: Model for foreground and Discovery
         type: choice
         options: [gpt-6-luna, gpt-6-sol]
         default: gpt-6-luna
@@ -25,11 +22,11 @@ on:
       include_sandbox:
         description: Also test MXC Sandbox
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
-  group: procedural-learning-${{ inputs.model }}
+  group: graph-qualification-${{ inputs.model }}
   cancel-in-progress: false
 jobs:
   evaluate:
@@ -38,13 +35,11 @@ jobs:
     env:
       ORUX_TEST_DEDICATED_HOST: "1"
       PROFILE: ${{ matrix.profile }}
-      SCENARIO: ${{ matrix.scenario }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         profile: ${{ fromJSON(inputs.include_sandbox && '["host","sandbox"]' || '["host"]') }}
-        scenario: ${{ fromJSON(inputs.full && '["learning_loop","autonomous","delayed_learning","application","formation","adaptation"]' || '["application","formation","adaptation"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,38 +63,24 @@ jobs:
         run: |
           python tests/live_shell_probe.py
           bash tests/prepare_live_host.sh
-      - name: Check the scripted scenario before supplying credentials
-        if: contains(fromJSON('["learning_loop","autonomous","delayed_learning"]'), matrix.scenario)
-        run: python "tests/$SCENARIO.py" --profile "$PROFILE" --repetition 1 > /dev/null
-      - name: Evaluate with OpenAI
+      - name: Verify scripted scenarios before using credentials
+        run: |
+          python tests/graph_qualification.py --profile "$PROFILE" > scripted.json
+          jq -es --arg p "$PROFILE" 'length == 1 and .[0].profile == $p and .[0].model == "scripted" and .[0].passed == true and (.[0].stages | length == 5)' scripted.json
+      - name: Run live scenarios
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
           MODEL: ${{ inputs.model }}
         run: |
           set -euo pipefail
-          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
-            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
-            exit 2
-          fi
-          umask 077
-          case "$SCENARIO" in
-            learning_loop|autonomous|delayed_learning)
-              python "tests/$SCENARIO.py" --live --model "$MODEL" --profile "$PROFILE" --repetition 1 |
-                jq -e --arg scenario "$SCENARIO" '{model, profile, scenario: $scenario, passed, firstFailed, failure, stages}' > summary.json
-              ;;
-            application|formation|adaptation)
-              python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
-              ;;
-            *) exit 2 ;;
-          esac
-      - name: Summarise evidence
-        if: always() && hashFiles('summary.json') != ''
-        run: |
-          jq '{model, profile, passed, firstFailed, failure, stages}' summary.json
+          python tests/graph_qualification.py --model "$MODEL" --profile "$PROFILE" | tee summary.json
+          jq -es --arg m "$MODEL" --arg p "$PROFILE" 'length == 1 and .[0].model == $m and .[0].profile == $p and .[0].passed == true and (.[0].stages | length == 5)' summary.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
-          path: summary.json
+          name: ${{ inputs.model }}-${{ matrix.profile }}-qualification
+          path: |
+            summary.json
+            scripted.json
           retention-days: 7
           if-no-files-found: error

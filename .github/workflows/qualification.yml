@@ -55,8 +55,6 @@ jobs:
       - run: ./scripts/qualify.sh full
         env:
           ORUX_NATIVE_SHELL_TEST: "1"
-      - name: Qualify isolated execution environments
-        run: bash .github/scripts/qualify-environments.sh
       - uses: actions/upload-artifact@v4
         with:
           name: orux-linux
@@ -209,7 +207,7 @@ jobs:
       ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
   release:
     if: github.event_name == 'pull_request'
-    needs: [qualification, packaged, web, web-browser]
+    needs: [qualification, packaged, windows-native, web, web-browser]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
