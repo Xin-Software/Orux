@@ -148,6 +148,8 @@ def tool_recovery(state):
         last = messages[-1]
         if last.get("content") == "Search":
             return call("search_memory", query="Larch")
+        if last.get("content") == "Private":
+            return call("read_memory", ids=["m1/c1", "m1/c2"])
         if last.get("content") == "Together":
             return call("read_memory", ids=["m1/c2", "m1", "m1/c1"])
         if last.get("content") == "Denied":
@@ -188,6 +190,8 @@ def tool_recovery(state):
             assert docs[2]["content"] == document["content"]
             assert "alreadyInContext" not in recovered[-1]
             send(api, "d", "project", "Denied")
+            assert recovered[-1] == {"error": "use_known_memory_ids"}
+            send(api, "e", "separate", "Private")
             assert recovered[-1] == {"error": "use_known_memory_ids"}
 
 
