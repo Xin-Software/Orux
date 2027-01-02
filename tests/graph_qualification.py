@@ -12,7 +12,8 @@ import traceback
 
 from brain import call
 from brain_evaluation import response
-from brain_profile_evaluation import MODEL, decide
+from brain_profile_evaluation import MODEL, response_answer, response_inputs
+from responses_probe import forward
 from delayed_learning import drain
 from learning_loop import service
 
@@ -67,9 +68,13 @@ class Probe:
                    else {"search_memory", "read_memory", "memory_tree"})
         if self.live:
             tools = [t for t in request.get("tools", []) if t["function"]["name"] in allowed]
-            usage = []
-            answer = decide(dict(request, tools=tools), usage)
-            record, = usage
+            inputs, declarations = response_inputs(dict(request, tools=tools))
+            result = forward(dict(model=MODEL.model, input=inputs, tools=declarations,
+                                  store=False, reasoning=dict(effort=MODEL.effort)))
+            if result["status"] != "completed":
+                raise RuntimeError("Incomplete model response")
+            answer = response_answer(result["output"])
+            record = result["usage"]
             stats["input"] += record.get("input_tokens", record.get("prompt_tokens", 0))
             stats["output"] += record.get("output_tokens", record.get("completion_tokens", 0))
             stats["cached"] += (record.get("input_tokens_details") or {}).get("cached_tokens", 0)
@@ -83,6 +88,15 @@ class Probe:
                 raise ValueError("Unexpected tool")
             stats["tools"][name] += 1
         return dict(answer, role="assistant")
+
+    def read_evidence(self, key, value):
+        for raw in self.results.values():
+            result = json.loads(raw)
+            if "value" in result:
+                page = json.loads(result["value"])
+                if any(d["id"] == key and value in d["content"] for d in page.get("documents", [])):
+                    return True
+        return False
 
     def received(self, value):
         return any(value in result for result in self.results.values())
@@ -106,8 +120,7 @@ def qualify(root, profile, probe, stages):
         probe.begin(stage, actions, expected)
         result = response(api, thread or stage, stage, prompt)
         probe.check()
-        if not probe.live:
-            print(stage, result["reply"], list(probe.results.values())[-1:], file=__import__("sys").stderr)
+        probe.report["exact"] = result["reply"].strip() == expected if result.get("reply") else False
         return (result["state"] == "handled" and result["reply"].strip() == expected
                 and probe.report["requests"] > 0)
 
@@ -133,20 +146,22 @@ def qualify(root, profile, probe, stages):
         stages["retrieval"] = ok and probe.received(marker)
         # Isolate applying learned evidence from the preceding autonomous search.
         source = learned[0] if learned else "m1"
-        ok = ask("application", f"Use memory {source} to format Linden shipment 57. Reply only with its label.",
-                 [call("search_memory", query="Linden"), read(source)], route + "-57")
-        stages["application"] = ok and bool(learned) and probe.received(route)
+        ok = ask("application", f"Locate the Linden dispatch rule (memory {source}) and apply it to shipment 57. Reply only with its label.",
+                 [call("search_memory", query='description:"Shipment rule"'), read(source)], route + "-57")
+        stages["application"] = ok and bool(learned) and probe.read_evidence(source, route)
         probe.begin("seed")
         change = f"Correction for Linden: replace the previous prefix. The current prefix is {revised}-."
         assert response(api, "revision", "update", change)["state"] == "handled"
+        with closing(sqlite3.connect(root / "state/orux.db")) as db:
+            updated, = db.execute("SELECT id FROM graph_nodes ORDER BY rowid DESC LIMIT 1").fetchone()
         ok = ask("correction", "Format Linden shipment 62 using the corrected prefix. Reply only with its label.",
-                 [], revised + "-62", "revision")
-        stages["correction"] = ok
-        ok = ask("audit", "Start at m5. Follow the instructions through the first seal. Return only that seal.",
-                 [call("search_memory", query="seal"), read("m5"), read("m6")], first)
+                 [call("search_memory", query="Linden AND correction"), read(updated)], revised + "-62")
+        stages["correction"] = ok and probe.received(revised)
+        ok = ask("audit", "Locate the dispatch audit and follow its first seal instructions. Return only that seal.",
+                 [call("search_memory", query='"first seal"'), read("m5"), read("m6")], first)
         found = ok and probe.received(first)
-        ok = ask("continue", "Continue from m7 to the second seal. Return both seals separated by /.",
-                 [call("search_memory", query="seal"), read("m7"), read("m8")], first + "/" + last, "audit")
+        ok = ask("continue", "Locate the second seal instructions and follow them. Return both seals separated by /.",
+                 [call("search_memory", query='"second seal"'), read("m7"), read("m8")], first + "/" + last, "audit")
         stages["multi_turn"] = (found and ok and probe.received(last)
                                 and sum(probe.metrics[k]["tools"]["read_memory"]
                                         for k in ("audit", "continue")) >= 2)
