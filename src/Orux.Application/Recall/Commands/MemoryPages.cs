@@ -1,14 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
+using Orux.Application.Brain;
 
 namespace Orux.Application.Recall.Commands;
 
 // The workflow embeds the result as a JSON string. Measure both layers, including escapes.
-internal sealed record MemoryPages(
-    JsonObject[] Documents,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    List<string>? AlreadyInContext)
+internal sealed record MemoryPages(JsonObject[] Documents)
 {
     internal static int Budget =>
         Math.Min(Capacity.Current.ToolBytes, Capacity.Current.RequestBytes / 2);
@@ -17,14 +14,13 @@ internal sealed record MemoryPages(
         IReadOnlyList<GraphMemory> nodes,
         string? cursor,
         Func<GraphMemory, object> describe,
-        int budget,
-        List<string>? alreadyInContext = null)
+        int budget)
     {
         int start = Start(nodes, cursor);
         JsonObject[] documents = nodes.Select(node =>
             JsonSerializer.SerializeToNode(describe(node), JsonSerializerOptions.Web)!.AsObject())
             .ToArray();
-        var result = new MemoryPages(documents, alreadyInContext);
+        var result = new MemoryPages(documents);
         JsonArray[] links = documents.Select(Prepare).ToArray();
         int remaining = budget - Size(result);
         // Long titles can leave no room for even one escaped rune and its cursor.
@@ -71,7 +67,10 @@ internal sealed record MemoryPages(
         string text = JsonSerializer.Serialize(this, JsonSerializerOptions.Web);
         string digest = RecallTracking.RecallDigest(text);
         foreach (MemoryRange page in Ranges(nodes, cursor))
-            graph.Track(command.Run, command.Operation, digest, page);
+        {
+            if (!page.Id.Contains(ConversationCompaction.CallSeparator, StringComparison.Ordinal))
+                graph.Track(command.Run, command.Operation, digest, page);
+        }
         return text;
     }
 

@@ -32,7 +32,7 @@ Task changes and pauses preserve earlier exchanges that still fit.
 Orux reserves an exchange ID before the first model request.
 Only the active run can retrieve its completed calls until the exchange finishes.
 Use `{"ids":["m4/c1"]}` with `read_memory` for the first recorded call and result in `m4`.
-Request one call at a time. Call numbers start at one.
+Combine up to four memory and call IDs in one read. Call numbers start at one.
 
 The latest summary contains continuity information and its own memory ID.
 Use `memory_tree` to follow links to the previous summary and the original exchanges.
@@ -50,8 +50,7 @@ Discovery uses the same pagination with `recall` and `open:ID`.
 Orux links an exchange to each memory that supplied content to the model during that exchange.
 One page establishes this link. Search results alone do not.
 A complete read requires all content from one revision across prompts in the same run.
-Orux skips a repeated read only when the current prompt contains the complete revision.
-Use `refresh: true` to request it again.
+Each explicit read returns the requested evidence again, subject to access and page limits.
 
 The coordinator uses `search_memory` to find evidence across conversations when it lacks the ID.
 The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).

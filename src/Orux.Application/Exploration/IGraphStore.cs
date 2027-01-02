@@ -86,9 +86,6 @@ public interface IGraphStore : IGraphReader
     /// <summary>Reconciles tool results against the latest admitted prompt.</summary>
     void Present(string run, IReadOnlyDictionary<string, string> results);
 
-    /// <summary>Checks for an unchanged body in the prompt.</summary>
-    bool Present(string run, GraphMemory node);
-
     /// <summary>Returns distinct IDs supplied to the foreground model.</summary>
     List<string> Consulted(string run);
 

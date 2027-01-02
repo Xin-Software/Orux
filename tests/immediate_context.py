@@ -148,6 +148,10 @@ def tool_recovery(state):
         last = messages[-1]
         if last.get("content") == "Search":
             return call("search_memory", query="Larch")
+        if last.get("content") == "Together":
+            return call("read_memory", ids=["m1/c2", "m1", "m1/c1"])
+        if last.get("content") == "Denied":
+            return call("read_memory", ids=["m1", "m1/c999"])
         if last.get("content") == "Again":
             return call("read_memory", ids=["m1/c1"])
         if last["role"] == "tool":
@@ -177,6 +181,14 @@ def tool_recovery(state):
             document, = recovered[0]["documents"]
             evidence = json.loads(document["content"])
             assert evidence["arguments"] == dict(query="Larch") and "result" in evidence
+            send(api, "c", "project", "Together")
+            docs = recovered[-1]["documents"]
+            assert [d["id"] for d in docs] == ["m1/c2", "m1", "m1/c1"]
+            assert json.loads(docs[0]["content"])["arguments"] == dict(query="Birch")
+            assert docs[2]["content"] == document["content"]
+            assert "alreadyInContext" not in recovered[-1]
+            send(api, "d", "project", "Denied")
+            assert recovered[-1] == {"error": "use_known_memory_ids"}
 
 
 def rolling_history(state):

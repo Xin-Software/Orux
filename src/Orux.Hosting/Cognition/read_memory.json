@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Use read_memory directly for up to four known IDs from Earlier memories or tool results. To recover a tool call and result, pass its ID alone, such as m7/c1 for the first call in m7. For each document with nextCursor, pass it as cursor with only that ID. Use memory_tree for more links. Direction in means the neighbour points to this record. Use refresh if a previous result left context.",
+    "description": "Use read_memory directly for up to four known IDs from Earlier memories or tool results. Combine memory IDs and tool result IDs, e.g. m7, m7/c1, m7/c2. Request related evidence together. For each document with nextCursor, pass it as cursor with only that ID. Use memory_tree for more links. Direction in means the neighbour points to this record.",
     "input": {
       "type": "schema",
       "contract": {
@@ -19,9 +19,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "refresh": {
-            "type": "boolean"
           },
           "cursor": {
             "type": "string",

@@ -104,65 +104,45 @@ internal sealed class MemoryNavigation(
         };
     }
 
-    private static string? CallId(JsonElement ids)
-    {
-        if (ids.GetArrayLength() != 1 || ids[0].ValueKind != JsonValueKind.String)
-            return null;
-        return ids[0].GetString() is { Length: <= 80 } id
-            && id.Contains(ConversationCompaction.CallSeparator, StringComparison.Ordinal)
-            ? id : null;
-    }
+    private static bool IsCall(string id) =>
+        id.Contains(ConversationCompaction.CallSeparator, StringComparison.Ordinal);
 
-    private string ReadCall(string id, string? cursor, GraphOperationCommand command)
+    private GraphMemory ReadNode(JsonElement key)
     {
+        if (key.ValueKind != JsonValueKind.String || key.GetString() is not { Length: <= 80 } id)
+            throw new ApiError(422, "use_known_memory_ids");
+        if (!IsCall(id))
+            return GraphDirectory.Restore(conversations, Resolve(key));
         string[] parts = id.Split(ConversationCompaction.CallSeparator);
-        if (parts.Length != 2 || !int.TryParse(parts[1], out int index) || index < 1
+        if (parts.Length != 2 || !ValidIndex(parts[1], out int index)
             || graph.Call(run, parts[0], index - 1) is not string body)
             throw new ApiError(422, "use_known_memory_ids");
-        var call = new GraphMemory(id, 1, 0, 0, true, [], new("Tool call", "Evidence", body));
-        MemoryPages pages = MemoryPages.Build(
-            [call],
-            cursor,
-            node => new { node.Id, node.Revision, links = Array.Empty<object>() },
-            MemoryPages.Budget);
-        graph.Access(run, command.Operation, "read_memory", 1);
-        return JsonSerializer.Serialize(pages, JsonSerializerOptions.Web);
+        return new GraphMemory(id, 1, 0, 0, true, [], new("Tool call", "Evidence", body));
     }
+
+    private static bool ValidIndex(string value, out int index) =>
+        int.TryParse(value, out index) && index > 0 && value[0] != '0'
+        && value.All(char.IsAsciiDigit);
 
     private string Read(JsonElement input, GraphOperationCommand command)
     {
         if (!input.TryGetProperty("ids", out JsonElement ids)
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
             throw new ApiError(422, "use_one_to_four_known_ids");
-        if (CallId(ids) is string key)
-            return ReadCall(key, Fields.Text(input, "cursor", 128), command);
-        GraphMemory[] nodes = ids.EnumerateArray().Select(Resolve).DistinctBy(n => n.Id).ToArray();
+        GraphMemory[] nodes = ids.EnumerateArray().Select(ReadNode).DistinctBy(n => n.Id).ToArray();
         string? cursor = Fields.Text(input, "cursor", 128);
-        bool refresh = input.TryGetProperty("refresh", out JsonElement flag)
-            && flag.ValueKind == JsonValueKind.True;
-        List<GraphMemory> fresh = [];
-        List<string> previous = [];
-        foreach (GraphMemory node in nodes)
-        {
-            if (cursor == null && !refresh && graph.Present(run, node))
-                previous.Add(node.Id);
-            else
-                fresh.Add(GraphDirectory.Restore(conversations, node));
-        }
-        MemoryPages result = MemoryPages.Build(
-            fresh,
-            cursor,
-            Document,
-            MemoryPages.Budget,
-            previous);
+        MemoryPages result = MemoryPages.Build(nodes, cursor, Document, MemoryPages.Budget);
         foreach (JsonObject document in result.Documents)
         {
-            graph.Expose(run, document["id"]!.GetValue<string>());
+            string id = document["id"]!.GetValue<string>();
+            if (IsCall(id))
+                continue;
+            graph.Expose(run, id);
             foreach (JsonNode? link in document["links"]!.AsArray())
                 graph.Expose(run, link!["id"]!.GetValue<string>());
         }
-        graph.Access(run, command.Operation, "read_memory", fresh.Count);
-        return result.Track(graph, command, fresh, cursor);
+        graph.Access(run, command.Operation, "read_memory", nodes.Length);
+        return result.Track(graph, command, nodes, cursor);
     }
 
     private GraphMemory Resolve(JsonElement key)
@@ -254,6 +234,8 @@ internal sealed class MemoryNavigation(
 
     private object Document(GraphMemory node)
     {
+        if (IsCall(node.Id))
+            return new { node.Id, node.Revision, links = Array.Empty<object>() };
         List<object> links = [];
         HashSet<string> emitted = [node.Id];
         foreach (MemoryRelationship edge in graph.Neighbours(node.Id, ceiling))

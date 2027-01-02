@@ -186,7 +186,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
                 WHERE run=@run AND operation=@operation AND digest=@digest
                 """,
                 new { run, operation, digest });
-        foreach (Seen body in Complete(run, null))
+        foreach (Seen body in Complete(run))
             db.Execute(
                 """
                 INSERT INTO graph_reads VALUES(@run,@Id,@Revision)
@@ -196,21 +196,17 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
                 new { run, body.Id, body.Revision });
     }
 
-    public bool Present(string run, GraphMemory node) =>
-        Complete(run, node.Id).Any(body => body.Revision == node.Revision);
-
-    // Edit receipts span prompts. Suppress a repeat read only for a complete current prompt.
-    private IEnumerable<Seen> Complete(string run, string? current)
+    private IEnumerable<Seen> Complete(string run)
     {
         const string sql = """
             SELECT id,revision,part_start AS Start,part_end AS End,body_length AS Length
             FROM graph_bodies b WHERE run=@run AND delivered=1
-                AND ((@current=id AND present=1) OR (@current IS NULL AND NOT EXISTS(
+                AND NOT EXISTS(
                     SELECT 1 FROM graph_reads r WHERE r.run=b.run AND r.id=b.id
-                        AND r.revision>=b.revision)))
+                        AND r.revision>=b.revision)
             ORDER BY part_start
             """;
-        List<MemoryRange> pages = db.Query<MemoryRange>(sql, new { run, current });
+        List<MemoryRange> pages = db.Query<MemoryRange>(sql, new { run });
         foreach (IGrouping<(string Id, long Revision, long Length), MemoryRange> group
             in pages.GroupBy(p => (p.Id, p.Revision, p.Length)))
         {

@@ -62,11 +62,11 @@ def check(root):
         ask(f"seed-{i}",f"Aspen historical installation {i}",fresh=i==0)
     data = ask("use","Aspen",[
         read("m1"),search("emptyunmatched"),search("Aspen"),search("Aspen",cursor=3),
-        read("m1","m2"),read("m1"),read("m1",refresh=True),
+        read("m1","m2"),read("m1"),read("m1"),
         ("remember",dict(finding="Use Canary",scope="Delivery",uncertainty="Confirmed",sources=["m1"]))])
     assert data[0].get("error")=="use_known_memory_ids",data
     assert data[1]["cards"]==[] and data[2]["nextCursor"]==3 and len(data[3]["cards"])==2
-    assert len(data[4]["documents"])==2 and data[5]["alreadyInContext"]==["m1"],data
+    assert len(data[4]["documents"])==2 and data[5]["documents"][0]["id"]=="m1",data
     assert data[6]["documents"][0]["id"]=="m1" and data[7]["persisted"]
     saved = data[7]["id"]
     assert inspect(state,"SELECT count(*) FROM graph_access WHERE method='search_memory' AND matches=0")==[(1,)]
