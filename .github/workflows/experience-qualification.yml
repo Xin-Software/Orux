@@ -1,7 +1,7 @@
 name: Native experience qualification
 on:
   push:
-    branches: [experiment/context-and-memory, dev]
+    branches: [benchmark/joint-reads-a]
     paths: ['src/**', 'tests/Orux.Tests/**', '.github/workflows/experience-qualification.yml']
 permissions:
   contents: read
