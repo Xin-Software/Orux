@@ -12,7 +12,7 @@ The default thread ID is `operator`. Operators with shared access see the same d
 
 The coordinator reads complete exchanges from this conversation in chronological order.
 Each exchange starts with the user message and ends with the assistant reply.
-Between them, Orux includes completed tool calls, arguments and matching results in order.
+Orux keeps only this pair in later conversation history. The memory graph retains the investigation.
 Orux masks registered secrets before storage. Disabling evidence capture prevents new tool history records.
 Historical calls never start another execution.
 Older exchanges without saved calls retain their original messages.
@@ -23,7 +23,10 @@ Use memory tools to recover earlier local tool evidence.
 On resumption, Orux supplies separate evidence about interrupted work.
 Live tool calls and results keep their original roles.
 Instructions, available tools and response space reduce the budget for conversation.
-Under pressure, Orux replaces older tool batches with references and summarises older exchanges.
+Orux keeps the latest live tool batch in full. It keeps earlier calls and their arguments in place.
+Each recorded result becomes a stable call ID and a short outcome, such as `m4/c1 no matches`.
+With evidence capture disabled, Orux cannot link to those results and keeps them while space permits.
+A hard limit can remove whole older batches. A range identifies omitted recorded calls.
 Task changes and pauses preserve earlier exchanges that still fit.
 
 Orux reserves an exchange ID before the first model request.
@@ -159,8 +162,8 @@ New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
 Changing a model profile changes its revision. Review affected workflow pins before adoption.
 
 Orux counts instructions, tools and conversation against one input budget.
-When a local conversation exceeds the preference, Orux first replaces older tool batches with references.
-It keeps the latest batch together. The target size is half the trigger size.
+When local conversation exceeds the token preference, Orux targets half that size.
+If the byte limit triggers first, Orux targets half the current estimated input tokens.
 If the request still exceeds that target, the same model summarises the oldest complete exchanges.
 This extra request uses the execution budget and has no tools.
 It combines the previous summary with the newly displaced exchanges.

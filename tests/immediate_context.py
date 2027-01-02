@@ -153,9 +153,9 @@ def tool_recovery(state):
             assert any("m1/c1" in m.get("content", "") for m in requests[2])
             assert [m["tool_call_id"] for m in requests[2] if m["role"] == "tool"] == [
                 "call_search_memory", "second"]
-            assert "m1/c1 no matches" in requests[2][-2]["content"]
+            assert "m1/c1 no matches" in requests[2][-3]["content"], requests[2][-3]
             assert requests[3][:len(requests[2])-1] == requests[2][:-1]
-            assert "m1/c2 no matches" in requests[3][-3]["content"]
+            assert "m1/c2 no matches" in requests[3][-3]["content"], requests[3][-3]
             assert "cards" in requests[2][-1]["content"]
             send(api, "b", "project", "Again")
             assert len(recovered) == 2 and recovered[0] == recovered[1]
