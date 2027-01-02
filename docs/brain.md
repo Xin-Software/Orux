@@ -19,6 +19,7 @@ Older exchanges without saved calls retain their original messages.
 Direct reads include the saved call arguments. Orux does not index those arguments or copy retrieved memories into later reads.
 The coordinator sends the original user text without labels or an operational wrapper.
 Orux keeps routing information and exchange IDs internally.
+A new user turn retains settled dialogue and omits earlier tool calls and results.
 Use memory tools to recover earlier local tool evidence.
 On resumption, Orux supplies separate evidence about interrupted work.
 Live tool calls and results keep their original roles.
@@ -369,7 +370,8 @@ The default attention workflow accepts up to six turns.
 The selection can also specify a document type in `name` or disable `semantic` or `follow`.
 The default search uses exact references, full text, related documents and available [embeddings](documents.md).
 The result reports incomplete semantic coverage through `semanticComplete`.
-A workflow can use `search` independently of automatic recall.
+The default coordinator does not automatically insert personal documents into user messages.
+A custom coordinator can request personal documents through `recall` or `search`.
 
 ## Learn from experience
 

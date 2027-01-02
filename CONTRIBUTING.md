@@ -35,8 +35,10 @@ Install `websocket-client` for Python integration tests. Select relevant checks 
 | Change | Focused checks |
 | --- | --- |
 | Immediate dialogue, pressure and restart | `python3 tests/immediate_context.py` |
-| Coordinator and workflow wiring | `python3 tests/brain.py` and `python3 tests/brain_management.py` |
-| Graph navigation and Discovery | `python3 tests/benchmarks/native_graph_smoke.py` |
+| Coordinator and workflow wiring | `python3 tests/brain.py` and `python3 tests/brain_recovery.py` |
+| Git checkpoints and the packaged skill | `python3 tests/brain_management.py` |
+| Document API and explicit recall | `python3 tests/documents.py` and `python3 tests/documents.py --recall` |
+| Graph navigation and Discovery | `python3 tests/benchmarks/native_graph_smoke.py` and `python3 tests/benchmarks/unified_smoke.py` |
 | Transaction isolation | `python3 tests/benchmarks/graph_isolation.py` |
 | Operator limits or progress | `python3 tests/weekly.py` |
 
@@ -46,4 +48,22 @@ Use Host for individual command experiments.
 Run the quick scripted suite with `./scripts/qualify.sh quick` to check a complete design change.
 Reserve packaging and installation tests for full qualification.
 Before merge or release, run `./scripts/qualify.sh` with the Linux Sandbox prerequisites.
-Run `bash .github/scripts/qualify-environments.sh` for registered environments and file access.
+Full qualification includes registered environments and file access.
+
+## Scripted qualification
+
+Pull requests to `dev` and `main` run quick checks.
+Each push to `dev` runs full scripted qualification.
+Use a non-root Linux account for Host checks and a systemd user manager for installation tests.
+Quick checks omit the Host graph tests on unsupported systems.
+Full qualification requires these checks.
+
+The runner prints a results table and adds it to the GitHub Actions job summary.
+Independent checks continue after failures.
+A failed prerequisite blocks its dependent checks.
+Any failure or blocked check fails the full run.
+The runner uses fixtures and requires no paid inference credentials.
+
+Use `bash .github/scripts/qualify-environments.sh` to repeat only the environment checks.
+The release workflow also tests packaged servers, Windows and web clients.
+Publication requires all four areas to pass.
