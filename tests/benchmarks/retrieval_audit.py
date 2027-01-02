@@ -49,7 +49,7 @@ class Audit(Relay):
         return result
 
 
-def exercise(api, relay, baseline):
+def exercise(api, relay, baseline, chain_only):
     api("brain/setup", model="check", profile="none", identity="Atlas", instructions=ROLE)
     for i, (key, tail) in enumerate(FILES, 1):
         text = f"{key} dossier. " + "Inspection complete. " * 80 + tail
@@ -57,7 +57,7 @@ def exercise(api, relay, baseline):
     submit(api, "brain", "routing", "birch", "Birch escalation owner is 43406.")
     submit(api, "brain", "routing", "north", "Northwind inherits its escalation owner from Birch routing.")
     for kind, question, target in PROBES:
-        if kind != "chain":
+        if (not relay.live or chain_only) and kind != "chain":
             continue
         relay.start(1, question)
         relay.limited = False
@@ -95,6 +95,15 @@ def exercise(api, relay, baseline):
                       expected=target, rounds=rows)
         print(json.dumps(report), flush=True)
 
+    if not relay.live:
+        relay.start(1, "Inspect routing evidence.")
+        terms = ["Birch routing owner number", "Birch escalation owner"]
+        relay.plan = [("search_memory", dict(query=q)) for q in terms]
+        submit(api, "brain", "control", "probe-control", relay.text)
+        narrow, broad = [s for r in relay.rounds for s in r["searches"]]
+        print("CONTROL", json.dumps([narrow, broad]), flush=True)
+        assert narrow["ids"] == [] and "m4" in broad["ids"]
+
 
 def run(args):
     relay = Audit(args.live, "brain")
@@ -107,7 +116,7 @@ def run(args):
             path.write_text(json.dumps([profile]))
             config.update(ORUX_REQUEST_BYTES=str(REQUEST_BYTES), Limits__ProviderSeconds="120")
             with host(state, True, configuration=config) as api:
-                exercise(api, relay, args.baseline)
+                exercise(api, relay, args.baseline, args.chain_only)
 
 
 if __name__ == "__main__":
