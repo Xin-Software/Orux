@@ -1,0 +1,122 @@
+name: Qualification audit
+on:
+  push:
+    branches: [audit/qualification-f385eb2]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: dotnet build Orux.slnx
+      - name: Run each remaining suite and preserve failures
+        env:
+          ORUX_NATIVE_SHELL_TEST: "1"
+        run: |
+          bad=0
+          check() {
+            echo "BEGIN $*"
+            if timeout 300 "$@" > "$RUNNER_TEMP/result" 2>&1; then
+              echo "PASS $*"
+            else
+              echo "FAIL $*"
+              tail -c 1800 "$RUNNER_TEMP/result"
+              bad=1
+            fi
+          }
+          for name in documents operator_memory workflow_context context_capacity context_faults workflow_invocation session_contexts session_recovery workflow_outcomes workflow_templates workflow_builtins workflow_receipts workflow_scheduling workflow_construction workflow_native_memory workflow_cancellation workflow_operational workflow_background execution_records execution_record_notifications openai_session_smoke benchmarks/native_graph_smoke benchmarks/graph_isolation execution_pressure estimation_checks qualification/ModuleAuthoring/verify administration registered_tools python_library; do
+            check python3 -B "tests/$name.py"
+          done
+          check ./orux/check.sh
+          check bash .github/scripts/qualify-environments.sh
+          exit "$bad"
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: dotnet restore Orux.slnx
+      - run: ./scripts/package-release.sh
+      - run: ./tests/install.sh
+      - if: always()
+        run: |
+          dotnet publish src/Orux.AI -c Release -r linux-x64 --self-contained --no-restore
+          ./tests/qualification/systemd-user.sh
+  windows-native:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test native Windows server session interleaving and delegated calls
+        shell: pwsh
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet restore Orux.slnx
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build src/Orux.Service --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/session_contexts.py
+      - name: Check native MXC support and fail-closed behaviour
+        if: always()
+        shell: pwsh
+        run: |
+          $env:ORUX_PYTHON = (Get-Command python.exe).Source
+          dotnet restore Orux.slnx
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test tests/Orux.Tests --no-restore --logger "console;verbosity=detailed" --filter "FullyQualifiedName~NativeShellTests|FullyQualifiedName~CheckoutTests"
+
+  web:
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, rid: linux-x64}
+          - {runner: ubuntu-24.04-arm, rid: linux-arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - run: |
+          cd clients/web
+          go test -race ./...
+          node --test tests/graph.test.mjs
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' ../../Directory.Build.props)
+          release/package.sh "$version" "$RUNNER_TEMP/web/v$version"
+          tests/install.sh "$RUNNER_TEMP/web/v$version" "$version"
