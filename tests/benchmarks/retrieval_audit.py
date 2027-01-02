@@ -27,6 +27,7 @@ class Audit(Relay):
     plan = None
 
     def send(self, body):
+        self.last_tool = json.dumps(body["input"][-1])
         if self.plan is None:
             return completed(MODEL, dict(content="OK"))
         if len(self.rounds) >= 16 or self.error:
@@ -56,6 +57,8 @@ def exercise(api, relay, baseline, chain_only):
         submit(api, "brain", f"archive-{i}", f"seed-{i}", text)
     submit(api, "brain", "routing", "birch", "Birch escalation owner is 43406.")
     submit(api, "brain", "routing", "north", "Northwind inherits its escalation owner from Birch routing.")
+    if getattr(relay, "replay", None):
+        return replay(api, relay)
     for kind, question, target in PROBES:
         if (not relay.live or chain_only) and kind != "chain":
             continue
@@ -105,8 +108,52 @@ def exercise(api, relay, baseline, chain_only):
         assert narrow["ids"] == [] and "m4" in broad["ids"]
 
 
+# Observed Luna actions, in provider order. Do not feed the expected answer to the model.
+OBSERVED = [
+    ["search_memory",{"query":"Peregrine dossier archive next dossier check digit"}],
+    ["search_memory",{"query":"Peregrine"}],
+    ["read_memory",{"ids":["m1"]}],
+    ["search_memory",{"query":"Kestrel924"}],
+    ["read_memory",{"ids":["m1","m2"]}],
+    ["search_memory",{"query":"Lantern536"}],
+    ["read_memory",{"ids":["m3"]}],
+    ["read_memory",{"ids":["m6/c2","m6/c3","m6/c4","m6/c5"]}],
+    ["memory_tree",{"id":"m1","maxDepth":2}],
+    ["memory_tree",{"id":"m2","maxDepth":2}],
+    ["memory_tree",{"id":"m3","maxDepth":1}],
+    ["search_memory",{"query":"title:Peregrine"}],
+]
+
+
+def replay(api, relay):
+    kind, question, _ = PROBES[-1]
+    relay.start(1, question)
+    relay.limited = False
+    relay.plan = OBSERVED
+    if relay.replay == "joint":
+        relay.plan = OBSERVED[:7] + [("read_memory", {"ids": ["m1", "m3"]})]
+    try:
+        submit(api, "brain", kind, "probe-" + kind, question)
+    except RuntimeError:
+        receipt, = api("brain/history", conversationId=kind, eventId="probe-" + kind)
+        run = api("run/get", runId=receipt["runId"])
+        print("FAILURE", {k: str(v)[:400] for k, v in run.items()
+                          if k in ("reason", "state", "failure", "limits", "calls", "attempts", "refusal")})
+        if relay.replay != "observed" or len(relay.rounds) != 12:
+            raise
+    rows = relay.rounds
+    print("REPLAY", relay.replay, len(rows), rows[7]["toolText"], rows[8]["toolText"][-1])
+    if relay.replay == "joint":
+        assert len(rows) == 9
+        # Inspect the original response, including content outside the diagnostic excerpt.
+        assert all(digit in relay.last_tool for digit in ("71582", "38941"))
+
+
 def run(args):
     relay = Audit(args.live, "brain")
+    relay.replay = args.replay
+    if args.replay and args.live:
+        raise ValueError("Replay is scripted only")
     with tempfile.TemporaryDirectory() as folder:
         state = Path(folder)
         with provider(state, chat=relay.send, window=None) as (config, _):
