@@ -106,6 +106,8 @@ def qualify(root, profile, probe, stages):
         probe.begin(stage, actions, expected)
         result = response(api, thread or stage, stage, prompt)
         probe.check()
+        if not probe.live:
+            print(stage, result["reply"], list(probe.results.values())[-1:], file=__import__("sys").stderr)
         return (result["state"] == "handled" and result["reply"].strip() == expected
                 and probe.report["requests"] > 0)
 
@@ -132,7 +134,7 @@ def qualify(root, profile, probe, stages):
         # Isolate applying learned evidence from the preceding autonomous search.
         source = learned[0] if learned else "m1"
         ok = ask("application", f"Use memory {source} to format Linden shipment 57. Reply only with its label.",
-                 [read(source)], route + "-57")
+                 [call("search_memory", query="Linden"), read(source)], route + "-57")
         stages["application"] = ok and bool(learned) and probe.received(route)
         probe.begin("seed")
         change = f"Correction for Linden: replace the previous prefix. The current prefix is {revised}-."
@@ -141,10 +143,10 @@ def qualify(root, profile, probe, stages):
                  [], revised + "-62", "revision")
         stages["correction"] = ok
         ok = ask("audit", "Start at m5. Follow the instructions through the first seal. Return only that seal.",
-                 [read("m5"), read("m6")], first)
+                 [call("search_memory", query="seal"), read("m5"), read("m6")], first)
         found = ok and probe.received(first)
         ok = ask("continue", "Continue from m7 to the second seal. Return both seals separated by /.",
-                 [read("m7"), read("m8")], first + "/" + last, "audit")
+                 [call("search_memory", query="seal"), read("m7"), read("m8")], first + "/" + last, "audit")
         stages["multi_turn"] = (found and ok and probe.received(last)
                                 and sum(probe.metrics[k]["tools"]["read_memory"]
                                         for k in ("audit", "continue")) >= 2)

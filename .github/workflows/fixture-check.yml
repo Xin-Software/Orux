@@ -26,3 +26,5 @@ jobs:
       - run: python tests/graph_qualification.py --profile host
       - if: always()
         run: python tests/graph_qualification.py --profile sandbox
+      - if: always()
+        run: python tests/context_cost.py
