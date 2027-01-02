@@ -54,14 +54,45 @@ internal sealed class MemoryNavigation(
         long cursor = Fields.Number(input, "cursor", 0);
         if (cursor > int.MaxValue - limit)
             throw new ApiError(422, "invalid_cursor");
-        List<GraphMemory> page = graph.Search(
-            GraphDirectory.Terms(query),
-            ceiling,
-            limit + 1,
-            (int)cursor);
+        if (string.IsNullOrWhiteSpace(query) || query.Contains('\0') || InvalidNesting(query))
+            return InvalidQuery("Use nonempty text, no NUL and balanced groups up to depth 16.");
+        List<GraphMemory> page;
+        try
+        {
+            page = graph.Search(query, ceiling, limit + 1, (int)cursor);
+        }
+        catch (FormatException)
+        {
+            return InvalidQuery(
+                "Check FTS5 syntax. Quote punctuation, use uppercase AND, OR, NOT and " +
+                "explicit operators beside groups. Example: Orchid AND (budget OR cost).");
+        }
         object[] cards = page.Take(limit).Select(Preview).ToArray();
         graph.Access(run, operation, "search_memory", cards.Length);
         return new { cards, nextCursor = page.Count > limit ? cursor + limit : (long?)null };
+    }
+
+    private static object InvalidQuery(string hint) => new { error = "invalid_fts5_query", hint };
+
+    // FTS5 doubles embedded quotes. Each pair leaves the quoted state unchanged.
+    private static bool InvalidNesting(string query)
+    {
+        bool quoted = false;
+        int depth = 0;
+        foreach (char token in query)
+        {
+            if (token == '"')
+                quoted = !quoted;
+            if (quoted)
+                continue;
+            if (token == '(')
+                depth++;
+            if (token == ')')
+                depth--;
+            if (depth is < 0 or > 16)
+                return true;
+        }
+        return depth != 0;
     }
 
     private object Preview(GraphMemory node)

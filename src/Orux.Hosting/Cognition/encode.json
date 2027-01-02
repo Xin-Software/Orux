@@ -8,54 +8,19 @@
     "variables": []
   },
   "callable": {
-    "description": "Choose one. Fact: finding, scope, uncertainty. Procedure: name=orux.procedure, version=1, payload={scope:string (128 chars), cue:string (256 chars), associations:string[] (1-16 phrases up to 96 chars each), guidance:string, expectation:string, reconsiderWhen:string}. Use an action cue. For orux.cue use only scope, cue and associations in payload. Optional: profile (host/sandbox/none), dormant (boolean). Keep sources, links and revision fields outside payload. Recall before setting id and expectedRevision.",
+    "description": "Save a memory with name orux.memory and version 1. Omit id for new memories. To revise a summary, open it first and supply id and expectedRevision. Check persisted and error before assuming success.",
     "input": {
       "type": "schema",
       "contract": {
         "type": "object",
         "properties": {
-          "finding": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "uncertainty": {
-            "type": "string"
-          },
           "sources": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "maxItems": 32,
-            "description": "Use retained event IDs or, in Discovery, exact ref/ID/revision values from Explore. Combine both for mixed evidence. Omit to inherit linked evidence or the current experience."
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "supports",
-                    "contradicts",
-                    "supersedes"
-                  ]
-                }
-              },
-              "required": [
-                "id",
-                "kind"
-              ],
-              "additionalProperties": false
-            },
-            "maxItems": 8,
-            "description": "Link document IDs seen during recall or comparison."
+            "description": "Use memory IDs (such as m12) from this window or a full read. Never use event IDs."
           },
           "id": {
             "type": "string"
@@ -70,10 +35,56 @@
             "type": "integer"
           },
           "payload": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "description"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "replace": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Eligible memory IDs to retire into this summary. Optional."
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "content"
+            ],
+            "additionalProperties": false
           }
         },
-        "required": [],
+        "required": [
+          "payload",
+          "sources"
+        ],
         "additionalProperties": false
       }
     },

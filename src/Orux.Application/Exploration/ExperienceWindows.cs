@@ -46,7 +46,7 @@ internal static class ExperienceWindows
                 empty = rows.Sum(r => r.EmptySearches),
                 repeated = rows.Where(r => r.Searches > 1).Select(r => r.Event),
             },
-            guidance = GraphDirectory.Advice(graph, rows),
+            eligibleForReplacement = GraphDirectory.Eligible(graph, rows),
         };
     }
 

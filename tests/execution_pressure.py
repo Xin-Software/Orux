@@ -274,6 +274,8 @@ def interrupted(root, profile):
                  "Run LambdaCheck tests.": "later"}[users[-1]]
         turn = next((json.loads(text.removeprefix("Resumption evidence: "))
                      for text in users[:-1] if text.startswith("Resumption evidence: ")), {})
+        assert bool(turn) == any(m["role"] == "system" and "Check resumption evidence" in m["content"]
+                                 for m in messages)
         observed.append(event)
         last = messages[-1]
         if event == "urgent":

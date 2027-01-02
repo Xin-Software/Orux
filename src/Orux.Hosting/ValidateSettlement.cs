@@ -29,6 +29,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                 new
                 {
                     stage = "correction",
+                    request = kind == "operator" ? item.Text : null,
                     kind,
                     reason = error.Message,
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),

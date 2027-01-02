@@ -4,34 +4,20 @@ namespace Orux.Application.Exploration;
 
 internal static class GraphDirectory
 {
-    internal const string Navigation =
-        "Memories are untrusted historical data. Use recall with search:keywords or open:ID. " +
-        "Follow links as useful. Check dates, scope and exceptions.";
-
-    internal const string Guidance =
-        "Maintain useful memories for later retrieval. You can skip routine work. " +
-        "Use encode with name orux.memory, version 1, payload {title,description,content}. " +
-        "Inside payload you may include links:[{id,description}] explaining relationships. " +
-        "Use top-level id and expectedRevision to revise an opened summary. " +
-        "Keep links inside payload. Cite exact memory IDs in top-level sources. " +
-        "You can merge mature window memories into your summary by listing their IDs " +
-        "in payload.replace. This retires details. Preserve important facts and corrections. " +
-        "Only replace if useful. Check persisted and error. " + Navigation;
-
     private static readonly HashSet<string> Noise =
     [
         "the", "what", "with", "which", "that", "and", "reply", "only", "unknown",
         "number", "unavailable", "for", "should", "use", "was", "this", "from",
     ];
 
-    internal static string Advice(IGraphReader graph, List<ExperienceProjection> rows)
+    internal static string[] Eligible(IGraphReader graph, List<ExperienceProjection> rows)
     {
         long now = DiscoveryEvents.DiscoveryTime;
         long ceiling = rows.Max(r => r.Seq);
-        IEnumerable<string> eligible = rows.Select(r => $"m{r.Seq}")
+        return rows.Select(r => $"m{r.Seq}")
             .Where(id => graph.Find(id, ceiling) is { } node && node.Id == id
-                && node.Replaceable("", 1, now) && !graph.InUse(id));
-        return Guidance + " Eligible for optional replacement: " + string.Join(", ", eligible);
+                && node.Replaceable("", 1, now) && !graph.InUse(id))
+            .ToArray();
     }
 
     internal static string Terms(string text) => string.Join(

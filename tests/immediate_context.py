@@ -29,6 +29,28 @@ def setup_checks(state):
         assert [m["content"] for m in requests[-1] if m["role"] == "user"] == ["second"]
 
 
+def correction_checks(state):
+    text = "Check this again in 2099."
+    proposal = dict(disposition="deferred", reason="Wait for the review")
+    def chat(request):
+        if request.get("tools"):
+            return dict(role="assistant", content=json.dumps(proposal))
+        return dict(role="assistant", content=json.dumps(dict(proposal, wake="2099-01-01T00:00:00Z")))
+
+    with provider(state, chat=chat) as (config, requests), host(state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+        api("brain/send", eventId="wait", conversationId="work", text=text)
+        wait(api, "work", "wait", "deferred")
+        initial, repair = requests
+        system = " ".join(m["content"] for m in initial if m["role"] == "system")
+        assert system.count("Review work.") == 1
+        assert "resumption" not in system and "budgetProgress" not in system
+        assert "search_memory" not in system and "read_memory" not in system
+        evidence = json.loads(repair[-1]["content"])
+        assert evidence["request"] == text and evidence["reason"] == "invalid_brain_deadline"
+        assert json.loads(evidence["proposal"]) == proposal
+
+
 def exercise(state):
     views, pages = [], []
     entered, release = Event(), Event()
@@ -112,7 +134,12 @@ def exercise(state):
         assert page["id"] == "m24" and page["source"].startswith(views[23])
         assert not references()
         assert len(views) == 25
-        assert "Use read_memory directly" in instructions
+        descriptions = {tool["function"]["name"]: tool["function"]["description"]
+                        for tool in prompts[0]["tools"]}
+        assert "Use read_memory directly" in descriptions["read_memory"]
+        assert "Orchid AND (budget OR cost)" in descriptions["search_memory"]
+        assert "Follow references" in instructions
+        assert "Earlier memories" in descriptions["read_memory"]
     with start(32768, ORUX_REQUEST_BYTES="24576") as api:
         assert send(api, "size", "work", "Check retained work")["reply"] == "OK"
         displaced = 25 - len(history())
@@ -154,6 +181,8 @@ def exercise(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         setup_checks(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        correction_checks(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         exercise(Path(folder))
     print("Immediate context, pressure, read-back and restart checks passed")

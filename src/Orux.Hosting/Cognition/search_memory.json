@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Find starting points across memory. Returns titles and descriptions. Use nextCursor with the same query for more results.",
+    "description": "Search memory with SQLite FTS5. Use distinctive terms only. Spaces mean AND within one record. For separate records or synonyms use OR. Use uppercase operators: Orchid AND (budget OR cost), Orchid NOT draft. Quote phrases and punctuation: \"red oak\", \"AB-9\". Prefix: orch*. Fields: title:oak, description:oak, content:oak. Within 3 words: NEAR(oak elm, 3). If empty, drop terms or try synonyms. For more results use nextCursor as cursor with the same query.",
     "input": {
       "type": "schema",
       "contract": {

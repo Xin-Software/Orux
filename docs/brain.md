@@ -27,6 +27,25 @@ The default coordinator uses visible evidence first.
 For missing details, it can pass up to four known IDs directly to `read_memory`.
 For example, `{"ids":["m4"],"sourceOffset":0}` requests the first page of the original exchange.
 It uses `search_memory` to find evidence across conversations when it lacks the ID.
+The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).
+Spaces between words mean AND. Use uppercase operators and explicit operators beside parentheses.
+Each match must satisfy the expression within one memory.
+
+| Query | Result |
+|---|---|
+| `Ibis AND (ring OR deployment)` | Ibis and either term |
+| `(Birch OR Northwind) AND "escalation owner"` | Either project and the exact phrase |
+| `Ibis NOT Finch` | Ibis without Finch |
+| `title:deploy*` | A title with a word that starts with deploy |
+| `NEAR(Ibis ring, 3)` | Both terms with at most three intervening tokens |
+
+Use `title:`, `description:` or `content:` to restrict a match to one field.
+Quote punctuation and literal operators. Double an embedded double quote inside a phrase.
+Keep queries within 1,024 characters and 16 nested groups. Do not include NUL.
+Correct an `invalid_fts5_query` using the returned hint. Orux does not broaden failed searches.
+For another page, pass `nextCursor` as `cursor` with the same query.
+Automatic keyword searches retain their existing behaviour.
+
 It can manage tasks with `task` and check progress with `progress`.
 Execution profiles can add operational tools.
 
@@ -220,8 +239,16 @@ The integration path restricts history to the caller and conversation.
 
 ## Change the decision policy
 
-Edit **Reason and act** to change cognitive guidance.
-Keep identity, duties and personality in the setup instructions.
+Edit **Prepare context** to change the instructions for each workflow.
+Keep foreground duties and personality in the setup instructions.
+Discovery receives the agent name and the shared rules for handling evidence.
+It uses its own maintenance instructions and the `recall` and `encode` tools.
+The experience window lists candidate memory IDs in `eligibleForReplacement`.
+Orux checks eligibility again when Discovery requests a replacement.
+
+Orux reads the default instructions and tool contracts directly from the workflow templates.
+Existing installations keep their published templates until you activate new revisions.
+The runtime applies role separation and resumption guidance independently of the template version.
 The coordinator can request the five [memory and task tools](#continue-a-discussion) without command access.
 The [published input contracts](../src/Orux.Hosting/Cognition) describe their arguments.
 Custom workflows can bind additional capabilities.
@@ -236,6 +263,8 @@ The callable settlement contract rejects inline learning and procedure changes.
 **Validate settlement** checks the answer against the authenticated stimulus.
 Invalid answers take one **Correct disposition** inference without tools.
 The correction receives the validation reason and a bounded excerpt of the proposal.
+For operator requests, it also receives the original message.
+The correction should preserve the intended decision, including deferrals, or report failure.
 For a prediction it also receives the original prediction and available observation.
 The workflow never repeats the action to correct the answer.
 Inspect the validation output in execution details to diagnose a rejection.
@@ -409,7 +438,7 @@ Use Investigate to recover authorised evidence from retained receipts.
 
 ### Compare effort with progress
 
-The supplied coordinator and Discovery use **Progress**. It reports work, command receipts, commitments and runtime load.
+The supplied coordinator can use **Progress**. It reports work, command receipts, commitments and runtime load.
 The operator can set weekly admission limits independently. The supplied workflows receive no automatic weekly balance warning.
 A low balance does not shorten associative reminders. Explicit operator instructions and recovery evidence still apply.
 
@@ -417,7 +446,6 @@ During tool use, Discovery receives updated request counts and reported input an
 The foreground can request these figures through Progress. Historical reminders do not include live spending updates.
 Counts include child calls. Unsettled usage can change. Use Progress to inspect prior activations and command results.
 Compare new evidence, verification and outcomes with the effort spent. Harder work can justify more effort.
-Discovery can inspect recent investigations separately. Their topics and costs are examples, not equivalent workloads.
 
 ### Estimate and track an objective
 

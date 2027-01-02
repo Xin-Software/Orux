@@ -27,6 +27,11 @@ class Writer(Evolution):
         if self.phase!="discovery":
             return super().run(request)
         self.usage.append({})
+        messages = request["messages"]
+        system = " ".join(m["content"] for m in messages if m["role"] == "system")
+        assert ROLE not in system and "Do not perform operational work" in system
+        evidence = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        assert "guidance" not in evidence and isinstance(evidence["eligibleForReplacement"], list)
         names={t["function"]["name"] for t in request.get("tools",[])}
         assert {"encode","recall"} <= names and "remember" not in names,names
         results=[json.loads(json.loads(m["content"])["value"])
