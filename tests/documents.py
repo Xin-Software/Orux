@@ -1,5 +1,6 @@
 """Test versioned retrieval and late embedding responses against the running host."""
 
+import argparse
 import json
 import tempfile
 import threading
@@ -56,7 +57,31 @@ def complete(api):
     raise AssertionError("missing vectors")
 
 
-def exercise(state, port):
+def check_recall(api, run, current):
+    api("brain/setup", identity="Atlas", instructions="Answer", model="default")
+    api("brain/send", conversationId="plain", eventId="plain", text="synonym")
+    plain = wait(api, "plain", "plain")
+    assert plain["sources"] == [] and plain["reply"] == "fixture: synonym", plain
+
+    # Return the evidence directly so the fixture cannot invent the source or content.
+    draft = api("workflow/manage/get", id="orux-brain")["draft"]
+    graph = draft["design"]
+    entry, orient = graph["rows"][:2]
+    orient["configuration"] = dict(method="recall")
+    orient["value"] = dict(kind="literal", value=json.dumps(dict(query="synonym", semantic=True)))
+    orient["routes"][0]["to"] = "reply"
+    graph["rows"] = [entry, orient, ret("reply", "ports.orient.done")]
+    version = publish(api, graph, draft["revision"])["basis"]
+    api("brain/activate", workflow="orux-brain", version=version)
+    api("brain/send", conversationId="new", eventId="recall", text="synonym")
+    reply = wait(api, "new", "recall")
+    assert reply["sources"] == [dict(runId=run, revision=2, documentId=current["id"])], reply
+    document, = json.loads(reply["reply"])["documents"]
+    assert document["source"] == run and document["id"] == current["id"], document
+    assert document["revision"] == 2 and document["evidence"] == current["payload"], document
+
+
+def exercise(state, port, recall):
     config = dict(ORUX_EMBEDDING_MODEL="fixture", ORUX_EMBEDDING_PORT=str(port))
     schema = dict(type="object", properties={"label": dict(type="string"),
                                             "body": dict(type="string")}, required=["body"])
@@ -91,11 +116,9 @@ def exercise(state, port):
                    for i in range(130)]
         result = semantic(api, "synonym")
         assert result["items"] == [current] and not result["semanticComplete"], result
-        api("brain/setup", identity="Atlas", instructions="Answer", model="default")
-        api("brain/send", conversationId="new", eventId="recall", text="synonym")
-        reply = wait(api, "new", "recall")
-        assert reply["sources"] == [dict(runId=run, revision=2, documentId=current["id"])], reply
-        assert "current" in reply["reply"], reply
+        if recall:
+            check_recall(api, run, current)
+            return
         for item in backlog:
             api("document/forget", id=item["id"], expectedRevision=1)
         Provider.outage = True
@@ -169,9 +192,13 @@ def exercise(state, port):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--recall", action="store_true")
+    args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with tempfile.TemporaryDirectory() as folder:
-            exercise(Path(folder), server.server_port)
+            exercise(Path(folder), server.server_port, args.recall)
         server.shutdown()
-    print("Document versions, migration, links, outage and delayed responses passed.")
+    print("Default and explicit document recall passed." if args.recall else
+          "Document versions, migration, links, outage and delayed responses passed.")

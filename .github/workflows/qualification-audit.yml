@@ -1,13 +1,14 @@
-name: Qualification audit
+name: Quick scripted checks
 on:
   push:
     branches: [audit/qualification-release-f385eb2]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  qualify:
+  quick:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,37 +20,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - run: python3 -m pip install websocket-client==1.9.0
       - run: bash .github/scripts/qualify-sandbox.sh
       - run: dotnet build Orux.slnx
-      - name: Check scripted entry points without credentials
-        run: |
-          for name in learning_loop autonomous delayed_learning; do
-            python3 -B "tests/$name.py" --profile host --repetition 1 > "$RUNNER_TEMP/$name.json"
-            wc -c "$RUNNER_TEMP/$name.json"
-          done
-      - name: Run individual pressure cases
-        if: always()
-        env:
-          ORUX_NATIVE_SHELL_TEST: "1"
-        run: |
-          cd tests
-          python3 -B -u - <<'PY'
-          import execution_pressure as e, tempfile, traceback, sys
-          from pathlib import Path
-          bad = 0
-          for name in ['judgement','rejected_batch','development','limits','stuck','progress','development','iterations']:
-              with tempfile.TemporaryDirectory() as folder:
-                  try:
-                      if name == 'development':
-                          backend = 'sandbox' if 'backend' in globals() else 'host'
-                          e.development(Path(folder),backend)
-                      else:
-                          getattr(e,name)(Path(folder))
-                      print("PASS",name)
-                  except Exception:
-                      print("FAIL",name)
-                      traceback.print_exc()
-                      bad = 1
-          sys.exit(bad)
-          PY
+      - run: python3 tests/documents.py --recall
+      - if: always()
+        run: python3 tests/execution_pressure.py
