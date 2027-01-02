@@ -139,6 +139,7 @@ def replay(api, relay):
         run = api("run/get", runId=receipt["runId"])
         print("FAILURE", {k: str(v)[:400] for k, v in run.items()
                           if k in ("reason", "state", "failure", "limits", "calls", "attempts", "refusal")})
+        print("RUN FIELDS", list(run), str(run.get("error"))[:250])
         if relay.replay != "observed" or len(relay.rounds) != 12:
             raise
     rows = relay.rounds
@@ -170,4 +171,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--chain-only", action="store_true")
+    parser.add_argument("--replay", choices=("observed", "joint"))
     run(parser.parse_args())
