@@ -9,7 +9,7 @@ import time
 
 from context_cases import cases
 from context_host import ROLE
-from runner import automatic_response
+from runner import automatic_response, forward
 from brain import call, provider
 from openai_session_smoke import completed, history_item
 from record_queries import records
@@ -96,32 +96,49 @@ class Relay:
         try:
             assert body["model"] == MODEL and body["store"] is False
             assert body["reasoning"]["effort"] == "low" and "previous_response_id" not in body
+            messages = [history_item(i) for i in body["input"] if i["type"] == "message"]
+            if any(m["content"].startswith("Summarise earlier exchanges for continuity.") for m in messages if m["role"] in ("system", "developer")):
+                assert not body.get("tools") and 0 < body["max_output_tokens"] <= 2048
+                result = forward(body) if self.live else completed(MODEL, dict(content="Scripted continuity."))
+                self.observe_response(result)
+                self.rounds[-1]["summary"] = True
+                self.usage.append(result["usage"])
+                return result
             assert "max_output_tokens" not in body
             names = {tool["name"] for tool in body.get("tools", [])}
             assert names <= ({"read_memory", "memory_tree", "search_memory", "progress", "task"}
                              if self.arm == "brain" else set())
             if self.history is None:
                 messages = [history_item(i) for i in body["input"] if i["type"] == "message"]
-                self.history = sum(m["role"] == "assistant" for m in messages)
+                self.history = sum(m["role"] == "user" for m in messages) - 1
                 if self.arm == "brain":
                     assert messages[-1] == dict(role="user", content=self.text)
                     self.displaced = self.number - 1 - self.history
                     refs = [m["content"] for m in messages if m["role"] in ("system", "developer")
                             and m["content"].startswith("Earlier memories: ")]
-                    assert bool(refs) == bool(self.displaced), (refs, self.displaced)
+                    summaries = [m for m in messages if m["content"].startswith("Earlier conversation summary [")]
+                    if not summaries:
+                        assert bool(refs) == bool(self.displaced), (refs, self.displaced)
+                    else:
+                        assert self.displaced > 0 and len(summaries) == 1
                     if refs:
                         keys = refs[0].split()[2:]
-                        assert len(keys) == min(8, self.displaced)
+                        assert 1 <= len(keys) <= min(8, self.displaced) if summaries else len(keys) == min(8, self.displaced)
                         assert all(k.startswith("m") and k[1:].isdigit() for k in keys)
             self.observe_results(body["input"])
             if self.live:
                 result = automatic_response(body)
             else:
                 answer = dict(content="OK")
-                if self.arm == "brain" and self.displaced and not self.usage:
+                if self.arm == "brain" and self.displaced and self.rounds == [r for r in self.rounds if r.get("summary")]:
                     answer = call("search_memory", query="Ibis AND (ring OR release)")
                 result = completed(MODEL, answer)
             self.observe_response(result)
+            self.rounds[-1].update(
+                visible=[i["name"] for i in body["input"] if i["type"] == "function_call"],
+                cues=[m["content"][:80] for m in messages if m["content"].startswith("Earlier tool results:")],
+                emitted=[i["name"] for i in result["output"] if i["type"] == "function_call"],
+                summaries=sum(m["content"].startswith("Earlier conversation summary [") for m in messages))
             self.usage.append(result["usage"])
             self.tools.extend(i["name"] for i in result["output"] if i["type"] == "function_call")
             if result["status"] != "completed":
