@@ -34,7 +34,7 @@ internal sealed partial class SectionPlan
         ref RequestCost cost,
         ContextSections sections)
     {
-        messages = history;
+        messages = history.ToArray();
         policy = sections;
         current = Array.FindLastIndex(history, m => m.Role == ChatRole.User);
         stimulus = ReadStimulus();
@@ -133,6 +133,8 @@ internal sealed partial class SectionPlan
         if (result == messages)
             result = messages.ToArray();
         result[current] = input;
+        if (reference != null)
+            result = [.. result[..(current + 1)], reference, .. result[(current + 1)..]];
         return dialogue.Insert(result, current, prefix);
     }
 
@@ -152,8 +154,11 @@ internal sealed partial class SectionPlan
                 dialogue.DropOldest();
                 ReplaceInput(ref cost);
             }
-            else if (batches.Count > 1)
+            else if (batches.Count > 1 && (hard || !Local))
+            {
                 RemoveBatch(ref cost);
+                UpdateReference(ref cost);
+            }
             else
                 break;
         }
@@ -181,8 +186,6 @@ internal sealed partial class SectionPlan
         JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
         if (summary != null)
             result.Add(summary);
-        if (reference != null)
-            result.Add(reference);
         if (source["compacted"]?["memories"] is JsonArray { Count: > 0 } ids)
         {
             string[] keys = ids.Select(id => id!.GetValue<string>()).ToArray();

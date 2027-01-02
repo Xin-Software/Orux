@@ -4,11 +4,6 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
-    private const string Calls = """
-        SELECT json_group_array(json(body) ORDER BY rowid) FROM conversation_calls
-        WHERE run=b.run HAVING count(*)>0
-        """;
-
     private const string EligibleExchanges = """
         FROM dialogue_turns d
         JOIN brain_inbox b USING(event)
@@ -176,8 +171,8 @@ internal sealed partial class SqliteConversationStore
         string? route,
         long[] covered) =>
         db.Stream<RecentTurnsProjection>(
-            $"""
-            SELECT d.seq,d.event,b.message,b.reply,({Calls}) AS Calls
+            """
+            SELECT d.seq,d.event,b.message,b.reply
             FROM dialogue_turns d JOIN brain_inbox b USING(event)
             WHERE d.thread=@conversationId AND d.route IS @route AND b.state='handled'
             AND b.reply IS NOT NULL AND b.run IS NOT NULL AND instr(d.event,' ')=0

@@ -48,13 +48,12 @@ def tool_history(state):
             send(api, "next", "project", "What did you search for?")
             history = [m for m in requests[-1] if m["role"] != "system"]
             assert [m["role"] for m in history] == [
-                "user", "assistant", "tool", "assistant", "user"], history
-            invocation, = history[1]["tool_calls"]
+                "user", "assistant", "user"], history
+            invocation, = requests[1][-2]["tool_calls"]
             assert invocation["function"]["name"] == "search_memory"
             assert json.loads(invocation["function"]["arguments"]) == {"query": "Larch OR Larix"}
-            assert history[2]["tool_call_id"] == invocation["id"]
-            assert history[2]["content"] == requests[1][-1]["content"]
-            assert history[3]["content"] == "No matches"
+            assert requests[1][-1]["tool_call_id"] == invocation["id"]
+            assert history[1]["content"] == "No matches"
             send(api, "open", "project", "Open the first exchange")
             result = json.loads(json.loads(requests[-1][-1]["content"])["value"])
             assert "Larch OR Larix" in result["documents"][0]["content"]
@@ -85,13 +84,16 @@ def batch_history(state, capture):
                 send(api, event, "work", "Search")
             send(api, "last", "work", "Recap")
             history = requests[-1]
-            batches = [m["tool_calls"] for m in history if m.get("tool_calls")]
-            assert [len(batch) for batch in batches] == ([2, 2] if capture else [])
-            results = [m["tool_call_id"] for m in history if m["role"] == "tool"]
-            assert [c["id"] for batch in batches for c in batch] == results
-            assert len(set(results)) == len(results)
+            assert not any(m.get("tool_calls") or m["role"] == "tool" for m in history)
+            assert [m["content"] for m in history if m["role"] != "system"] == [
+                "Search", "OK", "Search", "OK", "Recap"]
+            for request in (requests[1], requests[3]):
+                calls = request[-3]["tool_calls"]
+                assert len(calls) == 2
+                assert [c["id"] for c in calls] == [m["tool_call_id"] for m in request[-2:]]
+                assert len({c["id"] for c in calls}) == 2
     with closing(sqlite3.connect(state / "orux.db")) as db:
-        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (len(results),)
+        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (4 if capture else 0,)
 
 
 def prefer(config, tokens):
@@ -150,7 +152,11 @@ def tool_recovery(state):
             send(api, "a", "project", "Search")
             assert any("m1/c1" in m.get("content", "") for m in requests[2])
             assert [m["tool_call_id"] for m in requests[2] if m["role"] == "tool"] == [
-                "second"]
+                "call_search_memory", "second"]
+            assert "m1/c1 no matches" in requests[2][-2]["content"]
+            assert requests[3][:len(requests[2])-1] == requests[2][:-1]
+            assert "m1/c2 no matches" in requests[3][-3]["content"]
+            assert "cards" in requests[2][-1]["content"]
             send(api, "b", "project", "Again")
             assert len(recovered) == 2 and recovered[0] == recovered[1]
             document, = recovered[0]["documents"]
@@ -207,7 +213,7 @@ def preferred_size(state):
             send(api, "a", "project", "Search")
             send(api, "b", "project", "Follow up")
             assert [m["role"] for m in requests[-1] if m["role"] != "system"] == [
-                "user", "assistant", "tool", "assistant", "user"]
+                "user", "assistant", "user"]
             send(api, "c", "project", "Continue")
             assert [m["content"] for m in requests[-1] if m["role"] != "system"] == [
                 "Follow up", "OK", "Continue"]
@@ -307,6 +313,9 @@ def exercise(state):
         return keys
 
     def chat(request):
+        if request["messages"][0]["content"].startswith("Summarise earlier exchanges"):
+            # Exercise ID fallback when the summary provider returns an empty reply.
+            return dict(role="assistant", content=" ")
         last = request["messages"][-1]
         if last["role"] == "tool":
             event = views[-1]

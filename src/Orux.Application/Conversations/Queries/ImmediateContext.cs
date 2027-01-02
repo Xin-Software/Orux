@@ -2,12 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace Orux.Application.Conversations.Queries;
 
-// Read the newest eligible exchanges first. Never split a tool result from its call.
+// Read the newest eligible exchanges first. Load tool evidence only on demand.
 internal sealed class ImmediateContext(string? route, int available)
 {
     private readonly List<JsonNode> recent = [];
     private int remaining = available;
-    private bool compact;
 
     internal static JsonObject Build(
         IEnumerable<RecentTurnsProjection> turns,
@@ -36,14 +35,6 @@ internal sealed class ImmediateContext(string? route, int available)
     {
         JsonObject view = View(turn);
         int cost = Size(view);
-        if (route == null && (compact || cost > remaining))
-        {
-            if (!compact)
-                remaining += Reduce();
-            compact = true;
-            ConversationCompaction.ReduceTools(view, false);
-            cost = Size(view);
-        }
         if (cost > remaining)
             return false;
         recent.Add(view);
@@ -72,20 +63,6 @@ internal sealed class ImmediateContext(string? route, int available)
 
     private static int Size(JsonNode turn) => Capacity.SerializedSize(turn.ToJsonString()) - 1;
 
-    private int Reduce()
-    {
-        int saved = 0;
-        bool latest = true;
-        foreach (JsonNode turn in recent)
-        {
-            int before = Size(turn);
-            if (ConversationCompaction.ReduceTools(turn, latest))
-                latest = false;
-            saved += before - Size(turn);
-        }
-        return saved;
-    }
-
     private static int Envelope(JsonObject dialogue)
     {
         JsonNode shell = dialogue.DeepClone();
@@ -104,8 +81,6 @@ internal sealed class ImmediateContext(string? route, int available)
         };
         if (route == null)
             view["memoryId"] = GraphMemory.Address(turn.Seq);
-        if (turn.Calls != null)
-            view["calls"] = JsonNode.Parse(turn.Calls);
         return view;
     }
 }

@@ -18,10 +18,8 @@ internal sealed partial class SectionPlan
     private void Rebuild()
     {
         dialogue = new();
-        HashSet<string> used = messages.SelectMany(m => m.Contents)
-            .OfType<FunctionCallContent>().Select(c => c.CallId).ToHashSet();
         foreach (JsonNode? turn in recent!)
-            dialogue.Add(turn!, used);
+            dialogue.Add(turn!);
     }
 
     internal async Task<RequestCost> CompactAsync(
@@ -32,15 +30,12 @@ internal sealed partial class SectionPlan
         ConversationState state = rolling.State;
         RestoreSummary(state.Summary, ref cost);
         int trigger = Math.Min(policy.PreferredTokens ?? rolling.Ceiling, rolling.Ceiling);
-        bool pressure = cost.Tokens > trigger || cost.Bytes > rolling.Bytes;
-        CompactLive(state, pressure, ref cost);
-        if (!pressure)
+        CompactLive(state, ref cost);
+        if (cost.Tokens <= trigger && cost.Bytes <= rolling.Bytes)
             return cost;
 
-        CompactHistory();
-        Rebuild();
-        ReplaceInput(ref cost);
-        int target = trigger / 2;
+        // Byte pressure also applies to models with an unknown token window.
+        int target = Math.Min(trigger, cost.Tokens) / 2;
         int cap = Math.Min(2048, target / 4);
         if (!state.HasSpareCall || target <= fixedTokens || dialogue.Count <= 1
             || cost.Tokens <= target)
@@ -84,30 +79,51 @@ internal sealed partial class SectionPlan
         ReplaceInput(ref cost);
     }
 
-    private void CompactLive(ConversationState state, bool pressure, ref RequestCost cost)
+    private ConversationState? active;
+
+    private void CompactLive(ConversationState state, ref RequestCost cost)
     {
         if (state.Calls == 0)
             return;
-        if (pressure)
-        {
-            while (batches.Count > 1)
-                RemoveBatch(ref cost);
-        }
-        int remaining = batches.Sum(batch => messages[batch.Start].Contents
-            .OfType<FunctionCallContent>().Count());
-        if (state.Calls <= remaining)
+        active = state;
+        int offset = UpdateReference(ref cost);
+        if (offset < 0)
             return;
-        reference = ConversationHistory.Reference(state.Active, state.Calls - remaining);
-        ReplaceInput(ref cost);
+        foreach (Range batch in batches.Take(batches.Count - 1))
+        {
+            bool recall = IsMemoryBatch(batch);
+            for (int i = batch.Start.Value + 1; i < batch.End.Value; i++)
+            {
+                ChatMessage prior = messages[i];
+                messages[i] = ToolReference.Replace(prior, state.Active, ref offset);
+                RequestCost old = RequestCost.Message(prior);
+                RequestCost next = RequestCost.Message(messages[i]);
+                int delta = next.Tokens - old.Tokens;
+                cost = new(cost.Bytes + next.Bytes - old.Bytes, cost.Tokens + delta);
+                if (recall)
+                    memory += delta;
+                else
+                    execution += delta;
+            }
+        }
     }
 
-    private void CompactHistory()
+    // Only checkpoint or hard-limit eviction needs a separate recovery range.
+    private int UpdateReference(ref RequestCost cost)
     {
-        bool keepLast = batches.Count == 0;
-        foreach (JsonNode? turn in recent!.Reverse())
-        {
-            if (ConversationCompaction.ReduceTools(turn!, keepLast))
-                keepLast = false;
-        }
+        if (active == null)
+            return 0;
+        int remaining = batches.Sum(batch => messages[batch.Start].Contents
+            .OfType<FunctionCallContent>().Count());
+        int offset = active.Calls - remaining;
+        if (offset <= 0)
+            return offset;
+        RequestCost old = reference == null ? default : RequestCost.Message(reference);
+        string range = ConversationCompaction.CallRange(active.Active, offset);
+        reference = new(ChatRole.Assistant, "Earlier tool results: " + range);
+        RequestCost next = RequestCost.Message(reference);
+        cost = new(cost.Bytes + next.Bytes - old.Bytes, cost.Tokens + next.Tokens - old.Tokens);
+        work += next.Tokens - old.Tokens;
+        return offset;
     }
 }
