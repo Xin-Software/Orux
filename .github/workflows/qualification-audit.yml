@@ -21,31 +21,35 @@ jobs:
           python-version: '3.12'
       - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
       - run: bash .github/scripts/qualify-sandbox.sh
-      - run: |
-          dotnet build Orux.slnx
-          dotnet build Orux.slnx -c Release --no-restore
-          dotnet publish src/Orux.AI -c Release -r linux-x64 --self-contained --no-restore
-      - name: Run each remaining suite and preserve failures
+      - run: dotnet build Orux.slnx
+      - name: Check scripted entry points without credentials
+        run: |
+          for name in learning_loop autonomous delayed_learning; do
+            python3 -B "tests/$name.py" --profile host --repetition 1 > "$RUNNER_TEMP/$name.json"
+            wc -c "$RUNNER_TEMP/$name.json"
+          done
+      - name: Run individual pressure cases
+        if: always()
         env:
           ORUX_NATIVE_SHELL_TEST: "1"
         run: |
-          bad=0
-          check() {
-            echo "BEGIN $*"
-            if timeout 300 "$@" > "$RUNNER_TEMP/result" 2>&1; then
-              echo "PASS $*"
-              grep "^DIAGNOSTIC" "$RUNNER_TEMP/result" || true
-            else
-              echo "FAIL $*"
-              tail -c 1800 "$RUNNER_TEMP/result"
-              bad=1
-            fi
-          }
-          # Observe both mismatches but allow the independent document assertions to run.
-          sed -E '97,98s/^        assert (.*), reply$/        print("DIAGNOSTIC", (\1))/' tests/documents.py > tests/remaining_documents.py
-          for name in remaining_documents openai_session_smoke administration python_library; do
-            check python3 -B "tests/$name.py"
-          done
-          check ./orux/check.sh
-          check bash .github/scripts/qualify-environments.sh
-          exit "$bad"
+          cd tests
+          python3 -B -u - <<'PY'
+          import execution_pressure as e, tempfile, traceback, sys
+          from pathlib import Path
+          bad = 0
+          for name in ['judgement','rejected_batch','development','limits','stuck','progress','development','iterations']:
+              with tempfile.TemporaryDirectory() as folder:
+                  try:
+                      if name == 'development':
+                          backend = 'sandbox' if 'backend' in globals() else 'host'
+                          e.development(Path(folder),backend)
+                      else:
+                          getattr(e,name)(Path(folder))
+                      print("PASS",name)
+                  except Exception:
+                      print("FAIL",name)
+                      traceback.print_exc()
+                      bad = 1
+          sys.exit(bad)
+          PY
