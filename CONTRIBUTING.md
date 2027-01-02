@@ -67,3 +67,30 @@ The runner uses fixtures and requires no paid inference credentials.
 Use `bash .github/scripts/qualify-environments.sh` to repeat only the environment checks.
 The release workflow also tests packaged servers, Windows and web clients.
 Publication requires all four areas to pass.
+
+## Graph and context qualification
+
+Full qualification runs the same five graph scenarios with scripted replies on Host and Sandbox.
+Use `python3 tests/graph_qualification.py --profile host` for a focused run.
+Use `python3 tests/context_cost.py` to check input growth with a fixed conversation.
+
+The context test uses Orux section estimates and captured message bytes.
+It checks stable prefixes, repeated reads, empty searches, pressure reduction and the next user turn.
+These estimates exclude provider-specific billing and discounts.
+Review the request changes before adjusting a budget.
+
+Use the **Graph qualification** workflow for paid evaluation.
+Each profile must pass its scripted checks before the workflow supplies credentials.
+The evaluator seeds eight synthetic exchanges without paid inference.
+Discovery must persist the dispatch rule.
+A fresh conversation must retrieve a locker code.
+The application check requires evidence from the learned rule and a correctly formatted label.
+A later conversation must apply a correction.
+Two connected turns must retrieve and combine two seals.
+The evaluator limits foreground tools to graph navigation and Discovery tools to recall and encoding.
+These tests measure graph behaviour. Use the separate execution checks for shell operations.
+
+Each profile records one result per scenario and request usage for each phase.
+The two seal turns have separate metrics.
+Any missing phase, missing usage, failed scenario or invalid report fails the run.
+Use repeated runs for comparisons of model quality.

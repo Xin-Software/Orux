@@ -115,7 +115,10 @@ def main(mode):
         checks.run("document recall", sys.executable, "-B", "tests/documents.py", "--recall",
                    needs=("Debug",))
         if host:
-            checks.suites(HOST, "Debug")
+            checks.suites(HOST + " context_cost", "Debug")
+            for profile in ("host", "sandbox"):
+                checks.run(f"graph-{profile}", sys.executable, "-B", "tests/graph_qualification.py",
+                           "--profile", profile, needs=("Debug",))
         checks.suites("openai_session_smoke", f"Orux.AI-{rid}")
         checks.suites("administration python_library", "Release")
         checks.run("orux", "./orux/check.sh")
