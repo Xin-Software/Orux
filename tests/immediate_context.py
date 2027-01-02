@@ -74,26 +74,41 @@ def batch_history(state, capture):
             other["id"] = "call_2"
             batch["tool_calls"].append(other)
             return batch
+        if last.get("tool_call_id") == "call_2":
+            follow = call("search_memory", query="Larch OR Birch")
+            follow["tool_calls"][0]["id"] = "follow"
+            return follow
         return dict(role="assistant", content="OK")
 
     with provider(state, chat=chat) as (config, requests):
         config["ORUX_CAPTURE_EVIDENCE"] = str(capture).lower()
         with host(state, True, configuration=config) as api:
             api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            send(api, "seed", "work", "Larch grows here")
             for event in ("a", "b"):
                 send(api, event, "work", "Search")
             send(api, "last", "work", "Recap")
             history = requests[-1]
             assert not any(m.get("tool_calls") or m["role"] == "tool" for m in history)
             assert [m["content"] for m in history if m["role"] != "system"] == [
-                "Search", "OK", "Search", "OK", "Recap"]
-            for request in (requests[1], requests[3]):
+                "Larch grows here", "OK", "Search", "OK", "Search", "OK", "Recap"]
+            for i, number in ((2, 2), (5, 3)):
+                request = requests[i]
                 calls = request[-3]["tool_calls"]
                 assert len(calls) == 2
                 assert [c["id"] for c in calls] == [m["tool_call_id"] for m in request[-2:]]
                 assert len({c["id"] for c in calls}) == 2
+                assert all("cards" in result["content"] for result in request[-2:])
+                later = requests[i+1]
+                assert later[:len(request)-2] == request[:-2]
+                assert "cards" in later[-1]["content"]
+                if capture:
+                    assert f"m{number}/c1 m1" in later[-4]["content"], later[-4]
+                    assert f"m{number}/c2 no matches" in later[-3]["content"], later[-3]
+                else:
+                    assert later[-4:-2] == request[-2:]
     with closing(sqlite3.connect(state / "orux.db")) as db:
-        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (4 if capture else 0,)
+        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (6 if capture else 0,)
 
 
 def prefer(config, tokens):
