@@ -1,0 +1,14 @@
+name: Luna Host qualification
+on:
+  push:
+    branches: [audit/luna-host-6af787c]
+permissions:
+  contents: read
+jobs:
+  luna:
+    uses: ./.github/workflows/luna.yml
+    with:
+      model: gpt-6-luna
+      include_sandbox: false
+    secrets:
+      ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}

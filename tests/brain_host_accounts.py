@@ -43,7 +43,7 @@ python3 -c 'import orux; print(orux.request("work"))'
             expired = 'test ! -S "$(cat endpoint)" && echo closed'
             assert scenario.execute(api, "closed", expired) == "closed"
             scenario.commands["cancel"] = "touch /tmp/started; sleep 4; touch /tmp/unexpected"
-            api("brain/send", conversationId="data", eventId="cancel", text="Cancel execution")
+            api("brain/send", conversationId="data", eventId="cancel", text="Please cancel")
             for _ in range(200):
                 if Path("/tmp/started").exists():
                     break
