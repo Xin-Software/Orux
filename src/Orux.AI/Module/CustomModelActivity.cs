@@ -161,10 +161,12 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     {
         WorkflowRow row = Row(c);
         JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
-        JsonElement combined = ContextMessages.Append(prior, messages);
+        ChatMessage[] added = messages.ToArray();
+        JsonElement combined = ContextMessages.Append(prior, added);
         WorkflowValues.WorkingContext(c, row.Id, CustomContext.Fit(c, prior, combined));
+        if (added is [{ Contents: [FunctionResultContent result] }])
+            ContextOrigins.RecordTool(c, CurrentCall(c), result);
     }
-
 }
 
 /// <summary>Runs a custom model inference turn.</summary>

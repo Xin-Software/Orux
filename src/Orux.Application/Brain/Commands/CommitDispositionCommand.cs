@@ -30,12 +30,12 @@ internal sealed class CommitDispositionHandler(
             disposition.Wake,
             pending.EventId);
         BrainConfig config = brainStore.RequireBrain();
-        conversation.Settle(pending, run, disposition, config.Settings.HistoryLimit);
+        conversation.Settle(pending, run, disposition);
         if (!authorityReader.ProcedureCommitted(run.RunId))
             Journal.ApplyCommitments(pending, disposition);
         if (disposition.State == "deferred")
             allowance.CheckOperatingLease(run.RunId);
-        discoveryQueue.OfferExperience(pending, disposition, config.Settings);
+        discoveryQueue.OfferExperience(pending, disposition);
         brainStore.ClearDecision(run.RunId);
         if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
             brainStore.Save(config with { Failures = 0 });

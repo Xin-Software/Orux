@@ -109,9 +109,9 @@ function field(
 }
 function sectionFields(panel, manager, changed, inspect) {
   const area = el("details");
-  area.append(el("summary", "Input sections"));
+  area.append(el("summary", "Context size"));
   panel.append(area);
-  field(area, "Use section preferences", !!manager.sections, enabled => {
+  field(area, "Use context size preferences", !!manager.sections, enabled => {
     if (enabled) manager.sections = {};
     else delete manager.sections;
     changed();
@@ -135,17 +135,7 @@ function sectionFields(panel, manager, changed, inspect) {
       inspect();
     }, {type: "number", min: 1, max});
   }
-  const shares = {conversation: 20, memory: 15, work: 20, execution: 45};
-  area.append(el("p", "Blank shares inherit the model policy. Set all four to total 100%."));
-  for (const key of Object.keys(shares)) {
-    field(area, key + " share (%)", policy.shares?.[key], value => {
-      if (value === "") {
-        if (policy.shares) delete policy.shares[key];
-        if (!Object.keys(policy.shares || {}).length) delete policy.shares;
-      } else (policy.shares ??= {})[key] = value;
-      changed();
-    }, {type: "number", min: 0, max: 100});
-  }
+
 }
 export function schemaFields(parent, node, redraw, fixedObject = false) {
   const area = el("div", null, { class: "schema-fields" });

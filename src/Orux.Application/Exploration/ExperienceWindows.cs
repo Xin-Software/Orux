@@ -7,12 +7,6 @@ internal static class ExperienceWindows
 
     internal const int Frequency = 8;
 
-    internal static bool Compact =>
-        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_MEMORY") == "compact";
-
-    internal static string? IndexPolicy =>
-        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_INDEX");
-
     internal static object View(
         string item,
         string origin,

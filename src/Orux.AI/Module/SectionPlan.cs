@@ -11,38 +11,18 @@ internal sealed class SectionPlan
     private static readonly HashSet<string> MemoryTools =
         ["recall", "investigate", "explore", "search_memory", "read_memory", "memory_tree"];
 
-    private sealed record Candidate(int Tokens, Action Release, bool Protected = false);
-
-    private sealed class Group(string name, int share)
-    {
-        internal string Name => name;
-        internal int Share => share;
-        internal int Tokens { get; set; }
-        internal Queue<Candidate> Items { get; } = new();
-
-        internal void Add(int tokens, Action release, bool protect = false)
-        {
-            Tokens += tokens;
-            Items.Enqueue(new(tokens, release, protect));
-        }
-
-        internal bool Eligible(bool hard) =>
-            Items.TryPeek(out Candidate? next) && (hard || !next.Protected);
-    }
-
     private readonly ChatMessage[] messages;
     private readonly ContextSections policy;
-    private readonly Group conversation;
-    private readonly Group memory;
-    private readonly Group work;
-    private readonly Group execution;
-    private readonly Group[] groups;
+    private readonly Queue<Range> batches = new();
+    private JsonArray? recent;
+    private int execution;
+    private int work;
     private readonly List<Range> omitted = [];
     private readonly Dictionary<string, int> before;
     private readonly int fixedTokens;
     private readonly int current;
     private readonly JsonObject? stimulus;
-    private int memoryBatches;
+    private int memory;
     private int omittedRecall;
     private readonly ConversationHistory dialogue = new();
     private ChatMessage[] prefix = [];
@@ -56,18 +36,12 @@ internal sealed class SectionPlan
     {
         messages = history;
         policy = sections;
-        SectionShares shares = sections.Shares!;
-        conversation = new("conversation", shares.Conversation);
-        memory = new("memory", shares.Memory);
-        work = new("work", shares.Work);
-        execution = new("execution", shares.Execution);
-        groups = [execution, memory, work, conversation];
         current = Array.FindLastIndex(history, m => m.Role == ChatRole.User);
         stimulus = ReadStimulus();
         IndexFields(ref cost);
         IndexBatches();
-        fixedTokens = cost.Tokens - groups.Sum(g => g.Tokens);
         before = Counts();
+        fixedTokens = cost.Tokens - before.Values.Sum();
     }
 
     internal int ProjectedCount => messages.Length + dialogue.MessageCount + prefix.Length;
@@ -97,31 +71,20 @@ internal sealed class SectionPlan
     {
         if (current < 0)
             return;
-        work.Tokens = RequestCost.Message(messages[current]).Tokens;
+        work = RequestCost.Message(messages[current]).Tokens;
         if (stimulus == null)
             return;
         input = new(ChatRole.User, stimulus["message"]!.GetValue<string>());
         JsonObject source = stimulus["experience"] as JsonObject ?? stimulus;
         if (source["recent"] is JsonArray recent && recent.All(IsExchange))
-            IndexHistory(source, recent);
-        ReplaceInput(ref cost);
-    }
-
-    private void IndexHistory(JsonObject source, JsonArray recent)
-    {
-        foreach (JsonNode? node in recent)
         {
-            JsonNode turn = node!;
-            RequestCost pair = dialogue.Add(turn);
-            conversation.Add(
-                pair.Tokens,
-                () =>
-                {
-                    ConversationCompaction.PreserveAddress(source, turn);
-                    dialogue.DropOldest(pair);
-                },
-                dialogue.Count == recent.Count);
+            this.recent = recent;
+            HashSet<string> used = messages.SelectMany(m => m.Contents)
+                .OfType<FunctionCallContent>().Select(c => c.CallId).ToHashSet();
+            foreach (JsonNode? turn in recent)
+                dialogue.Add(turn!, used);
         }
+        ReplaceInput(ref cost);
     }
 
     private static bool IsExchange(JsonNode? node) =>
@@ -130,33 +93,30 @@ internal sealed class SectionPlan
 
     private void IndexBatches()
     {
-        execution.Tokens = messages.Skip(current + 1)
+        execution = messages.Skip(current + 1)
             .Where(m => m.Role != ChatRole.System).Sum(m => RequestCost.Message(m).Tokens);
-        Range[] batches = RequestCost.Exchanges(messages, includeLatest: true).ToArray();
-        foreach (Range batch in batches)
+        foreach (Range batch in RequestCost.Exchanges(messages, includeLatest: true))
         {
+            batches.Enqueue(batch);
+            if (!IsMemoryBatch(batch))
+                continue;
             int tokens = messages[batch].Sum(m => RequestCost.Message(m).Tokens);
-            Group owner = messages[batch.Start].Contents.OfType<FunctionCallContent>()
-                .All(c => MemoryTools.Contains(c.Name)) ? memory : execution;
-            if (owner == memory)
-            {
-                memoryBatches += tokens;
-                memory.Tokens += tokens;
-                execution.Tokens -= tokens;
-            }
-            if (!batch.Equals(batches[^1]))
-                owner.Items.Enqueue(new(tokens, () => ReleaseBatch(owner, batch)));
+            memory += tokens;
+            execution -= tokens;
         }
     }
 
-    private void ReleaseBatch(Group owner, Range batch)
-    {
-        omitted.Add(batch);
-        if (owner == memory)
-            omittedRecall++;
-    }
+    private bool IsMemoryBatch(Range batch) => messages[batch.Start].Contents
+        .OfType<FunctionCallContent>().All(c => MemoryTools.Contains(c.Name));
 
-    private Dictionary<string, int> Counts() => groups.ToDictionary(g => g.Name, g => g.Tokens);
+    // These measurements describe the request. They do not control eviction.
+    private Dictionary<string, int> Counts() => new()
+    {
+        ["conversation"] = dialogue.Cost.Tokens,
+        ["work"] = work,
+        ["memory"] = memory,
+        ["execution"] = execution,
+    };
 
     internal SectionReport Report() => new(
         policy.PreferredTokens,
@@ -165,27 +125,26 @@ internal sealed class SectionPlan
         before,
         Counts(),
         omitted.Count,
-        new(dialogue.Start, dialogue.Count - dialogue.Start, omittedRecall, []));
-
-    private Group? Select(bool hard, int capacity) =>
-        groups.Where(g => g.Eligible(hard))
-            .Where(
-                g => hard || g != conversation
-                    || (long)g.Tokens * 100 > (long)capacity * g.Share)
-            .MaxBy(g => (long)g.Tokens * 100 - (long)capacity * g.Share);
+        new(dialogue.Start, dialogue.Count, omittedRecall, []));
 
     internal ChatMessage[] Render(int bytes, int ceiling, ref RequestCost cost)
     {
         limit = ceiling;
         int target = Math.Min(policy.PreferredTokens ?? ceiling, ceiling);
-        int capacity = Math.Max(0, target - fixedTokens);
         while (cost.Tokens > target || cost.Bytes > bytes)
         {
             bool hard = cost.Tokens > ceiling || cost.Bytes > bytes;
-            Group? selected = Select(false, capacity) ?? (hard ? Select(true, capacity) : null);
-            if (selected == null)
+            if (dialogue.Count > 1 || (dialogue.Count == 1 && hard && batches.Count <= 1))
+            {
+                JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
+                ConversationCompaction.PreserveAddress(source, recent![dialogue.Start]!);
+                dialogue.DropOldest();
+                ReplaceInput(ref cost);
+            }
+            else if (batches.Count > 1)
+                RemoveBatch(ref cost);
+            else
                 break;
-            Release(selected, ref cost);
         }
         ChatMessage[] result = omitted.Count == 0 ? messages : RequestCost.Omit(messages, omitted);
         if (input == null)
@@ -194,22 +153,6 @@ internal sealed class SectionPlan
             result = messages.ToArray();
         result[current] = input;
         return dialogue.Insert(result, current, prefix);
-    }
-
-    private void Release(Group selected, ref RequestCost cost)
-    {
-        Candidate item = selected.Items.Dequeue();
-        int count = omitted.Count;
-        item.Release();
-        selected.Tokens -= item.Tokens;
-        if (omitted.Count > count)
-        {
-            if (selected == memory)
-                memoryBatches -= item.Tokens;
-            RemoveBatch(ref cost);
-        }
-        else
-            ReplaceInput(ref cost);
     }
 
     private RequestCost? lastInput;
@@ -225,7 +168,7 @@ internal sealed class SectionPlan
         cost = new(
             cost.Bytes - previous.Bytes + next.Bytes,
             cost.Tokens - previous.Tokens + next.Tokens);
-        work.Tokens = next.Tokens - conversation.Tokens - memory.Tokens + memoryBatches;
+        work = next.Tokens - dialogue.Cost.Tokens;
     }
 
     private ChatMessage[] RecoveryMessages()
@@ -258,10 +201,19 @@ internal sealed class SectionPlan
 
     private void RemoveBatch(ref RequestCost cost)
     {
-        foreach (ChatMessage message in messages[omitted[^1]])
+        Range batch = batches.Dequeue();
+        omitted.Add(batch);
+        bool recall = IsMemoryBatch(batch);
+        if (recall)
+            omittedRecall++;
+        foreach (ChatMessage message in messages[batch])
         {
             RequestCost part = RequestCost.Message(message);
             cost = new(cost.Bytes - part.Bytes, cost.Tokens - part.Tokens);
+            if (recall)
+                memory -= part.Tokens;
+            else
+                execution -= part.Tokens;
         }
     }
 }

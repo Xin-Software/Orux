@@ -1360,7 +1360,7 @@
           },
           "sections": {
             "type": "object",
-            "description": "Set one preferred size. Section shares must total 100 with defaults applied.",
+            "description": "Set one preferred input size.",
             "properties": {
               "preferredTokens": {
                 "type": "integer",
@@ -1371,36 +1371,6 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
-              },
-              "shares": {
-                "type": "object",
-                "properties": {
-                  "conversation": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100,
-                    "default": 20
-                  },
-                  "memory": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100,
-                    "default": 15
-                  },
-                  "work": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100,
-                    "default": 20
-                  },
-                  "execution": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 100,
-                    "default": 45
-                  }
-                },
-                "additionalProperties": false
               }
             },
             "additionalProperties": false,

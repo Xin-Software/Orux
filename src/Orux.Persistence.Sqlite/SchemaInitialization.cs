@@ -115,6 +115,7 @@ internal sealed partial class SchemaInitialization(
         InitializeReferences();
         InitializeMemoryGraph();
         InitializeGraph();
+        InitializePageRanges();
         InitializeExchangeEvidence();
         InitializeWorkflows();
         InitializeUsage();

@@ -54,7 +54,7 @@ public sealed class BrainStimulus
                 matches = Documents.GraphDocuments(matches, settings.RecallLimit, mode);
             Candidate[] candidates =
                 indexReader.RankedEvidence(query, matches, settings.RecallLimit);
-            if (dialogue && settings.HistoryLimit > 0 && !ExperienceWindows.Compact)
+            if (dialogue && settings.HistoryLimit > 0)
                 candidates =
                 [
                     .. candidates,
@@ -64,11 +64,7 @@ public sealed class BrainStimulus
                 candidates,
                 settings.RecallLimit,
                 evidenceOrder);
-            Candidate[] delivered = selected;
-            if (retrieve && DiscoveryEvents.Preview && BrainInbox.IsOperatorEvent(item.EventId))
-                delivered = selected.Where(c => c.Content is not StoredDocument doc
-                    || doc.Id == query).ToArray();
-            BrainEvidence[] sources = delivered.Select(c => c.Source).ToArray();
+            BrainEvidence[] sources = selected.Select(c => c.Source).ToArray();
             object? other = consult
                 == null ? null : queries.Get<ContextHistoryQuery, HistoryPage>(
                     new ContextHistoryQuery(
@@ -89,7 +85,7 @@ public sealed class BrainStimulus
             new RecallStimulusCommand(item, retain)).Require();
             learningReads.RecordLearningReads(
                 item,
-                delivered.Select(c => c.Content).OfType<StoredDocument>());
+                selected.Select(c => c.Content).OfType<StoredDocument>());
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
     }

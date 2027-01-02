@@ -9,24 +9,20 @@ internal sealed class MemoryNavigation(
     string run,
     long ceiling)
 {
-    private readonly List<GraphMemory> delivered = [];
     private readonly Dictionary<string, long> seen = graph.Reads(run);
 
-    internal string Execute(GraphOperationCommand command, JsonElement input, int limit)
+    internal string Execute(GraphOperationCommand command, JsonElement input)
     {
+        if (command.Method == "read_memory")
+            return Read(input, command);
         object result = command.Method switch
         {
             "directory" => Directory(input),
-            "search_memory" => Search(input, command.Operation, Math.Min(limit, 3)),
+            "search_memory" => Search(input, command.Operation, 3),
             "memory_tree" => Tree(input, command.Operation),
-            "read_memory" => Read(input, command.Operation),
             _ => throw new ApiError(422, "invalid_memory"),
         };
-        string text = JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
-        string digest = RecallTracking.RecallDigest(text);
-        foreach (GraphMemory node in delivered)
-            graph.Track(run, command.Operation, digest, node);
-        return text;
+        return JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
     }
 
     private bool Directory(JsonElement input)
@@ -108,7 +104,7 @@ internal sealed class MemoryNavigation(
         };
     }
 
-    private object Read(JsonElement input, string operation)
+    private string Read(JsonElement input, GraphOperationCommand command)
     {
         if (!input.TryGetProperty("ids", out JsonElement ids)
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
@@ -132,19 +128,14 @@ internal sealed class MemoryNavigation(
             Document,
             MemoryPages.Budget,
             previous);
-        foreach (GraphMemory node in result.Complete(fresh, cursor))
-        {
-            graph.Read(run, node);
-            delivered.Add(node);
-        }
         foreach (JsonObject document in result.Documents)
         {
             graph.Expose(run, document["id"]!.GetValue<string>());
             foreach (JsonNode? link in document["links"]!.AsArray())
                 graph.Expose(run, link!["id"]!.GetValue<string>());
         }
-        graph.Access(run, operation, "read_memory", fresh.Count);
-        return result;
+        graph.Access(run, command.Operation, "read_memory", fresh.Count);
+        return result.Track(graph, command, fresh, cursor);
     }
 
     private GraphMemory Resolve(JsonElement key)

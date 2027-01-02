@@ -31,9 +31,8 @@ You can continue to use existing sessions independently.
 3. Enter the agent’s identity and instructions. Describe its role and responsibilities.
 4. Select a model that supports tool calls. Enter the provider ID if you use a specific connection.
 5. Review **Learn in the background**. The default allows up to 24 additional model requests per hour. Provider charges can apply.
-6. If necessary, change the history and recall limits under **Advanced memory settings**.
-7. Review the [execution profile](environments.md#brain-execution-profiles), account, directory, tools and network access.
-8. Select **Set up brain**.
+6. Review the [execution profile](environments.md#brain-execution-profiles), account, directory, tools and network access.
+7. Select **Set up brain**.
 
 ![An operator configures Atlas with background learning enabled.](images/brain-setup.png)
 
@@ -49,8 +48,7 @@ To change the selection, open **Workflow and recovery**.
 Select another profile and then **Apply profile**.
 [Edit the brain](brain.md) to change its instructions and tool bindings.
 The model receives complete exchanges from the current conversation while space permits.
-Set **Conversation history** to **Off** to disable automatic history and graph access.
-Set **Results per memory search** to zero to disable graph access while keeping local dialogue.
+Orux records eligible exchanges automatically. Memory searches return up to three results per page.
 
 ### Check recall across conversations
 

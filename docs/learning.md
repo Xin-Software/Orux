@@ -37,7 +37,6 @@ Contrary interpretations can coexist.
 
 Orientation can show up to four discovery IDs, revisions and scopes.
 It checks current links from learned conclusions before limiting the list of unresolved discoveries.
-The recall limit also applies.
 Use recall to search older discoveries.
 
 A discovery cites the current event when you omit `sources` or supply an empty list.

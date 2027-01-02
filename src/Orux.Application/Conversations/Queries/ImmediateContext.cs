@@ -1,84 +1,75 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Orux.Application.Conversations.Queries;
 
-// Reconstruct committed exchanges after each activation, including after a restart.
-internal sealed class ImmediateContext(IConversationReader reader)
+// Read the newest eligible exchanges first. Never split a tool result from its call.
+internal static class ImmediateContext
 {
-    internal object Build(BrainReceipt item, int bytes)
+    internal static JsonObject Build(
+        IEnumerable<RecentTurnsProjection> turns,
+        string? route,
+        int bytes)
     {
-        List<Experience> turns = [];
-        List<JsonNode> recent = [];
-        foreach (Experience turn in NewestFirst(item.ConversationId))
+        var recent = new List<JsonNode>();
+        var earlier = new List<JsonNode>();
+        var dialogue = new JsonObject();
+        int overhead = Envelope(dialogue);
+        foreach (RecentTurnsProjection turn in turns)
         {
-            turns.Add(turn);
-            if (bytes < 0)
+            if (earlier.Count == 0)
             {
-                if (turns.Count - recent.Count >= ConversationCompaction.AddressLimit)
-                    break;
-                continue;
+                JsonObject view = View(turn, route);
+                int cost = Capacity.SerializedSize(view.ToJsonString()) - 1;
+                if (cost + overhead <= bytes)
+                {
+                    recent.Add(view);
+                    bytes -= cost;
+                    continue;
+                }
             }
-            JsonNode view = View(turn);
-            // Replace the two JSON string delimiters with one array separator.
-            bytes -= Capacity.SerializedSize(view.ToJsonString()) - 1;
-            if (bytes >= 0)
-                recent.Add(view);
+            if (route != null)
+                break;
+            earlier.Add(new JsonObject { ["memoryId"] = GraphMemory.Address(turn.Seq) });
+            if (earlier.Count == ConversationCompaction.AddressLimit)
+                break;
         }
-        turns.Reverse();
+        earlier.Reverse();
+        foreach (JsonNode turn in earlier)
+            ConversationCompaction.PreserveAddress(dialogue, turn);
+        // The recovery directory also consumes workflow storage.
+        while (recent.Count > 0 && bytes < Envelope(dialogue))
+        {
+            JsonNode oldest = recent[^1];
+            recent.RemoveAt(recent.Count - 1);
+            bytes += Capacity.SerializedSize(oldest.ToJsonString()) - 1;
+            ConversationCompaction.PreserveAddress(dialogue, oldest);
+        }
         recent.Reverse();
-        int displaced = turns.Count - recent.Count;
-        JsonObject dialogue = Node(new
-        {
-            immediate = true,
-            transition = Transition(turns, item.EventId),
-        });
         dialogue["recent"] = new JsonArray([.. recent]);
-        for (int i = 0; i < displaced; i++)
-            ConversationCompaction.PreserveAddress(dialogue, View(turns[i]));
-        if (displaced == ConversationCompaction.AddressLimit)
-        {
-            int earlier = reader.CountEarlierExchanges(item.ConversationId, turns[0].Sequence);
-            dialogue["compacted"]!["count"] = displaced + earlier;
-        }
         return dialogue;
     }
 
-    private IEnumerable<Experience> NewestFirst(string thread)
+    private static int Envelope(JsonObject dialogue)
     {
-        const int pageSize = 16;
-        long last = long.MaxValue;
-        while (last > 0)
+        var shell = new JsonObject { ["recent"] = new JsonArray() };
+        if (dialogue["compacted"] != null)
+            shell["compacted"] = dialogue["compacted"]!.DeepClone();
+        var wrapper = new JsonObject { ["experience"] = shell };
+        return Capacity.SerializedSize(wrapper.ToJsonString());
+    }
+
+    private static JsonObject View(RecentTurnsProjection turn, string? route)
+    {
+        var view = new JsonObject
         {
-            List<ExperienceProjection> page = reader.ExperiencePage(thread, 1, last, pageSize);
-            for (int i = page.Count - 1; i >= 0; i--)
-                yield return ExperienceHandler.Project(page[i]);
-            if (page.Count < pageSize)
-                yield break;
-            last = page[0].Seq - 1;
-        }
+            ["eventId"] = turn.Event,
+            ["message"] = turn.Message,
+            ["reply"] = turn.Reply,
+        };
+        if (route == null)
+            view["memoryId"] = GraphMemory.Address(turn.Seq);
+        if (turn.Calls != null)
+            view["calls"] = JsonNode.Parse(turn.Calls);
+        return view;
     }
-
-    // A transition describes the conversation. It does not invalidate earlier evidence.
-    private object? Transition(List<Experience> turns, string current)
-    {
-        string[] events = [.. turns.Select(t => t.EventId), current];
-        List<ContextMarker> timeline = reader.ContextTimeline(events);
-        if (timeline.Count != events.Length)
-            throw new InvalidOperationException("incomplete_context_timeline");
-        ContextBoundary boundary = ContextBoundary.Latest(timeline);
-        return boundary.Reason == null ? null
-            : new { boundary.Reason, eventId = events[boundary.Start] };
-    }
-
-    private static JsonObject Node(object value) =>
-        JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web)!.AsObject();
-
-    private static JsonNode View(Experience turn) => Node(new
-    {
-        memoryId = GraphMemory.Address(turn.Sequence),
-        turn.EventId,
-        turn.Message,
-        turn.Reply,
-    });
 }

@@ -51,16 +51,28 @@ internal sealed record MemoryPages(
         return result;
     }
 
-    // A continuation page alone cannot grant a full revision read or an edit receipt.
-    internal IEnumerable<GraphMemory> Complete(IReadOnlyList<GraphMemory> nodes, string? cursor)
+    internal IEnumerable<MemoryRange> Ranges(IReadOnlyList<GraphMemory> nodes, string? cursor)
     {
-        if (cursor != null)
-            yield break;
+        int start = Start(nodes, cursor);
         for (int i = 0; i < nodes.Count; i++)
         {
-            if (Documents[i]["nextCursor"] == null)
-                yield return nodes[i];
+            GraphMemory node = nodes[i];
+            int end = start + Documents[i]["content"]!.GetValue<string>().Length;
+            yield return new(node.Id, node.Revision, start, end, node.Body.Content.Length);
         }
+    }
+
+    internal string Track(
+        IGraphStore graph,
+        GraphOperationCommand command,
+        IReadOnlyList<GraphMemory> nodes,
+        string? cursor)
+    {
+        string text = JsonSerializer.Serialize(this, JsonSerializerOptions.Web);
+        string digest = RecallTracking.RecallDigest(text);
+        foreach (MemoryRange page in Ranges(nodes, cursor))
+            graph.Track(command.Run, command.Operation, digest, page);
+        return text;
     }
 
     private static int ContentSize(GraphMemory node, int budget) =>

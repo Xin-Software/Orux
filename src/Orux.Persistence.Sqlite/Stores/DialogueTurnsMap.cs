@@ -1,8 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
+[LedgerTable("ConversationCalls")]
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
+    private const string Calls = """
+        SELECT json_group_array(json(body) ORDER BY rowid) FROM conversation_calls
+        WHERE run=b.run HAVING count(*)>0
+        """;
+
     private const string EligibleExchanges = """
         FROM dialogue_turns d
         JOIN brain_inbox b USING(event)
@@ -14,55 +20,39 @@ internal sealed partial class SqliteConversationStore
             m.revision>1)
         """;
 
-    public int CountEarlierExchanges(string thread, long before) =>
-        db.Scalar<int>(
-            "SELECT count(*) " + EligibleExchanges,
-            new { thread, first = 1, last = before - 1 });
+    public string? ToolActions(long sequence) => db.Scalar<string>(
+        """
+        SELECT json_group_array(json_remove(c.body,'$.result') ORDER BY c.rowid)
+        FROM dialogue_turns d JOIN brain_inbox b USING(event)
+        JOIN conversation_calls c ON c.run=b.run
+        WHERE d.seq=@sequence HAVING count(*)>0
+        """,
+        new { sequence });
 
-    public List<ContextMarker> ContextTimeline(string[] events) =>
-        db.Query<ContextMarker>(
+    public void RecordCall(string run, string visit, int round, int position, string body) =>
+        db.Execute(
             """
-            SELECT unixepoch(b.created) AS Received,
-                (SELECT focus FROM focus_episodes WHERE event=b.event LIMIT 1) AS Focus,
-                t.task AS TaskId, coalesce(json_extract(t.record,'$.state'),'') AS State
-            FROM json_each(@ids) j JOIN brain_inbox b ON b.event=j.value
-            LEFT JOIN task_updates t ON t.seq=(
-                SELECT max(u.seq) FROM task_updates u WHERE u.event=b.event AND u.run=b.run)
-            ORDER BY j.key
+            INSERT OR IGNORE INTO conversation_calls(run,visit,round,position,body)
+            SELECT @run,@visit,@round,@position,@body FROM brain_inbox
+            WHERE run=@run AND state='running' AND instr(event,' ')=0
             """,
-            new { ids = System.Text.Json.JsonSerializer.Serialize(events) }).ToList();
+            new { run, visit, round, position, body });
 
     public List<ExperienceProjection> ExperiencePage(
         string? thread,
         long first,
         long last,
-        int limit,
-        bool compact = false,
-        string? terms = null,
-        bool earliest = false) =>
+        int limit) =>
         db.Query<ExperienceProjection>(
             $"""
             WITH page AS (
                 SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply
                 {EligibleExchanges}
-                AND (@terms IS NULL OR d.seq IN (
-                    SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
-                    AND @earliest=0 ORDER BY rank LIMIT 256)
-                    OR (@earliest=1 AND d.seq IN (
-                        SELECT rowid FROM dialogue_search WHERE dialogue_search MATCH @terms
-                        ORDER BY rowid LIMIT 256)))
-                AND (@compact=0 OR d.seq NOT IN (
-                    SELECT j.value FROM discovery_items i
-                    JOIN json_each(CASE WHEN i.reference GLOB 'window:*'
-                        THEN substr(i.reference,8) ELSE '[]' END) j
-                    WHERE i.reason='experience' AND i.state='done'
-                        AND i.reference GLOB 'window:*'
-                    ORDER BY j.value DESC LIMIT -1 OFFSET 24))
                 ORDER BY d.seq DESC LIMIT @limit
             )
             SELECT p.*,e.Tools FROM page p JOIN exchange_evidence e USING(seq) ORDER BY p.seq
             """,
-            new { thread, first, last, limit, compact, terms, earliest });
+            new { thread, first, last, limit });
 
     public List<ActivateDialogueProjection> ActivateDialogue(
         string thread,
@@ -186,17 +176,14 @@ internal sealed partial class SqliteConversationStore
         string? route,
         int limit) =>
         db.Stream<RecentTurnsProjection>(
-            """
-            WITH recent AS (
-                SELECT * FROM dialogue_turns WHERE thread=@conversationId AND route IS @route
-                ORDER BY seq DESC LIMIT @limit
-            )
-            SELECT d.event,b.message,b.reply FROM recent d
-            JOIN brain_inbox b USING(event)
+            $"""
+            SELECT d.seq,d.event,b.message,b.reply,({Calls}) AS Calls
+            FROM dialogue_turns d JOIN brain_inbox b USING(event)
             WHERE d.thread=@conversationId AND d.route IS @route AND b.state='handled'
+            AND b.reply IS NOT NULL AND b.run IS NOT NULL AND instr(d.event,' ')=0
             AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
             AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
-                m.revision>1) ORDER BY d.seq DESC
+                m.revision>1) ORDER BY d.seq DESC LIMIT @limit
             """,
             new { conversationId, route, limit });
 

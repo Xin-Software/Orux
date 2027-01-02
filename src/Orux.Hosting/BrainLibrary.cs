@@ -36,24 +36,18 @@ internal sealed class BrainLibrary(
             "instructions",
             "model",
             "provider",
-            "historyLimit",
-            "recallLimit",
             "profile",
             "discovery",
             "template");
         string profile = Fields.Text(data, "profile", 16) ?? "none";
         profiles.RequireProfile(profile);
-        long history = Fields.Number(data, "historyLimit", 6);
-        long recall = Fields.Number(data, "recallLimit", 3);
-        if (history > int.MaxValue || recall > 8)
-            throw new ApiError(422, "invalid_brain_limits");
         var settings = new BrainSettings(
             BrainFields.Required(data, "identity", 96),
             BrainFields.Required(data, "instructions", 2048),
             BrainFields.Required(data, "model", 256),
             Fields.Text(data, "provider", 128),
-            (int)history,
-            (int)recall);
+            6,
+            3);
         catalog.Secrets.Reject(data.GetRawText());
         const string id = "orux-brain";
         foreach (string? field in new[]

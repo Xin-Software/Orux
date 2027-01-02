@@ -4,6 +4,9 @@ internal sealed partial class SchemaInitialization
 {
     private void InitializeGraph() => writer.Execute(
         """
+        CREATE TABLE IF NOT EXISTS conversation_calls(
+            run TEXT REFERENCES runs(id),visit TEXT,round INTEGER,position INTEGER,
+            body TEXT NOT NULL, PRIMARY KEY(run,visit,round,position));
         CREATE TABLE IF NOT EXISTS graph_nodes(
             id TEXT PRIMARY KEY, revision INTEGER NOT NULL, created INTEGER NOT NULL,
             redirect TEXT REFERENCES graph_nodes(id), retired INTEGER, purged INTEGER);
@@ -53,6 +56,22 @@ internal sealed partial class SchemaInitialization
                 OR EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
                 OR EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1));
         """);
+
+    // Older rows represent whole documents. Give them one complete unit of coverage.
+    private void InitializePageRanges() => writer.Write(
+        () =>
+        {
+            if (writer.Scalar(
+                "SELECT 1 FROM pragma_table_info('graph_bodies') WHERE name='part_start'") != null)
+                return false;
+            writer.Execute(
+                """
+                ALTER TABLE graph_bodies ADD COLUMN part_start INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE graph_bodies ADD COLUMN part_end INTEGER NOT NULL DEFAULT 1;
+                ALTER TABLE graph_bodies ADD COLUMN body_length INTEGER NOT NULL DEFAULT 1;
+                """);
+            return true;
+        });
 
     // Upgrade clipped search entries once. Keep the graph bodies and their revisions intact.
     private void InitializeExchangeEvidence() => writer.Write(

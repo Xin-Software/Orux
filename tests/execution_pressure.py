@@ -205,7 +205,18 @@ def judgement(root):
 
             api("brain/send", eventId="review", conversationId="task", text="Review the results")
             assert wait(api, "task", "review")["reply"] == "Finished"
-            previous, reply, current = requests[-1]["messages"][-3:]
+            history = [m for m in requests[-1]["messages"] if m["role"] != "system"]
+            previous, *tools, reply, current = history
+            assert len(tools) == 14
+            for i, (assistant, result) in enumerate(zip(tools[::2], tools[1::2], strict=True), 1):
+                assert assistant["role"] == "assistant"
+                call_record, = assistant["tool_calls"]
+                original, = requests[i]["messages"][-2]["tool_calls"]
+                assert call_record["function"]["name"] == original["function"]["name"]
+                assert json.loads(call_record["function"]["arguments"]) == json.loads(
+                    original["function"]["arguments"])
+                assert result["role"] == "tool" and result["tool_call_id"] == call_record["id"]
+                assert json.loads(result["content"]) == json.loads(requests[i]["messages"][-1]["content"])
             assert previous["role"] == "user"
             assert previous["content"] == "Test operation"
             assert [json.loads(requests[i]["messages"][-1]["content"])["exitCode"]

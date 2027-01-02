@@ -2,6 +2,7 @@ using Orux.Application.Workflows.Commands;
 using Orux.Application.Workflows.Queries;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
+using Orux.Domain;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Persistence.Sqlite;
@@ -37,6 +38,41 @@ public sealed class StoreTests : IDisposable
         key,
         null,
         key));
+
+    /// <summary>Only delivered ranges from the same revision can complete a read.</summary>
+    [Fact]
+    public void PageCoverage()
+    {
+        string run = Admit().RunId;
+        string path = Path.Combine(dir.FullName, "store.db");
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        var db = new SqliteWriteContext(connection);
+        db.Execute("INSERT INTO graph_nodes(id,revision,created) VALUES('m1',2,0)");
+        var graph = new GraphStore(db);
+        var node = new GraphMemory("m1", 2, 0, 0, false, [1], new("t", "d", "abcdef"));
+        graph.Track(run, "head", "a", new("m1", 2, 0, 2, 6));
+        graph.Track(run, "tail", "b", new("m1", 2, 4, 6, 6));
+        graph.Track(run, "old", "c", new("m1", 1, 2, 4, 6));
+        graph.Track(run, "middle", "d", new("m1", 2, 1, 5, 6));
+        var prompt = new Dictionary<string, string> { ["head"] = "wrong" };
+        graph.Present(run, prompt);
+        Assert.Empty(graph.Consulted(run));
+        prompt["head"] = "a";
+        prompt["tail"] = "b";
+        prompt["old"] = "c";
+        graph.Present(run, prompt);
+        Assert.Equal("m1", Assert.Single(graph.Consulted(run)));
+        Assert.Empty(graph.Reads(run));
+        Assert.False(graph.Present(run, node));
+        graph.Present(run, new Dictionary<string, string> { ["middle"] = "d" });
+        Assert.Equal(2, graph.Reads(run)["m1"]);
+        Assert.False(graph.Present(run, node));
+        prompt["middle"] = "d";
+        graph.Present(run, prompt);
+        Assert.True(graph.Present(run, node));
+        Assert.False(graph.Present(run, node with { Revision = 1 }));
+    }
 
     /// <summary>Preserves session pins and omitted label fields.</summary>
     [Fact]

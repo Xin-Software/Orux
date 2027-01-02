@@ -121,12 +121,13 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         "SELECT EXISTS(SELECT 1 FROM graph_known WHERE run=@run AND id=@id)",
         new { run, id }) != 0;
 
-    public void Track(string run, string operation, string digest, GraphMemory node) => db.Execute(
+    public void Track(string run, string operation, string digest, MemoryRange page) => db.Execute(
         """
-        INSERT OR IGNORE INTO graph_bodies(run,operation,digest,id,revision)
-        VALUES(@run,@operation,@digest,@Id,@Revision)
+        INSERT OR IGNORE INTO graph_bodies(
+            run,operation,digest,id,revision,part_start,part_end,body_length)
+        VALUES(@run,@operation,@digest,@Id,@Revision,@Start,@End,@Length)
         """,
-        new { run, operation, digest, node.Id, node.Revision });
+        new { run, operation, digest, page.Id, page.Revision, page.Start, page.End, page.Length });
 
     public void Present(string run, IReadOnlyDictionary<string, string> results)
     {
@@ -138,14 +139,45 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
                 WHERE run=@run AND operation=@operation AND digest=@digest
                 """,
                 new { run, operation, digest });
+        foreach (Seen body in Complete(run, null))
+            db.Execute(
+                """
+                INSERT INTO graph_reads VALUES(@run,@Id,@Revision)
+                ON CONFLICT(run,id) DO UPDATE SET revision=excluded.revision
+                WHERE excluded.revision>graph_reads.revision
+                """,
+                new { run, body.Id, body.Revision });
     }
 
-    public bool Present(string run, GraphMemory node) => db.Scalar<long>(
-        """
-        SELECT EXISTS(SELECT 1 FROM graph_bodies
-            WHERE run=@run AND id=@Id AND revision=@Revision AND present=1)
-        """,
-        new { run, node.Id, node.Revision }) != 0;
+    public bool Present(string run, GraphMemory node) =>
+        Complete(run, node.Id).Any(body => body.Revision == node.Revision);
+
+    // Edit receipts span prompts. Suppress a repeat read only for a complete current prompt.
+    private IEnumerable<Seen> Complete(string run, string? current)
+    {
+        const string sql = """
+            SELECT id,revision,part_start AS Start,part_end AS End,body_length AS Length
+            FROM graph_bodies b WHERE run=@run AND delivered=1
+                AND ((@current=id AND present=1) OR (@current IS NULL AND NOT EXISTS(
+                    SELECT 1 FROM graph_reads r WHERE r.run=b.run AND r.id=b.id
+                        AND r.revision>=b.revision)))
+            ORDER BY part_start
+            """;
+        List<MemoryRange> pages = db.Query<MemoryRange>(sql, new { run, current });
+        foreach (IGrouping<(string Id, long Revision, long Length), MemoryRange> group
+            in pages.GroupBy(p => (p.Id, p.Revision, p.Length)))
+        {
+            long end = 0;
+            foreach (MemoryRange page in group)
+            {
+                if (page.Start > end)
+                    break;
+                end = Math.Max(end, page.End);
+            }
+            if (end == group.Key.Length)
+                yield return new(group.Key.Id, group.Key.Revision);
+        }
+    }
 
     public List<string> Consulted(string run) => db.Query<string>(
         "SELECT DISTINCT id FROM graph_bodies WHERE run=@run AND delivered=1",
@@ -158,10 +190,6 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
     public Dictionary<string, long> Reads(string run) =>
         db.Query<Seen>("SELECT id,revision FROM graph_reads WHERE run=@run", new { run })
             .ToDictionary(r => r.Id, r => r.Revision);
-
-    public void Read(string run, GraphMemory node) => db.Execute(
-        "INSERT OR REPLACE INTO graph_reads VALUES(@run,@Id,@Revision)",
-        new { run, node.Id, node.Revision });
 
     public bool InUse(string id) => db.Scalar<long>(
         """

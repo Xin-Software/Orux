@@ -1,21 +1,30 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Orux.Application.Brain;
 
-/// <summary>Configures a preferred input size and relative shares for brain requests.</summary>
+/// <summary>Configures a preferred input size for brain requests.</summary>
 /// <param name="PreferredTokens">Preferred input tokens including declarations.</param>
 /// <param name="PreferredPercent">Preferred percentage of the model window.</param>
-/// <param name="Shares">Allocation of input after fixed declarations and identity.</param>
 public sealed record ContextSections(
     int? PreferredTokens = null,
-    int? PreferredPercent = null,
-    SectionShares? Shares = null)
+    int? PreferredPercent = null)
 {
-    /// <summary>Checks that every section limit is within bounds.</summary>
+    /// <summary>Accepts obsolete allocation data from installed workflows on read only.</summary>
+    [JsonPropertyName("shares")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? LegacyShares
+    {
+        get => null;
+        init { }
+    }
+
+    /// <summary>Checks that the size preference is within bounds.</summary>
     public bool Valid()
     {
         if (PreferredTokens is <= 0 || PreferredPercent is < 1 or > 100)
             return false;
-        return (PreferredTokens == null || PreferredPercent == null)
-            && (Shares == null || Shares.Valid());
+        return PreferredTokens == null || PreferredPercent == null;
     }
 
     /// <summary>Resolves the supplied references.</summary>
@@ -29,22 +38,6 @@ public sealed record ContextSections(
         int? tokens = size.PreferredTokens;
         if (tokens == null && percent != null && window != null)
             tokens = Math.Max(1, (int)((long)window.Value * percent.Value / 100));
-        return new(tokens, null, Shares ?? profile?.Shares ?? new());
+        return new(tokens);
     }
-}
-
-/// <summary>Divides the preferred variable input between four logical sections.</summary>
-/// <param name="Conversation">Recent dialogue share.</param>
-/// <param name="Memory">Retrieved evidence share.</param>
-/// <param name="Work">Current stimulus and operational state share.</param>
-/// <param name="Execution">Tool exchange share.</param>
-public sealed record SectionShares(
-    int Conversation = 20,
-    int Memory = 15,
-    int Work = 20,
-    int Execution = 45)
-{
-    internal bool Valid() =>
-        new[] { Conversation, Memory, Work, Execution }.All(n => n is >= 0 and <= 100)
-        && Conversation + Memory + Work + Execution == 100;
 }

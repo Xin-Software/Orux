@@ -9,15 +9,14 @@ internal sealed class ConversationSettlement(
     WorkCheckpoints checkpoints)
 {
     internal void Settle(
-        BrainReceipt pending, Run run, BrainDisposition disposition, int historyLimit)
+        BrainReceipt pending, Run run, BrainDisposition disposition)
     {
         if (disposition.Reply is { } answer)
         {
             if (EventGrant(pending.EventId) == null
                 && conversationData.IsPinnedForRun(pending.EventId, run.RunId))
                 capacity.RecordEpisode(pending, answer, run.State == "completed");
-            if (disposition.State == "handled" && historyLimit > 0
-                && IsOperatorEvent(pending.EventId))
+            if (disposition.State == "handled" && IsOperatorEvent(pending.EventId))
                 dialogue.RecordDialogue(pending, run.WorkflowVersion);
         }
         checkpoints.CommitCheckpoint(pending);

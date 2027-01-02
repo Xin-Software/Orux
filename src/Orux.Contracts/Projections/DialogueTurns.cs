@@ -37,6 +37,10 @@ public sealed class ExchangeProjection
 /// <summary>Projects recent turns data from dialogue turns.</summary>
 public sealed class RecentTurnsProjection
 {
+    /// <summary>Gets the exchange sequence.</summary>
+    public long Seq { get; init; }
+    /// <summary>Gets completed tool interactions in execution order.</summary>
+    public string? Calls { get; init; }
     /// <summary>Gets the event.</summary>
     public string Event { get; init; } = null!;
     /// <summary>Gets the message.</summary>

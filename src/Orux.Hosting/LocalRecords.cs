@@ -56,14 +56,7 @@ internal sealed partial class LocalRecords(
                 await history.History(item, RecordJson.Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
                 await learning.Learn(item, input, method == "replace", method == "checkpoint"),
-            _ => await cognition.Capability(
-                run,
-                item,
-                settings,
-                method,
-                input,
-                evidenceOrder,
-                cancellation),
+            _ => cognition.Capability(run, item, settings, method, input),
         };
     }
 

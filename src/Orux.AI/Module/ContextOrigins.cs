@@ -1,3 +1,7 @@
+using Orux.Application.Conversations.Commands;
+using Xin.Libs.Framework;
+using Orux.Application;
+using Orux.Application.Ports;
 using Orux.Application.Workflows;
 using Orux.Workflows;
 using System.Text.Json;
@@ -35,6 +39,27 @@ internal static class ContextOrigins
 
     internal static void Reset(ActivityExecutionContext c) =>
         c.SetProperty(Key, (string?)null);
+
+    internal static void RecordTool(
+        ActivityExecutionContext c,
+        FunctionCallContent call,
+        FunctionResultContent result)
+    {
+        if (c.GetService<IBrainGuidance>()?.InstructionsFor(c.ExecutionRunId()) == null)
+            return;
+        int round = c.GetProperty<int>("customRound");
+        JsonElement body = JsonSerializer.SerializeToElement(
+            new { round, call.Name, call.Arguments, result.Result },
+            JsonSerializerOptions.Web);
+        var command = new RecordConversationCallCommand(
+            c.ExecutionRunId(),
+            c.Id,
+            round,
+            c.GetProperty<int>("customToolIndex"),
+            body);
+        _ = c.GetRequiredService<ICommandBus>()
+            .Send<RecordConversationCallCommand, bool>(command).Require();
+    }
 
     internal static void Remember(ActivityExecutionContext c, string call, Invocation receipt)
     {

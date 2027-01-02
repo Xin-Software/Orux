@@ -1,5 +1,8 @@
 namespace Orux.Application.Exploration;
 
+/// <summary>Identifies a half-open UTF-16 range within one memory revision.</summary>
+public sealed record MemoryRange(string Id, long Revision, long Start, long End, long Length);
+
 /// <summary>Describes a visible neighbour without loading its full memory.</summary>
 public sealed record MemoryNeighbour(
     string Id,
@@ -63,7 +66,7 @@ public interface IGraphStore : IGraphReader
     void ExposeRecent(string run, string[] addresses);
 
     /// <summary>Tracks bodies by the digest of their tool result.</summary>
-    void Track(string run, string operation, string digest, GraphMemory node);
+    void Track(string run, string operation, string digest, MemoryRange page);
 
     /// <summary>Reconciles tool results against the latest admitted prompt.</summary>
     void Present(string run, IReadOnlyDictionary<string, string> results);
@@ -76,9 +79,6 @@ public interface IGraphStore : IGraphReader
 
     /// <summary>Counts retrievals, including empty pages.</summary>
     void Access(string run, string operation, string method, int matches);
-
-    /// <summary>Records a full read for conflict detection.</summary>
-    void Read(string run, GraphMemory node);
 
     /// <summary>Redirects incoming references and removes retired content from search.</summary>
     void Retire(string id, string destination, long now);

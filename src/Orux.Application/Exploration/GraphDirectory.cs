@@ -35,13 +35,20 @@ internal static class GraphDirectory
     // Older revisions stored only the first 4,096 runes. Keep their revision history intact.
     internal static GraphMemory Restore(IConversationReader reader, GraphMemory node)
     {
-        if (!node.IsOriginal() || node.Body.Content.EnumerateRunes().Take(4097).Count() != 4096)
+        if (!node.IsOriginal())
             return node;
         long sequence = node.Sources[0];
-        ExperienceProjection turn = reader.ExperiencePage(null, sequence, sequence, 1)
-            .SingleOrDefault() ?? throw new ApiError(422, "source_unavailable");
-        MemoryBody body = MemoryBody.FromExchange(turn.Message, turn.Reply, turn.Tools);
-        return node with { Body = node.Body with { Content = body.Content } };
+        string content = node.Body.Content;
+        if (content.EnumerateRunes().Take(4097).Count() == 4096)
+        {
+            ExperienceProjection turn = reader.ExperiencePage(null, sequence, sequence, 1)
+                .SingleOrDefault() ?? throw new ApiError(422, "source_unavailable");
+            content = MemoryBody.FromExchange(turn.Message, turn.Reply, turn.Tools).Content;
+        }
+        // Keep retrieval results out of subsequent reads to avoid recursively copying memories.
+        if (reader.ToolActions(sequence) is string actions)
+            content += "\nTool calls: " + actions;
+        return node with { Body = node.Body with { Content = content } };
     }
 
     internal static object Describe(IGraphReader graph, GraphMemory node, long ceiling)

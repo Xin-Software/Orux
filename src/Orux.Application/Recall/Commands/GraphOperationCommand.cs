@@ -19,10 +19,8 @@ internal sealed class GraphOperationHandler(
     /// <inheritdoc />
     public Result<string> Handle(GraphOperationCommand message, CancellationToken cancellation)
     {
-        (BrainReceipt item, BrainSettings settings, bool external) =
-            activations.Read(new(message.Run));
-        if (external || settings.HistoryLimit == 0
-            || settings.RecallLimit == 0)
+        (BrainReceipt item, _, bool external) = activations.Read(new(message.Run));
+        if (external)
             throw new ApiError(403, "graph_unavailable");
         bool worker = DiscoveryEvents.IsDiscovery(item.EventId);
         long ceiling = Boundary(item, worker);
@@ -33,13 +31,10 @@ internal sealed class GraphOperationHandler(
             && message.Method is "directory" or "search_memory" or "read_memory" or "memory_tree")
         {
             var navigation = new MemoryNavigation(graph, conversations, message.Run, ceiling);
-            return Result<string>.Success(navigation.Execute(
-                message,
-                input.RootElement,
-                settings.RecallLimit));
+            return Result<string>.Success(navigation.Execute(message, input.RootElement));
         }
         string result = message.Method == "retrieveGraph"
-            ? Recall(message.Run, input.RootElement, ceiling, Math.Min(4, settings.RecallLimit))
+            ? Recall(message, input.RootElement, ceiling, 3)
             : writer.Write(message, input.RootElement, item, ceiling);
         return Result<string>.Success(result);
     }
@@ -55,7 +50,11 @@ internal sealed class GraphOperationHandler(
         return long.MaxValue;
     }
 
-    private string Recall(string run, JsonElement input, long ceiling, int limit)
+    private string Recall(
+        GraphOperationCommand command,
+        JsonElement input,
+        long ceiling,
+        int limit)
     {
         if (!input.TryGetProperty("query", out JsonElement value)
             || value.ValueKind != JsonValueKind.String)
@@ -83,8 +82,6 @@ internal sealed class GraphOperationHandler(
             cursor,
             node => GraphDirectory.Describe(graph, node, ceiling),
             MemoryPages.Budget);
-        foreach (GraphMemory node in result.Complete(nodes, cursor))
-            graph.Read(run, node);
-        return JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
+        return result.Track(graph, command, nodes, cursor);
     }
 }

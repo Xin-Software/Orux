@@ -15,14 +15,7 @@
     <label class="check"><input type="checkbox" name="discovery" checked> Learn in the background</label>
     <p class="muted">Discovery reviews experience between conversations. It can make up to 24 additional model requests per hour. Provider charges may apply. You can pause it or change the limit later.</p>
     {{ end }}
-    <details>
-      <summary>Advanced memory settings</summary>
-      <div class="columns2">
-        <label>Conversation history<select name="historyLimit"><option value="6">Fit available space</option><option value="0">Off</option></select></label>
-        <label>Results per memory search<input name="recallLimit" required type="number" min="0" max="3" value="3"></label>
-      </div>
-      <p class="muted">Memory searches can find evidence from other conversations. Turn history off or set results to zero to disable graph access.</p>
-    </details>
+    <p class="muted">Memory searches can find evidence from other conversations.</p>
     {{ template "brain-profile" . }}
     <button class="primary" disabled>Set up brain</button>
   </form>
@@ -47,7 +40,7 @@
       <details>
         <summary>Workflow and recovery · {{ .Detail.workflow }}</summary>
         <p class="literal">{{ .Detail.instructions }}</p>
-        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ if .Detail.historyLimit }}History fits available space{{ else }}History off{{ end }} · {{ if and .Detail.historyLimit .Detail.recallLimit }}{{ .Detail.recallLimit }} results per search{{ else }}Graph access off{{ end }}</p>
+        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }}</p>
         <p>Active version · <code>{{ .Detail.version }}</code></p>
         {{ if .Environments }}
         <form id="brain-profile" method="post">

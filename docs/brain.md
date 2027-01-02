@@ -11,7 +11,12 @@ Use **New conversation** for a separate thread.
 The default thread ID is `operator`. Operators with shared access see the same discussion.
 
 The coordinator reads complete exchanges from this conversation in chronological order.
-For each previous exchange, the default coordinator sends a user message followed by an assistant reply.
+Each exchange starts with the user message and ends with the assistant reply.
+Between them, Orux includes completed tool calls, arguments and matching results in order.
+Orux masks registered secrets before storage. Disabling evidence capture prevents new tool history records.
+Historical calls never start another execution.
+Older exchanges without saved calls retain their original messages.
+Direct reads include the saved call arguments. Orux does not index those arguments or copy retrieved memories into later reads.
 The coordinator sends the original user text without labels or an operational wrapper.
 Orux keeps routing information and exchange IDs internally.
 Use memory tools to recover earlier local tool evidence.
@@ -32,6 +37,12 @@ For another page, pass that value as `cursor` with only that document's ID.
 Restart the read if the memory revision changes.
 Use `memory_tree` for more relationships when `linksTruncated` is true.
 Discovery uses the same pagination with `recall` and `open:ID`.
+
+Orux links an exchange to each memory that supplied content to the model during that exchange.
+One page establishes this link. Search results alone do not.
+A complete read requires all content from one revision across prompts in the same run.
+Orux skips a repeated read only when the current prompt contains the complete revision.
+Use `refresh: true` to request it again.
 
 The coordinator uses `search_memory` to find evidence across conversations when it lacks the ID.
 The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).
@@ -57,12 +68,11 @@ Automatic keyword searches retain their existing behaviour.
 It can manage tasks with `task` and check progress with `progress`.
 Execution profiles can add operational tools.
 
-**Conversation history** controls automatic history. A positive API `historyLimit` enables size-based retention.
-**Results per memory search** controls the search page size, up to three results.
-With both settings enabled, Orux automatically records eligible operator exchanges in the memory graph.
+Orux automatically records eligible operator exchanges in the memory graph.
+Memory searches return up to three results per page.
 This works even when Discovery is off.
 The default coordinator no longer offers `remember`. Existing published workflows keep their tools until you activate a new revision.
-Zero for either setting disables graph access. Explicit routes restrict dialogue to the selected route.
+Explicit routes restrict dialogue to the selected route.
 
 ### View related memories
 
@@ -97,7 +107,10 @@ Each inference workflow receives the configured provider grant and any required 
 
 ![The setup form shows the background learning option and execution profile.](images/brain-setup.png)
 
-**Orient** reads trusted records. **Reason and act** can request tools repeatedly or reply immediately.
+**Orient** prepares the current message and recent exchanges for operator requests.
+It includes recovery addresses for displaced exchanges and resumption evidence when available.
+Orux uses the route to select history. The model receives no routing envelope.
+**Reason and act** can request tools repeatedly or reply immediately.
 **Settle** checks the response. The inbox commits the result to the original conversation.
 Changing the execution profile leaves these steps intact.
 ### Manage inference context
@@ -117,7 +130,7 @@ A single oversized exchange can still exceed capacity.
 
 ### Set a preferred input size
 
-On **Reason and act**, expand **Input sections**. Enable section preferences for the supplied manager.
+On **Reason and act**, expand **Context size**. Enable context size preferences for the supplied manager.
 Set a token count or a whole percentage of the model window. Leave both blank to inherit the model setting.
 Publish and activate the parent workflow. Discovery can use a different preference.
 
@@ -126,8 +139,7 @@ For a model default, add this property to the model profile in `ORUX_MODEL_PROFI
 ```json
 {
   "Sections": {
-    "preferredPercent": 25,
-    "shares": { "conversation": 20, "memory": 15, "work": 20, "execution": 45 }
+    "preferredPercent": 25
   }
 }
 ```
@@ -135,17 +147,15 @@ For a model default, add this property to the model profile in `ORUX_MODEL_PROFI
 Use `preferredTokens` instead for an absolute preference. A percentage requires a known window.
 Without a size setting, Orux tries 25% on windows of at least one million tokens.
 Smaller or unknown windows use only applicable hard limits by default.
-A workflow can override size and shares independently. Shares must total 100.
-A supplied shares object uses the example defaults for omitted entries.
+A workflow can override the model preference. Orux ignores older allocation percentages.
 
 New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
 Changing a model profile changes its revision. Review affected workflow pins before adoption.
 
-Orux deducts fixed instructions and tools before applying the shares. Sections can borrow unused space.
-A healthy request retains the original messages. Under pressure, Orux first considers sections above their share.
-It can release whole older dialogue pairs, optional cues and complete tool batches.
-Memory-only batches contain `read_memory`, `search_memory`, `memory_tree`, Recall, Investigate or Explore calls. Mixed batches stay together under execution.
-Orux preserves the newest dialogue pair at the preferred size. A hard limit can remove that pair.
+Orux counts instructions, tools and conversation against one input budget.
+When the request exceeds the preferred size, Orux removes the oldest complete conversation exchanges first.
+It then removes older tool batches from the current request in execution order.
+Orux preserves the newest conversation exchange at the preferred size. A hard limit can remove that exchange.
 The current request and latest tool batch can exceed the preference.
 Orux rejects input that still exceeds a hard limit after reduction and output reservation.
 Selection leaves stored dialogue unchanged. Use [memory search](#continue-a-discussion) for older turns.
@@ -228,8 +238,6 @@ Approve delegated revisions separately for each newly activated brain.
 The revised template enables **Brain Shell** on **Reason and act**.
 You can also select that checkbox on a Custom Agent or Managed Agent in your own draft.
 Review, publish and activate the revision before you [select a command profile](operations.md#set-up-the-brain).
-Leave **Conversation history** off.
-The workflow selects retained evidence explicitly.
 Keep validation and correction free of commands.
 
 ![Reason and act has Brain Shell enabled in the workflow designer.](images/brain-shell.png)
@@ -341,7 +349,7 @@ Omit `consult` when the other context does not exist.
 Consultation leaves the two histories separate.
 Set `retain` to false to omit the current turn from working memory.
 The inbox still records the outcome.
-The configured history limit caps `turns`.
+The default attention workflow accepts up to six turns.
 The selection can also specify a document type in `name` or disable `semantic` or `follow`.
 The default search uses exact references, full text, related documents and available [embeddings](documents.md).
 The result reports incomplete semantic coverage through `semanticComplete`.

@@ -21,8 +21,6 @@ internal sealed class BrainStatusHandler(
             config.Enabled,
             config.Settings.Identity,
             config.Settings.Instructions,
-            config.Settings.HistoryLimit,
-            config.Settings.RecallLimit,
             config.Settings.Model,
             config.Settings.Provider,
             config.Active.Workflow,

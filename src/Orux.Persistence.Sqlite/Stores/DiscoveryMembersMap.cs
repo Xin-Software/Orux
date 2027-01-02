@@ -11,9 +11,6 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { run });
 
-    public string? ExperienceEvent(long seq) =>
-        db.Scalar<string>("SELECT event FROM dialogue_turns WHERE seq=@seq", new { seq });
-
     public long? ExperienceSequence(string eventId) =>
         db.Scalar<long?>(
             "SELECT seq FROM dialogue_turns WHERE event=@eventId",
@@ -36,21 +33,6 @@ internal sealed partial class SqliteDiscoveryStore
             LIMIT 1
             """,
             new { run, eventId }) != null;
-
-    public bool WindowDue(long cutoff) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE d.seq>coalesce((SELECT max(revision) FROM discovery_items
-                WHERE reason='experience' AND reference GLOB 'window:*'),0)
-              AND d.route IS NULL AND instr(d.event,' ')=0 AND b.state='handled'
-              AND b.run IS NOT NULL AND b.reply IS NOT NULL AND unixepoch(b.created)<=@cutoff
-              AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
-              AND NOT EXISTS(SELECT 1 FROM operator_memories o WHERE o.run=b.run
-                  AND o.revision>1)
-            LIMIT 1
-            """,
-            new { cutoff }) != null;
 
     private static string Searches(bool empty)
     {

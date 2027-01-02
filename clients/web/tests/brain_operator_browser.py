@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from brain import delivered, provider, wait
 from browser import launch
-from workflow_invocation import host
+from workflow_invocation import host, publish as publish_fixture
 
 
 def check_contexts(page, screenshots):
@@ -234,6 +234,13 @@ def check_strategies(page, api, requests, screenshots):
 
 
 def check_library(page, api, screenshots):
+    # The default coordinator no longer binds Reflect. Install it for the revision test.
+    reflect = publish_fixture(api, api("brain/template", capability="reflect"))["basis"]
+    draft = api("workflow/manage/get", id="orux-brain")["draft"]
+    design = draft["design"]
+    reason = next(row for row in design["rows"] if row["id"] == "reason")
+    reason["tools"].append("workflow:reflect@" + reflect)
+    publish_fixture(api, design, draft["revision"])
     page.get_by_text("Workflow and recovery", exact=False).click()
     page.get_by_role("link", name="Open workflow designer").click()
     page.set_viewport_size({"width": 1440, "height": 1080})
@@ -257,8 +264,9 @@ def check_library(page, api, screenshots):
     manager = page.get_by_label("Context management workflow", exact=True)
     pin = "workflow:manage-context@" + api("workflow/manage/get", id="manage-context")["published"]
     expect(manager).to_have_value(pin)
-    expect(page.get_by_label("Use section preferences", exact=True)).to_be_checked()
+    expect(page.get_by_label("Use context size preferences", exact=True)).to_be_checked()
     expect(page.get_by_label("Preferred input tokens", exact=True)).to_have_value("")
+    expect(page.get_by_text("conversation share (%)", exact=True)).to_have_count(0)
     expect(page.get_by_label("Brain Shell", exact=True)).to_be_checked()
     if screenshots:
         page.screenshot(path=screenshots / "brain-callable.png")
@@ -305,7 +313,7 @@ def respond(turn):
         return json.dumps(dict(contextId="planning", expectedRevision=context["revision"],
                                events=["timing"], level="condensed",
                                summary="Deploy at 21:00.", learning=[]))
-    if turn["source"] == "consolidation":
+    if turn.get("source") == "consolidation":
         return '{"belief":"Keep a verified backup.","opposed":["request"]}'
     if turn["message"] == "Review tonight's deployment.":
         return json.dumps(dict(disposition="handled", reply="Recorded", reflect="planning"))
@@ -447,13 +455,11 @@ def main():
             assert not api("brain/discovery")["configured"]
         else:
             expect(page.get_by_label("Brain template")).to_have_count(0)
-            expect(page.get_by_label("Memories per message")).to_be_hidden()
+            expect(page.locator("[name=historyLimit], [name=recallLimit]")).to_have_count(0)
             learning = page.get_by_label("Learn in the background")
             expect(learning).to_be_checked()
             if args.callable:
                 learning.uncheck()
-                page.get_by_text("Advanced memory settings").click()
-                page.get_by_label("Memories per message").fill("2")
             page.get_by_label("Identity", exact=True).fill("Atlas")
             page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
             page.get_by_label("Model", exact=True).fill("check")
@@ -470,7 +476,7 @@ def main():
             with page.expect_navigation():
                 page.get_by_role("button", name="Set up brain").click()
             status = api("brain/status")
-            assert status["configured"] and status["recallLimit"] == (2 if args.callable else 3)
+            assert status["configured"] and "recallLimit" not in status and "historyLimit" not in status
             assert api("brain/discovery")["configured"] == args.discovery
         if args.discovery:
             check_discovery(page, api, args.screenshots)

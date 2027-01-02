@@ -58,8 +58,6 @@ export function brain(root, base, signal) {
 
   submit("setup", async (settings) => {
     if (settings.discovery) settings.discovery = true;
-    settings.historyLimit = Number(settings.historyLimit);
-    settings.recallLimit = Number(settings.recallLimit);
     if (!settings.provider) delete settings.provider;
     await call("setup", settings);
     return base + "/brain";

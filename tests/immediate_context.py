@@ -1,5 +1,6 @@
 """Exercise the installed context policy and recovery with a deterministic local provider."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+import sqlite3
 import json
 from pathlib import Path
 import tempfile
@@ -20,13 +21,102 @@ def setup_checks(state):
         settings = dict(identity="Atlas", instructions="Review work.", model="check")
         rejected("invalid_template", api, "brain/setup", template="sequential", **settings)
         assert not api("brain/status")["configured"]
-        api("brain/setup", historyLimit=0, **settings)
+        api("brain/setup", **settings)
+        assert not {"historyLimit", "recallLimit"}.intersection(api("brain/status"))
         literal = '{"version":1,"stage":"operator","source":"operator","message":"nested"}'
         for event, text in (("first", literal), ("second", "second")):
             assert send(api, event, "work", text)["reply"] == text
         assert requests[0][-1]["content"] == literal
         assert len(requests) == 2
-        assert [m["content"] for m in requests[-1] if m["role"] == "user"] == ["second"]
+        assert [m["content"] for m in requests[-1] if m["role"] == "user"] == [literal, "second"]
+
+
+def tool_history(state):
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "user" and last["content"] == "Search for Larch":
+            return call("search_memory", query="Larch OR Larix")
+        if last["role"] == "user" and last["content"] == "Open the first exchange":
+            return call("read_memory", ids=["m1"])
+        return dict(role="assistant", content="No matches")
+
+    with provider(state, chat=chat) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            send(api, "first", "project", "Search for Larch")
+        with host(state, True, configuration=config) as api:
+            send(api, "next", "project", "What did you search for?")
+            history = [m for m in requests[-1] if m["role"] != "system"]
+            assert [m["role"] for m in history] == [
+                "user", "assistant", "tool", "assistant", "user"], history
+            invocation, = history[1]["tool_calls"]
+            assert invocation["function"]["name"] == "search_memory"
+            assert json.loads(invocation["function"]["arguments"]) == {"query": "Larch OR Larix"}
+            assert history[2]["tool_call_id"] == invocation["id"]
+            assert history[2]["content"] == requests[1][-1]["content"]
+            assert history[3]["content"] == "No matches"
+            send(api, "open", "project", "Open the first exchange")
+            result = json.loads(json.loads(requests[-1][-1]["content"])["value"])
+            assert "Larch OR Larix" in result["documents"][0]["content"]
+            send(api, "other", "private", "Separate conversation")
+            assert [m["role"] for m in requests[-1] if m["role"] != "system"] == ["user"]
+    with closing(sqlite3.connect(state / "orux.db")) as db:
+        searches = db.execute("SELECT count(*) FROM graph_access WHERE method='search_memory'")
+        assert searches.fetchone() == (1,)
+        assert not db.execute("SELECT 1 FROM graph_search WHERE graph_search MATCH 'Larix'").fetchall()
+
+
+def batch_history(state, capture):
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "user" and last["content"] == "Search":
+            batch = call("search_memory", query="Larch")
+            other, = call("search_memory", query="Birch")["tool_calls"]
+            other["id"] = "call_2"
+            batch["tool_calls"].append(other)
+            return batch
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat) as (config, requests):
+        config["ORUX_CAPTURE_EVIDENCE"] = str(capture).lower()
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            for event in ("a", "b"):
+                send(api, event, "work", "Search")
+            send(api, "last", "work", "Recap")
+            history = requests[-1]
+            batches = [m["tool_calls"] for m in history if m.get("tool_calls")]
+            assert [len(batch) for batch in batches] == ([2, 2] if capture else [])
+            results = [m["tool_call_id"] for m in history if m["role"] == "tool"]
+            assert [c["id"] for batch in batches for c in batch] == results
+            assert len(set(results)) == len(results)
+    with closing(sqlite3.connect(state / "orux.db")) as db:
+        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (len(results),)
+
+
+def preferred_size(state):
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "user" and last["content"] == "Search":
+            return call("search_memory", query="Larch")
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat, window=32768) as (config, requests):
+        profiles = Path(config["ORUX_MODEL_PROFILES"])
+        profile, = json.loads(profiles.read_text())
+        profile.update(ContextTokens=32768, Sections=dict(preferredTokens=256))
+        profiles.write_text(json.dumps([profile]))
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            send(api, "a", "project", "Search")
+            send(api, "b", "project", "Follow up")
+            assert [m["role"] for m in requests[-1] if m["role"] != "system"] == [
+                "user", "assistant", "tool", "assistant", "user"]
+            send(api, "c", "project", "Continue")
+            assert [m["content"] for m in requests[-1] if m["role"] != "system"] == [
+                "Follow up", "OK", "Continue"]
+            assert any(m["role"] == "system" and m["content"] == "Earlier memories: m1"
+                       for m in requests[-1])
 
 
 def correction_checks(state):
@@ -79,6 +169,11 @@ def paged_reads(state):
             assert send(api, "seed", "source", text)["reply"] == "OK"
             assert send(api, "read", "other", "Find the tree")["reply"] == "OK"
     assert len(pages) > 1 and "".join(pages) == text + "\nOK\n[]"
+    with closing(sqlite3.connect(state / "orux.db")) as db:
+        edges = db.execute("SELECT source,target FROM graph_edges WHERE kind='consultation'")
+        assert edges.fetchall() == [("m2", "m1")]
+        assert db.execute("SELECT id FROM graph_reads").fetchall() == [("m1",)]
+        assert db.execute("SELECT sum(delivered) FROM graph_bodies").fetchone() == (len(pages),)
 
 
 def exercise(state):
@@ -90,7 +185,18 @@ def exercise(state):
         messages = [m for m in prompts[-1]["messages"] if m["role"] != "system"]
         assert messages[-1]["role"] == "user"
         assert messages[-1]["content"] == views[-1]
-        pairs = list(zip(messages[:-1:2], messages[1:-1:2], strict=True))
+        pending = set()
+        dialogue = []
+        for message in messages:
+            if "tool_calls" in message:
+                assert not pending
+                pending = {c["id"] for c in message["tool_calls"]}
+            elif message["role"] == "tool":
+                pending.remove(message["tool_call_id"])
+            else:
+                assert not pending
+                dialogue.append(message)
+        pairs = list(zip(dialogue[:-1:2], dialogue[1:-1:2], strict=True))
         assert all(u["role"] == "user" and a["role"] == "assistant" for u, a in pairs)
         return [(u["content"], a["content"]) for u, a in pairs]
 
@@ -211,6 +317,13 @@ def exercise(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         setup_checks(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        tool_history(Path(folder))
+    for capture in (True, False):
+        with tempfile.TemporaryDirectory() as folder:
+            batch_history(Path(folder), capture)
+    with tempfile.TemporaryDirectory() as folder:
+        preferred_size(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         correction_checks(Path(folder))
     with tempfile.TemporaryDirectory() as folder:

@@ -14,12 +14,11 @@ public static class ConversationCompaction
             return;
         if (dialogue["compacted"] is not JsonObject directory)
         {
-            directory = new JsonObject { ["count"] = 0, ["memories"] = new JsonArray() };
+            directory = new JsonObject { ["memories"] = new JsonArray() };
             dialogue["compacted"] = directory;
         }
         if (directory["memories"] is not JsonArray keys)
             return;
-        directory["count"] = (int)directory["count"]! + 1;
         keys.Add(address.DeepClone());
         if (keys.Count > AddressLimit)
             keys.RemoveAt(0);

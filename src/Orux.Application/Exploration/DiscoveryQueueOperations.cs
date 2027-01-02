@@ -54,12 +54,11 @@ internal sealed class DiscoveryQueue(
 
     internal void OfferExperience(
         BrainReceipt item,
-        BrainDisposition disposition,
-        BrainSettings? settings = null)
+        BrainDisposition disposition)
     {
         if (disposition.State != "handled")
             return;
-        Capture(item, settings);
+        Capture(item);
         if (!discoveryData.IsConfigured())
             return;
         if (IsReview(item.EventId))
@@ -71,16 +70,14 @@ internal sealed class DiscoveryQueue(
             return;
         if (AgentIntake())
             RecordOpportunity(item);
-        else if (settings is { HistoryLimit: > 0, RecallLimit: > 0 })
+        else
             SealWindow(ExperienceWindows.Frequency);
         discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
     }
 
-    private void Capture(BrainReceipt item, BrainSettings? settings)
+    private void Capture(BrainReceipt item)
     {
         if (!IsOperatorEvent(item.EventId))
-            return;
-        if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
         if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
             writer.Capture(
@@ -91,10 +88,10 @@ internal sealed class DiscoveryQueue(
     }
 
     // Membership is the durable intake cursor. The same transaction admits the work.
-    internal void SealWindow(int size, bool partial = false)
+    private void SealWindow(int size)
     {
         List<ExperienceProjection> rows = discoveryData.WindowMembers(null, size);
-        if (rows.Count == 0 || (!partial && rows.Count < size))
+        if (rows.Count < size)
             return;
         string members = JsonSerializer.Serialize(rows.Select(r => r.Seq));
         OfferDiscovery(new(
@@ -102,18 +99,6 @@ internal sealed class DiscoveryQueue(
             "experience",
             ExperienceWindows.Prefix + members,
             rows[^1].Seq));
-    }
-
-    internal string ResolveSource(string address)
-    {
-        if (address.StartsWith("event:", StringComparison.Ordinal))
-            return address.Length > 6 ? address[6..] : throw new ApiError(422, "invalid_address");
-        if (!address.StartsWith("experience:", StringComparison.Ordinal))
-            return address;
-        if (!long.TryParse(address.AsSpan(11), out long seq) || seq <= 0)
-            throw new ApiError(422, "invalid_address");
-        return discoveryData.ExperienceEvent(seq)
-            ?? throw new ApiError(403, "evidence_unavailable");
     }
 
     internal bool Delivered(string? run, string eventId) =>

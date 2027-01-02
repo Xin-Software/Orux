@@ -3,19 +3,14 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads conversation projections.</summary>
 public interface IConversationReader
 {
-    /// <summary>Reads transition metadata in the supplied event order.</summary>
-    List<ContextMarker> ContextTimeline(string[] events);
-    /// <summary>Counts eligible exchanges before the oldest recovery address.</summary>
-    int CountEarlierExchanges(string thread, long before);
+    /// <summary>Reads prior call arguments for a visible original exchange.</summary>
+    string? ToolActions(long sequence);
     /// <summary>Reads only eligible local operator evidence in the specified range.</summary>
     List<ExperienceProjection> ExperiencePage(
         string? thread,
         long first,
         long last,
-        int limit,
-        bool compact = false,
-        string? terms = null,
-        bool earliest = false);
+        int limit);
     /// <summary>Returns limits for attention for attention limits.</summary>
     List<LimitsForAttentionProjection> LimitsForAttention();
     /// <summary>Returns activate dialogue for dialogue turns.</summary>
@@ -183,6 +178,8 @@ public interface IConversationReader
 /// <summary>Persists conversation changes in the command transaction.</summary>
 public interface IConversationStore : IConversationReader
 {
+    /// <summary>Retains one completed operator tool interaction across workflow retries.</summary>
+    void RecordCall(string run, string visit, int round, int position, string body);
     /// <summary>Set attention limits.</summary>
     void SetAttentionLimits(long contexts, long bytes);
     /// <summary>Record dialogue.</summary>

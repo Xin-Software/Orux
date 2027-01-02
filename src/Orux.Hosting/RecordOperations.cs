@@ -32,7 +32,7 @@ internal sealed class RecordOperations(
                 return result;
         }
         if (method == "orient")
-            return orientation.Orient(item, settings);
+            return orientation.Orient(item);
         if (method == "settle")
             return await Settle(item, input, queries.Get<StimulusKindQuery, string>(
                 new StimulusKindQuery(item)).Require());

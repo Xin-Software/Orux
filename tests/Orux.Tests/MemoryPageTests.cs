@@ -33,7 +33,9 @@ public sealed class MemoryPageTests
         {
             MemoryPages result = MemoryPages.Build(nodes, cursor, Describe, budget, []);
             Assert.InRange(Size(result), 1, budget);
-            Assert.Empty(result.Complete(nodes, cursor));
+            MemoryRange range = Assert.Single(result.Ranges(nodes, cursor));
+            Assert.Equal(actual.Length, range.Start);
+            Assert.False(range.Start == 0 && range.End == range.Length);
             JsonObject doc = Assert.Single(result.Documents);
             string part = doc["content"]!.GetValue<string>();
             Assert.NotEmpty(part);
@@ -58,7 +60,10 @@ public sealed class MemoryPageTests
         ];
         MemoryPages result = MemoryPages.Build(nodes, null, Describe, 2048, []);
         Assert.True(Size(result) <= 2048);
-        Assert.Equal(nodes[1..], result.Complete(nodes, null));
+        Assert.Equal(
+            nodes[1..].Select(n => n.Id),
+            result.Ranges(nodes, null).Where(p => p.Start == 0 && p.End == p.Length)
+                .Select(p => p.Id));
         string cursor = result.Documents[0]["nextCursor"]!.GetValue<string>();
         Assert.Throws<ApiError>(() => MemoryPages.Build(nodes, cursor, Describe, 2048));
         Assert.Throws<ApiError>(() => MemoryPages.Build([nodes[1]], cursor, Describe, 2048));
@@ -66,7 +71,7 @@ public sealed class MemoryPageTests
         Assert.Throws<ApiError>(() => MemoryPages.Build([revised], cursor, Describe, 2048));
         MemoryPages next = MemoryPages.Build([nodes[0]], cursor, Describe, 16384);
         Assert.Null(next.Documents[0]["nextCursor"]);
-        Assert.Empty(next.Complete([nodes[0]], cursor));
+        Assert.True(Assert.Single(next.Ranges([nodes[0]], cursor)).Start > 0);
         Assert.Equal(
             nodes[0].Body.Content,
             (string?)result.Documents[0]["content"] + (string?)next.Documents[0]["content"]);
