@@ -35,6 +35,25 @@ def turns(seed):
     yield "recent", "This job has 18 groups of 12 items. Reply only with the total.", "216"
 
 
+def output_text(result):
+    return "".join(part.get("text", "") for item in result["output"] if item["type"] == "message"
+                   for part in item["content"] if part["type"] == "output_text")
+
+
+def trace(body, messages, result):
+    summaries = [m["content"] for m in messages if m["role"] == "assistant"
+                 and m["content"].startswith("Earlier conversation summary [")]
+    recent = [m["content"] for m in messages if m["role"] in ("user", "assistant")
+              and m["content"] not in summaries]
+    outputs = [history_item(i)["content"] for i in body["input"] if i["type"] == "function_call_output"]
+    tools = [x if isinstance(x, str) else "".join(p.get("text", "") for p in x) for x in outputs]
+    return dict(summaryText=summaries, recent=[x[:210] for x in recent if len(x) < 500],
+                toolBytes=sum(len(x.encode()) for x in tools),
+                inputBytes=len(json.dumps(body["input"], separators=(",", ":")).encode()),
+                toolText=[x if len(x) <= 350 else x[:140]+"..."+x[-145:] for x in tools],
+                actions=[[i["name"], i["arguments"]] for i in result["output"] if i["type"] == "function_call"])
+
+
 class Relay:
     def __init__(self, live, arm):
         self.live, self.arm = live, arm
@@ -102,7 +121,10 @@ class Relay:
                 assert not body.get("tools") and 0 < body["max_output_tokens"] <= 2048
                 result = forward(body) if self.live else completed(MODEL, dict(content="Scripted continuity."))
                 self.observe_response(result)
-                self.rounds[-1]["summary"] = True
+                data = json.loads(messages[-1]["content"])
+                self.rounds[-1].update(summary=True, generated=output_text(result),
+                                       previous=data["previous"],
+                                       sources=[t["memoryId"] for t in data["exchanges"]])
                 self.usage.append(result["usage"])
                 return result
             assert "max_output_tokens" not in body
@@ -137,6 +159,7 @@ class Relay:
                     answer = call("search_memory", query="Ibis AND (ring OR release)")
                 result = completed(MODEL, answer)
             self.observe_response(result)
+            self.rounds[-1].update(trace(body, messages, result))
             self.rounds[-1].update(
                 references=sum("m" in str(i["output"]) and "/c" in str(i["output"])
                                for i in body["input"] if i["type"] == "function_call_output"),
@@ -207,7 +230,13 @@ def benchmark(api, relay, seed):
                       cached=sum((u.get("input_tokens_details") or {}).get("cached_tokens", 0) for u in relay.usage),
                       output=sum(u["output_tokens"] for u in relay.usage))
         if relay.live:
-            result.update(correct=answer.strip() == target)
+            result.update(correct=answer.strip() == target, answer=answer, expected=target)
+        if relay.live:
+            with open("audit.jsonl", "a") as log:
+                print(json.dumps(result), file=log)
+        for row in relay.rounds:
+            for field in ("recent", "previous", "toolText", "summaryText"):
+                row.pop(field, None)
         print(json.dumps(result), flush=True)
     assert pressure, "No observable history removal"
 
