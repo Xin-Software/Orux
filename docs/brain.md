@@ -25,14 +25,19 @@ Orux lists up to eight IDs before the retained conversation, oldest first.
 It omits excerpts and summaries. Search for older exchanges when necessary.
 The default coordinator uses visible evidence first.
 For missing details, it can pass up to four known IDs directly to `read_memory`.
-For example, `{"ids":["m4"],"sourceOffset":0}` requests the first page of the original exchange.
-It uses `search_memory` to find evidence across conversations when it lacks the ID.
+For example, `{"ids":["m4"]}` requests the memory at `m4`.
+Orux returns complete content when it fits the tool and request byte budgets.
+Each document has a `nextCursor`. A null value marks the end of its content.
+For another page, pass that value as `cursor` with only that document's ID.
+Restart the read if the memory revision changes.
+Use `memory_tree` for more relationships when `linksTruncated` is true.
+Discovery uses the same pagination with `recall` and `open:ID`.
+
+The coordinator uses `search_memory` to find evidence across conversations when it lacks the ID.
 The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).
 Spaces between words mean AND. Use uppercase operators and explicit operators beside parentheses.
 Each match must satisfy the expression within one memory.
 Search covers the full eligible message, reply and recorded local tool results.
-For original exchanges, `read_memory` returns up to 4,096 characters of content by default.
-Use `sourceOffset` to read evidence outside that preview.
 
 | Query | Result |
 |---|---|
@@ -246,7 +251,14 @@ Edit **Prepare context** to change the instructions for each workflow.
 Keep foreground duties and personality in the setup instructions.
 Discovery receives the agent name and the shared rules for handling evidence.
 It uses its own maintenance instructions and the `recall` and `encode` tools.
-Orux stores original exchanges and Discovery summaries in one memory graph.
+Orux uses one writer for original exchanges and Discovery summaries.
+Both use the same sequence of memory IDs, such as `m12`.
+The next exchange can skip a number when Discovery creates a memory.
+Existing IDs remain valid. Revisions keep their original ID.
+Titles can contain up to 160 characters. Descriptions can contain up to 512 characters.
+Orux derives these labels from the message and reply for automatic capture.
+Both paths validate the same fields and retain the complete content.
+Workflow and request byte limits still apply.
 Discovery receives recent exchanges in `window` and related memories in `memories`.
 Each summary links to its source exchanges. Discovery can revise or merge eligible summaries.
 It cannot edit or retire original exchanges. Existing redirects remain in effect.

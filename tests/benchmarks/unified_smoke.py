@@ -51,28 +51,33 @@ class Writer(Evolution):
             elif n==2:
                 assert results[-1]["persisted"],results
                 self.doc=results[-1]["id"]
-                action=write(sources=["m1"],extra=dict(title="Old summary"))
+                self.long_content = "Larch " * 3000 + "TailMarker"
+                action=write(sources=["m1"],extra=dict(title="Old summary", content=self.long_content))
             else:
                 assert results[-1]["persisted"],results
                 self.duplicate=results[-1]["id"]
+                assert (self.doc, self.duplicate) == ("m9", "m10")
                 return dict(role="assistant",content="Done")
         else:
+            recent = evidence["window"][0]["id"]
+            assert recent == "m11"
             if n==0:
                 return call("recall",query="open:"+self.doc)
             assert results[0]["documents"][0]["links"][0]["id"]=="m2",results
             if n==1:
-                action=write(sources=["m9"],id=self.doc,expectedRevision=9)
+                action=write(sources=[recent],id=self.doc,expectedRevision=9)
             elif n==2:
                 assert results[-1]["error"]=="graph_conflict",results
                 action=call("recall",query="open:m1")
             elif n==3:
-                action=write(sources=["m1","m9"],id=self.doc,expectedRevision=1,
+                action=write(sources=["m1",recent],id=self.doc,expectedRevision=1,
                              extra=dict(replace=["m1"]))
             elif n==4:
                 assert results[-1]["error"]=="retention_protected",results
                 action=call("recall",query="open:"+self.duplicate)
             elif n==5:
-                action=write(sources=["m1","m9"],id=self.doc,expectedRevision=1,
+                assert results[-1]["documents"][0]["content"] == self.long_content
+                action=write(sources=["m1",recent],id=self.doc,expectedRevision=1,
                              extra=dict(replace=[self.duplicate]))
             else:
                 assert results[-1].get("revision")==2,results

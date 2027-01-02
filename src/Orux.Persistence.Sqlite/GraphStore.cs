@@ -180,7 +180,9 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         """,
         new { id }) != 0;
 
-    public void Save(GraphMemory node, string? sourceText = null)
+    public long NextMemoryNumber() => db.Scalar<long>("SELECT number FROM next_memory_number");
+
+    public void Save(GraphMemory node)
     {
         int changed = db.Execute(
             """
@@ -202,13 +204,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             INSERT INTO graph_search(rowid,title,description,content)
             SELECT rowid,@Title,@Description,@Content FROM graph_nodes WHERE id=@Id
             """,
-            new
-            {
-                node.Id,
-                node.Body.Title,
-                node.Body.Description,
-                Content = sourceText ?? node.Body.Content,
-            });
+            new { node.Id, node.Body.Title, node.Body.Description, node.Body.Content });
     }
 
     private void IndexRelationships(GraphMemory node)
@@ -218,7 +214,8 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             Connect(new(node.Id, link.Id, "semantic", link.Description));
         foreach (long sequence in node.Sources)
         {
-            if (Find($"m{sequence}", long.MaxValue) is { } source && source.Id != node.Id)
+            if (Find(GraphMemory.Address(sequence), long.MaxValue) is { } source
+                && source.Id != node.Id)
                 Connect(new(node.Id, source.Id, "provenance", "source of summary"));
         }
     }

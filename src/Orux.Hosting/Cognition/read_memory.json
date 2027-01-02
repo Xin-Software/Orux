@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Use read_memory directly for up to four known IDs from Earlier memories or tool results. Each exposes nearby memories. Direction in means the neighbour points to this record. Use refresh if a previous result left context.",
+    "description": "Use read_memory directly for up to four known IDs from Earlier memories or tool results. For each document with nextCursor, pass it as cursor with only that ID. Use memory_tree for more links. Direction in means the neighbour points to this record. Use refresh if a previous result left context.",
     "input": {
       "type": "schema",
       "contract": {
@@ -23,9 +23,9 @@
           "refresh": {
             "type": "boolean"
           },
-          "sourceOffset": {
-            "type": "integer",
-            "description": "For one original exchange, use 0 then nextSourceOffset to page through the message, local tool results and reply."
+          "cursor": {
+            "type": "string",
+            "description": "Copy the document's nextCursor unchanged. A null nextCursor means the content is complete."
           }
         },
         "required": [

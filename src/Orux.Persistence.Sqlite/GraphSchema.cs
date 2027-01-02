@@ -7,6 +7,14 @@ internal sealed partial class SchemaInitialization
         CREATE TABLE IF NOT EXISTS graph_nodes(
             id TEXT PRIMARY KEY, revision INTEGER NOT NULL, created INTEGER NOT NULL,
             redirect TEXT REFERENCES graph_nodes(id), retired INTEGER, purged INTEGER);
+        CREATE INDEX IF NOT EXISTS graph_number ON graph_nodes(CAST(substr(id,2) AS INTEGER))
+            WHERE id GLOB 'm[0-9]*';
+        -- Dialogue reserves its number before capture. Retired nodes keep their numbers.
+        CREATE TEMP VIEW next_memory_number AS
+            SELECT 1 + max(
+                coalesce((SELECT max(seq) FROM dialogue_turns),0),
+                coalesce((SELECT max(CAST(substr(id,2) AS INTEGER))
+                    FROM graph_nodes WHERE id GLOB 'm[0-9]*'),0)) AS number;
         CREATE TABLE IF NOT EXISTS graph_versions(
             id TEXT REFERENCES graph_nodes(id), revision INTEGER, data TEXT NOT NULL,
             PRIMARY KEY(id,revision));

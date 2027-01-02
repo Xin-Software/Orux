@@ -32,36 +32,19 @@ internal static class GraphDirectory
         graph.Search(Terms(text), ceiling, 12)
             .Take(3).Select(Card).ToArray();
 
-    internal static void Capture(
-        IGraphStore store,
-        IConversationReader reader,
-        long sequence,
-        string run,
-        bool retain)
+    // Older revisions stored only the first 4,096 runes. Keep their revision history intact.
+    internal static GraphMemory Restore(IConversationReader reader, GraphMemory node)
     {
-        ExperienceProjection? turn = reader.ExperiencePage(null, sequence, sequence, 1)
-            .SingleOrDefault();
-        if (turn == null)
-            return;
-        string id = $"m{sequence}";
-        long now = DiscoveryEvents.DiscoveryTime;
-        string text = $"{turn.Message}\n{turn.Reply}\n{turn.Tools}";
-        var body = new MemoryBody(
-            Clip(turn.Message, 96),
-            Clip(turn.Reply, 160),
-            Clip(text, 4096));
-        store.Save(new(id, 1, now, now, retain, [sequence], body), text);
-        foreach (string key in store.Consulted(run))
-        {
-            if (store.Find(key, sequence) is { } target && target.Id != id)
-                store.Connect(new(id, target.Id, "consultation", "consulted during work"));
-        }
+        if (!node.IsOriginal() || node.Body.Content.EnumerateRunes().Take(4097).Count() != 4096)
+            return node;
+        long sequence = node.Sources[0];
+        ExperienceProjection turn = reader.ExperiencePage(null, sequence, sequence, 1)
+            .SingleOrDefault() ?? throw new ApiError(422, "source_unavailable");
+        MemoryBody body = MemoryBody.FromExchange(turn.Message, turn.Reply, turn.Tools);
+        return node with { Body = node.Body with { Content = body.Content } };
     }
 
-    private static string Clip(string value, int size) =>
-        string.Concat(value.EnumerateRunes().Take(size));
-
-    internal static object Full(IGraphReader graph, GraphMemory node, long ceiling)
+    internal static object Describe(IGraphReader graph, GraphMemory node, long ceiling)
     {
         var links = new List<object>();
         HashSet<string> seen = [node.Id];
@@ -87,7 +70,6 @@ internal static class GraphDirectory
             node.Revision,
             node.Body.Title,
             node.Body.Description,
-            node.Body.Content,
             node.Created,
             node.Updated,
             node.Protected,

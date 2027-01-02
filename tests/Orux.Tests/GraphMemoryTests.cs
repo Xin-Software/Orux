@@ -17,7 +17,25 @@ public sealed class GraphMemoryTests
         Assert.False((Body with { Links = [arc, arc] }).Valid("a"));
         Assert.False((Body with { Links = [arc] }).Valid("b"));
         Assert.False((Body with { Links = [new("b", "")] }).Valid("a"));
-        Assert.False((Body with { Content = new string('a', 8193) }).Valid("a"));
+        Assert.False((Body with { Content = " " }).Valid("a"));
+        Assert.False((Body with { Content = "invalid\0content" }).Valid("a"));
+    }
+
+    /// <summary>Both writers accept the same metadata and preserve long content.</summary>
+    [Fact]
+    public void SharedContentRules()
+    {
+        string title = string.Concat(Enumerable.Repeat("🌳", 160));
+        string description = new('d', 512);
+        string message = title + new string('a', 20000);
+        string reply = description + "more";
+        MemoryBody captured = MemoryBody.FromExchange(message, reply, "[]");
+        var authored = new MemoryBody(title, description, $"{message}\n{reply}\n[]");
+        Assert.Equal(authored, captured);
+        Assert.True(captured.Valid("m1"));
+        Assert.True(authored.Valid("m2"));
+        Assert.False((authored with { Title = title + "x" }).Valid("m2"));
+        Assert.False((authored with { Description = description + "x" }).Valid("m2"));
     }
 
     /// <summary>Consultation is distinct from evidence and semantic association.</summary>

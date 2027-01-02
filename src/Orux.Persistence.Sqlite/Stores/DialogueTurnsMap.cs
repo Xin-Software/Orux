@@ -229,8 +229,9 @@ internal sealed partial class SqliteConversationStore
     public void RecordDialogue(string eventId, string thread) =>
         db.Execute(
             """
-            INSERT OR IGNORE INTO dialogue_turns(event,thread,route)
-            SELECT event,@thread,CASE WHEN routed THEN focus END FROM focus_pins
+            INSERT OR IGNORE INTO dialogue_turns(seq,event,thread,route)
+            SELECT (SELECT number FROM next_memory_number),event,@thread,
+                CASE WHEN routed THEN focus END FROM focus_pins
             WHERE event=@eventId AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions WHERE
                 event=@eventId)
             """,

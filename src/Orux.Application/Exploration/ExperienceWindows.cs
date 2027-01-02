@@ -30,7 +30,7 @@ internal static class ExperienceWindows
             reason = "experience",
             window = rows.Select(r => new
             {
-                id = $"m{r.Seq}",
+                id = GraphMemory.Address(r.Seq),
                 eventId = r.Event,
                 message = Clip(r.Message, 1024),
                 reply = Clip(r.Reply, 512),

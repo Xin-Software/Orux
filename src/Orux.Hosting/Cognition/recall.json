@@ -8,13 +8,16 @@
     "variables": []
   },
   "callable": {
-    "description": "Use search:keywords to find memories or open:ID to read one. Links explain related memories.",
+    "description": "Use search:keywords to find memories or open:ID to read one. For more content use open:ID with the document’s nextCursor as cursor.",
     "input": {
       "type": "schema",
       "contract": {
         "type": "object",
         "properties": {
           "query": {
+            "type": "string"
+          },
+          "cursor": {
             "type": "string"
           }
         },

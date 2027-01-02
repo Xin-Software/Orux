@@ -6,7 +6,7 @@ using static Orux.Application.Learning.PersonalLearning;
 namespace Orux.Application.Exploration;
 
 internal sealed class DiscoveryQueue(
-    IConversationReader conversationData,
+    GraphWriter writer,
     IDiscoveryStore discoveryData,
     IDispatchReader dispatchData,
     IPromiseReader promiseData,
@@ -83,9 +83,7 @@ internal sealed class DiscoveryQueue(
         if (settings is not { HistoryLimit: > 0, RecallLimit: > 0 })
             return;
         if (discoveryData.ExperienceSequence(item.EventId) is long sequence)
-            GraphDirectory.Capture(
-                graph,
-                conversationData,
+            writer.Capture(
                 sequence,
                 item.RunId!,
                 inbox.GetRememberByEvent(item.EventId) == 1);

@@ -51,6 +51,36 @@ def correction_checks(state):
         assert json.loads(evidence["proposal"]) == proposal
 
 
+def paged_reads(state):
+    text = "Juniper " + 'big "tree" 🌳\n' * 224 + "end"
+    pages = []
+
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "user" and last["content"] == "Find the tree":
+            return call("search_memory", query="Juniper")
+        if last["role"] == "tool":
+            result = json.loads(json.loads(last["content"])["value"])
+            if "cards" in result:
+                assert result["cards"][0]["id"] == "m1"
+                return call("read_memory", ids=["m1"])
+            document, = result["documents"]
+            pages.append(document["content"])
+            if document["nextCursor"] is not None:
+                action = call("read_memory", ids=["m1"], cursor=document["nextCursor"])
+                action["tool_calls"][0]["id"] += str(len(pages))
+                return action
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat, window=32768) as (config, _):
+        config.update(ORUX_TOOL_BYTES="3072")
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            assert send(api, "seed", "source", text)["reply"] == "OK"
+            assert send(api, "read", "other", "Find the tree")["reply"] == "OK"
+    assert len(pages) > 1 and "".join(pages) == text + "\nOK\n[]"
+
+
 def exercise(state):
     views, pages = [], []
     entered, release = Event(), Event()
@@ -83,15 +113,15 @@ def exercise(state):
                 if event == "Find a previous Ticket":
                     searches.extend(result["cards"])
                 elif event == "Continue":
-                    direct_reads.append(result)
+                    direct_reads.extend(result["documents"])
                 else:
-                    pages.append(result)
+                    pages.extend(result["documents"])
         else:
             view = last["content"]
             views.append(view)
             prompts.append(request)
             if view == "Continue":
-                return call("read_memory", ids=["m24"], sourceOffset=0)
+                return call("read_memory", ids=["m24"])
             if view == "Find a previous Ticket":
                 return call("search_memory", query="Ticket")
             if view.startswith("Ticket 0 "):
@@ -103,7 +133,7 @@ def exercise(state):
                 release.wait(15)
             if view == "Check previous work":
                 key = references()[-1]
-                return call("read_memory", ids=[key], sourceOffset=0)
+                return call("read_memory", ids=[key])
         return dict(role="assistant", content="OK")
 
     @contextmanager
@@ -131,7 +161,7 @@ def exercise(state):
         assert send(api, "resume", "work", "Continue")["reply"] == "OK"
         assert history() == [(prior, "OK") for prior in views[:24]]
         page, = direct_reads
-        assert page["id"] == "m24" and page["source"].startswith(views[23])
+        assert page["id"] == "m24" and page["content"].startswith(views[23])
         assert not references()
         assert len(views) == 25
         descriptions = {tool["function"]["name"]: tool["function"]["description"]
@@ -150,7 +180,7 @@ def exercise(state):
         assert send(api, "read", "work", "Check previous work")["reply"] == "OK"
         displaced = 26 - len(history())
         assert references()[-1] == pages[0]["id"] == f"m{displaced}"
-        assert "Ticket" in pages[0]["source"]
+        assert "Ticket" in pages[0]["content"]
     with start(32768) as api:
         assert send(api, "reset", "other", "Find a previous Ticket")["reply"] == "OK"
         assert not history()
@@ -183,6 +213,8 @@ if __name__ == "__main__":
         setup_checks(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         correction_checks(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        paged_reads(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         exercise(Path(folder))
     print("Immediate context, pressure, read-back and restart checks passed")

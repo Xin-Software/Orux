@@ -76,7 +76,7 @@ internal sealed class ImmediateContext(IConversationReader reader)
 
     private static JsonNode View(Experience turn) => Node(new
     {
-        memoryId = $"m{turn.Sequence}",
+        memoryId = GraphMemory.Address(turn.Sequence),
         turn.EventId,
         turn.Message,
         turn.Reply,

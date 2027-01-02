@@ -47,8 +47,11 @@ public interface IGraphReader
 /// <summary>Writes one graph transition within the existing command transaction.</summary>
 public interface IGraphStore : IGraphReader
 {
-    /// <summary>Appends one revision and indexes the complete source when supplied.</summary>
-    void Save(GraphMemory node, string? sourceText = null);
+    /// <summary>Gets the next free number inside the current write transaction.</summary>
+    long NextMemoryNumber();
+
+    /// <summary>Appends one revision and indexes its complete content.</summary>
+    void Save(GraphMemory node);
 
     /// <summary>Indexes a validated association between active memories.</summary>
     void Connect(MemoryRelationship edge);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Orux.Application.Recall.Commands;
 
@@ -113,55 +114,37 @@ internal sealed class MemoryNavigation(
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
             throw new ApiError(422, "use_one_to_four_known_ids");
         GraphMemory[] nodes = ids.EnumerateArray().Select(Resolve).DistinctBy(n => n.Id).ToArray();
-        if (input.TryGetProperty("sourceOffset", out JsonElement offset))
-        {
-            if (nodes.Length != 1 || offset.ValueKind != JsonValueKind.Number
-                || !offset.TryGetInt32(out int start) || start < 0)
-                throw new ApiError(422, "invalid_source_offset");
-            return SourcePage(nodes[0], start, operation);
-        }
+        string? cursor = Fields.Text(input, "cursor", 128);
         bool refresh = input.TryGetProperty("refresh", out JsonElement flag)
             && flag.ValueKind == JsonValueKind.True;
         List<GraphMemory> fresh = [];
         List<string> previous = [];
         foreach (GraphMemory node in nodes)
         {
-            if (!refresh && graph.Present(run, node))
+            if (cursor == null && !refresh && graph.Present(run, node))
                 previous.Add(node.Id);
             else
-                fresh.Add(node);
-            seen[node.Id] = node.Revision;
-            graph.Expose(run, node.Id);
+                fresh.Add(GraphDirectory.Restore(conversations, node));
+        }
+        MemoryPages result = MemoryPages.Build(
+            fresh,
+            cursor,
+            Document,
+            MemoryPages.Budget,
+            previous);
+        foreach (GraphMemory node in result.Complete(fresh, cursor))
+        {
             graph.Read(run, node);
+            delivered.Add(node);
+        }
+        foreach (JsonObject document in result.Documents)
+        {
+            graph.Expose(run, document["id"]!.GetValue<string>());
+            foreach (JsonNode? link in document["links"]!.AsArray())
+                graph.Expose(run, link!["id"]!.GetValue<string>());
         }
         graph.Access(run, operation, "read_memory", fresh.Count);
-        return new { documents = fresh.Select(Document).ToArray(), alreadyInContext = previous };
-    }
-
-    // Read original evidence only while its unmodified graph node is still visible.
-    // A page is not a full revision read and cannot grant an edit receipt.
-    private object SourcePage(GraphMemory node, int start, string operation)
-    {
-        if (!node.IsOriginal() || node.Revision != 1 || node.Sources[0] > ceiling)
-            throw new ApiError(422, "source_unavailable");
-        long sequence = node.Sources[0];
-        ExperienceProjection? row = conversations.ExperiencePage(null, sequence, sequence, 1)
-            .SingleOrDefault();
-        if (row == null)
-            throw new ApiError(422, "source_unavailable");
-        string text = $"{row.Message}\n{row.Tools}\n{row.Reply}";
-        const int size = 2048;
-        string page = string.Concat(text.EnumerateRunes().Skip(start).Take(size + 1));
-        if (page.Length == 0)
-            throw new ApiError(422, "invalid_source_offset");
-        bool more = page.EnumerateRunes().Count() > size;
-        graph.Access(run, operation, "read_memory", 1);
-        return new
-        {
-            node.Id,
-            source = string.Concat(page.EnumerateRunes().Take(size)),
-            nextSourceOffset = more ? start + size : (int?)null,
-        };
+        return result;
     }
 
     private GraphMemory Resolve(JsonElement key)
@@ -183,7 +166,7 @@ internal sealed class MemoryNavigation(
         List<Branch> nodes = [];
         long? nextCursor = null;
         // Leave room for instructions and dialogue. The workflow carries the JSON as a string.
-        int remaining = Math.Min(Capacity.Current.ToolBytes, Capacity.Current.RequestBytes / 2);
+        int remaining = MemoryPages.Budget;
         string envelope = JsonSerializer.Serialize(new { nodes, nextCursor = long.MaxValue });
         remaining -= Capacity.SerializedSize(envelope);
         foreach (Branch entry in Traverse(root, depth).Skip((int)cursor))
@@ -253,7 +236,6 @@ internal sealed class MemoryNavigation(
 
     private object Document(GraphMemory node)
     {
-        delivered.Add(node);
         List<object> links = [];
         HashSet<string> emitted = [node.Id];
         foreach (MemoryRelationship edge in graph.Neighbours(node.Id, ceiling))
@@ -262,7 +244,6 @@ internal sealed class MemoryNavigation(
             string other = forward ? edge.Target : edge.Source;
             if (!emitted.Add(other) || graph.Find(other, ceiling) is not { } target)
                 continue;
-            graph.Expose(run, target.Id);
             links.Add(new
             {
                 target.Id,
@@ -280,7 +261,6 @@ internal sealed class MemoryNavigation(
             node.Revision,
             node.Body.Title,
             node.Body.Description,
-            node.Body.Content,
             node.Updated,
             links,
         };

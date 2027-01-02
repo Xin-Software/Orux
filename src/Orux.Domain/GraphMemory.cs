@@ -14,21 +14,34 @@ public sealed record MemoryRelationship(string Source, string Target, string Kin
             return false;
         if (Kind is not ("semantic" or "consultation" or "provenance"))
             return false;
-        return !string.IsNullOrWhiteSpace(Label) && Label.Length <= 240 && !Label.Contains('\0');
+        return MemoryBody.Fits(Label, 240);
     }
 }
 
-/// <summary>Contains the model-authored part of a memory.</summary>
+/// <summary>Contains the searchable text and described links of a memory.</summary>
 public sealed record MemoryBody(
     string Title,
     string Description,
     string Content,
     MemoryArc[]? Links = null)
 {
+    private const int TitleLimit = 160;
+    private const int DescriptionLimit = 512;
+
+    /// <summary>Derives labels from an exchange without shortening its content.</summary>
+    public static MemoryBody FromExchange(string message, string reply, string tools) =>
+        new(
+            Label(message, TitleLimit),
+            Label(reply, DescriptionLimit),
+            $"{message}\n{reply}\n{tools}");
+
+    private static string Label(string text, int limit) =>
+        string.Concat(text.TrimStart().EnumerateRunes().Take(limit));
+
     /// <summary>Validates a bounded set of distinct described links.</summary>
     public bool Valid(string id)
     {
-        if (!Fits(Title, 160) || !Fits(Description, 512) || !Fits(Content, 8192))
+        if (!Fits(Title, TitleLimit) || !Fits(Description, DescriptionLimit) || !ValidText(Content))
             return false;
         HashSet<string> seen = [id];
         return Links == null || (Links.Length <= 16 && Links.All(
@@ -36,8 +49,11 @@ public sealed record MemoryBody(
                 && seen.Add(link.Id)));
     }
 
-    private static bool Fits(string? text, int limit) =>
-        !string.IsNullOrWhiteSpace(text) && text.Length <= limit && !text.Contains('\0');
+    internal static bool Fits(string text, int limit) =>
+        ValidText(text) && !text.EnumerateRunes().Skip(limit).Any();
+
+    private static bool ValidText(string? text) =>
+        !string.IsNullOrWhiteSpace(text) && !text.Contains('\0');
 }
 
 /// <summary>Tracks immutable revisions and their visibility dependencies.</summary>
@@ -50,8 +66,11 @@ public sealed record GraphMemory(
     long[] Sources,
     MemoryBody Body)
 {
+    /// <summary>Formats a number from the shared memory sequence.</summary>
+    public static string Address(long number) => $"m{number}";
+
     /// <summary>Identifies the original exchange for a source sequence.</summary>
-    public bool IsOriginal() => Sources is [long sequence] && Id == $"m{sequence}";
+    public bool IsOriginal() => Sources is [long sequence] && Id == Address(sequence);
 
     /// <summary>Requires a current read before an update.</summary>
     public bool Editable(long expected) => !Protected && !IsOriginal() && expected == Revision;

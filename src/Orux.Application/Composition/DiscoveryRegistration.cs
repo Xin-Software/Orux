@@ -24,6 +24,7 @@ internal static class DiscoveryRegistration
         services.AddSingleton<DiscoveryAssignments>();
         services.AddSingleton<DiscoveryDelivery>();
         services.AddSingleton<DiscoveryEvidence>();
+        services.AddSingleton<GraphWriter>();
         services.AddSingleton<DiscoveryQueue>();
     }
 }
