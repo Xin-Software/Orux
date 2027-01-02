@@ -63,15 +63,19 @@ internal static class ToolReference
         return "done";
     }
 
+    internal static bool IsMemory(string key) =>
+        key.Length > 1 && key[0] == 'm' && key.Skip(1).All(char.IsAsciiDigit);
+
     private static string Ids(JsonElement rows)
     {
         var ids = new List<string>();
         foreach (JsonElement row in rows.EnumerateArray().Take(4))
         {
-            if (row.ValueKind == JsonValueKind.Object
-                && row.TryGetProperty("id", out JsonElement key)
-                && key.ValueKind == JsonValueKind.String && key.GetString() is { } id
-                && id.Length is > 1 and <= 21 && id[0] == 'm' && id.Skip(1).All(char.IsAsciiDigit))
+            if (row.ValueKind != JsonValueKind.Object
+                || !row.TryGetProperty("id", out JsonElement key)
+                || key.ValueKind != JsonValueKind.String)
+                continue;
+            if (key.GetString() is { Length: <= 21 } id && IsMemory(id))
                 ids.Add(id);
         }
         return ids.Count == 0 ? "results" : string.Join(" ", ids);

@@ -147,7 +147,7 @@ internal sealed partial class SectionPlan
             bool hard = cost.Tokens > ceiling || cost.Bytes > bytes;
             if (hard && summary != null && dialogue.Count <= 1)
                 DropSummary(ref cost);
-            else if (dialogue.Count > 1 || (dialogue.Count == 1 && hard && batches.Count <= 1))
+            else if (CanDropTurn(hard))
             {
                 JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
                 ConversationCompaction.PreserveAddress(source, recent![dialogue.Start]!);
@@ -163,6 +163,9 @@ internal sealed partial class SectionPlan
                 break;
         }
     }
+
+    private bool CanDropTurn(bool hard) =>
+        dialogue.Count > 1 || (dialogue.Count == 1 && hard && batches.Count <= 1);
 
     private RequestCost? lastInput;
 
@@ -189,7 +192,7 @@ internal sealed partial class SectionPlan
         if (source["compacted"]?["memories"] is JsonArray { Count: > 0 } ids)
         {
             string[] keys = ids.Select(id => id!.GetValue<string>()).ToArray();
-            if (keys.All(IsMemory))
+            if (keys.All(ToolReference.IsMemory))
                 result.Add(new(ChatRole.System, "Earlier memories: " + string.Join(" ", keys)));
         }
         if (stimulus!["continuation"] != null || stimulus["budgetProgress"] != null)
@@ -206,9 +209,6 @@ internal sealed partial class SectionPlan
         }
         return result.ToArray();
     }
-
-    private static bool IsMemory(string key) =>
-        key.Length > 1 && key[0] == 'm' && key.Skip(1).All(char.IsAsciiDigit);
 
     private void RemoveBatch(ref RequestCost cost)
     {
