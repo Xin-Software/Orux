@@ -22,6 +22,15 @@ public sealed record MemoryNeighbour(
 /// <summary>Reads the local memory graph within an exchange boundary.</summary>
 public interface IGraphReader
 {
+    /// <summary>Reads the latest visible rolling summary for one conversation.</summary>
+    GraphMemory? LatestSummary(string thread);
+
+    /// <summary>Reads a completed call from the active or a visible exchange.</summary>
+    string? Call(string run, string id, int offset);
+
+    /// <summary>Counts completed calls for the current run.</summary>
+    int CallCount(string run);
+
     /// <summary>Resolves a stable address, including retired aliases.</summary>
     GraphMemory? Find(string id, long ceiling);
 
@@ -54,7 +63,13 @@ public interface IGraphStore : IGraphReader
     long NextMemoryNumber();
 
     /// <summary>Appends one revision and indexes its complete content.</summary>
-    void Save(GraphMemory node);
+    void Save(GraphMemory node, long[]? direct = null);
+
+    /// <summary>Reserves the final exchange address before the first inference.</summary>
+    string OpenExperience(string eventId);
+
+    /// <summary>Registers a summary in conversation order.</summary>
+    void AddSummary(string thread, string id);
 
     /// <summary>Indexes a validated association between active memories.</summary>
     void Connect(MemoryRelationship edge);

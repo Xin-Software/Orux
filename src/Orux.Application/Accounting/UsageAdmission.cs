@@ -36,6 +36,13 @@ internal sealed class UsageAdmission(
         return (Setting("provider"), Setting("model"));
     }
 
+    internal bool HasSpareCall(string run)
+    {
+        string root = invocationData.BudgetRoot(run);
+        Usage used = accountingReader.UsageForRun(root, true);
+        return used.Calls + 1 < Limits.Calls;
+    }
+
     internal OutputLimit CheckReservation(
         string run,
         int inputCap,

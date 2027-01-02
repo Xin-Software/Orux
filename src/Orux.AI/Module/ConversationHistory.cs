@@ -1,3 +1,4 @@
+using Orux.Application.Brain;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -22,6 +23,8 @@ internal sealed class ConversationHistory
     {
         int first = messages.Count;
         messages.Add(new(ChatRole.User, turn["message"]!.ToString()));
+        if (turn["toolCount"] is JsonValue count)
+            messages.Add(Reference(turn["memoryId"]!.ToString(), count.GetValue<int>()));
         if (turn["calls"] is JsonArray calls)
             AddCalls(calls, turn["eventId"]!.ToString(), used);
         messages.Add(new(ChatRole.Assistant, turn["reply"]!.ToString()));
@@ -30,6 +33,12 @@ internal sealed class ConversationHistory
             cost += RequestCost.Message(messages[i]);
         turns.Enqueue((messages.Count, cost));
         Cost += cost;
+    }
+
+    internal static ChatMessage Reference(string id, int count)
+    {
+        string range = ConversationCompaction.CallRange(id, count);
+        return new(ChatRole.Assistant, "Earlier tool results: " + range);
     }
 
     private void AddCalls(JsonArray calls, string source, HashSet<string> used)

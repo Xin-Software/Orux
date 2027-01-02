@@ -30,6 +30,8 @@ internal sealed class GraphOperationHandler(
         if (!worker
             && message.Method is "directory" or "search_memory" or "read_memory" or "memory_tree")
         {
+            if (message.Method == "directory")
+                graph.OpenExperience(item.EventId);
             var navigation = new MemoryNavigation(graph, conversations, message.Run, ceiling);
             return Result<string>.Success(navigation.Execute(message, input.RootElement));
         }

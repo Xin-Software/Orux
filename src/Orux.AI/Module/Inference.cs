@@ -46,6 +46,8 @@ internal sealed class GuardedClient(
         ChatMessage[] request = messages.ToArray();
         PrepareTools?.Invoke(options, request);
         ConfigureLimits(options);
+        if (admission.Manager?.Sections != null)
+            admission.Summarise = SummariseAsync;
         (string attempt, ChatMessage[] history, int estimate, int reservation) =
             await admission.ReserveAsync(
                 request,
@@ -97,6 +99,25 @@ internal sealed class GuardedClient(
             AuthoritativeContext);
         span?.SetTag("orux.input.reported", response.Usage?.InputTokenCount);
         return response;
+    }
+
+    private async Task<string?> SummariseAsync(
+        ChatMessage[] messages,
+        int cap,
+        CancellationToken cancellation)
+    {
+        using var helper = new GuardedClient(
+            InnerClient,
+            store,
+            runLimits,
+            run,
+            admission.ForSummary(cap),
+            temperature: temperature,
+            reasoning: reasoning,
+            configure: configure);
+        ChatResponse response = await helper.GetResponseAsync(messages, new(), cancellation);
+        return response.Messages is [{ Role: var role, Contents: [TextContent text] }]
+            && role == ChatRole.Assistant ? text.Text : null;
     }
 
     private void ConfigureLimits(ChatOptions options)
@@ -291,6 +312,17 @@ internal sealed class RequestAdmission(
 {
     internal ContextWorkflowAssignment? Manager { get; set; }
 
+    internal SummaryRequest? Summarise { get; set; }
+
+    internal RequestAdmission ForSummary(int cap) => new(
+        store,
+        runLimits,
+        run,
+        Math.Min(outputCap ?? cap, cap),
+        inputCap,
+        contextBytes,
+        discover);
+
     internal bool EstimatedInput => inputCap == null;
 
     internal async Task<(string, ChatMessage[], int, int)> ReserveAsync(
@@ -319,12 +351,14 @@ internal sealed class RequestAdmission(
             outputCap == null ? 1 : output.Tokens ?? 1,
             compactTools)
         { Sections = Manager?.Sections?.Resolve(profile, contextTokens) };
-        int estimate = request.Prepare(
-            ref history,
+        (history, int estimate) = await request.PrepareAsync(
+            history,
             options,
             authoritative,
             compact,
-            schema);
+            schema,
+            Summarise,
+            cancellationToken);
         int reservation = inputCap ?? estimate;
         cancellationToken.ThrowIfCancellationRequested();
         int? remaining = contextTokens - estimate;
@@ -409,12 +443,14 @@ file sealed class RequestContext(
         return error;
     }
 
-    internal int Prepare(
-        ref ChatMessage[] history,
+    internal async Task<(ChatMessage[], int)> PrepareAsync(
+        ChatMessage[] history,
         ChatOptions options,
         bool authoritative,
         bool compact,
-        JsonElement? schema)
+        JsonElement? schema,
+        SummaryRequest? summarise,
+        CancellationToken cancellation)
     {
         if (authoritative)
             Validate(options, compact);
@@ -429,14 +465,19 @@ file sealed class RequestContext(
         var cost = RequestCost.Declarations(options, providerSchema);
         foreach (ChatMessage message in history)
             cost += RequestCost.Message(message);
+        int ceiling = Math.Min(
+            inputCap ?? int.MaxValue,
+            contextTokens - outputCap ?? int.MaxValue);
         if (Sections != null)
         {
             var plan = new SectionPlan(history, ref cost, Sections);
             int count = plan.ProjectedCount;
             int prior = cost.Bytes;
-            int ceiling = Math.Min(
-                inputCap ?? int.MaxValue,
-                contextTokens - outputCap ?? int.MaxValue);
+            if (summarise != null && plan.Local)
+            {
+                var rolling = new RollingSummary(store, run, summarise, byteLimit, ceiling);
+                cost = await plan.CompactAsync(rolling, cost, cancellation);
+            }
             history = plan.Render(byteLimit, ceiling, ref cost);
             Report = plan.Report();
             if (history.Length < count)
@@ -450,7 +491,7 @@ file sealed class RequestContext(
                 history,
                 ref cost,
                 byteLimit,
-                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue),
+                ceiling,
                 compactTools);
             if (history.Length < count)
                 store.RecordCompaction(run, count - history.Length, before.Bytes, cost.Bytes);
@@ -462,7 +503,7 @@ file sealed class RequestContext(
             store.RecordRefusal(run, "context_limit", byteLimit, requestBytes, "bytes");
             Capacity.Check("inference request", requestBytes, byteLimit);
         }
-        return EstimateTokens(history, cost);
+        return (history, EstimateTokens(history, cost));
     }
 
     private int EstimateTokens(ChatMessage[] history, RequestCost cost)

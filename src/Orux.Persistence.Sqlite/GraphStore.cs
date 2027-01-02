@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
+[LedgerTable("ConversationSlots")]
+[LedgerTable("ConversationSummaries")]
 [LedgerTable("GraphNodes")]
 [LedgerTable("GraphVersions")]
 [LedgerTable("GraphSearch")]
@@ -15,6 +17,51 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("GraphBodies")]
 internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
 {
+    public string OpenExperience(string eventId)
+    {
+        db.Execute(
+            """
+            INSERT OR IGNORE INTO conversation_slots(event,seq)
+            SELECT @eventId,number FROM next_memory_number
+            """,
+            new { eventId });
+        return GraphMemory.Address(db.Scalar<long>(
+            "SELECT seq FROM conversation_slots WHERE event=@eventId",
+            new { eventId }));
+    }
+
+    public int CallCount(string run) => db.Scalar<int>(
+        "SELECT count(*) FROM conversation_calls WHERE run=@run",
+        new { run });
+
+    public string? Call(string run, string id, int offset) => db.Scalar<string>(
+        """
+        SELECT body FROM conversation_calls WHERE run IN (
+            SELECT b.run FROM brain_inbox b JOIN conversation_slots s USING(event)
+            WHERE b.run=@run AND b.state='running' AND 'm'||s.seq=@id
+            UNION ALL
+            SELECT b.run FROM dialogue_turns d JOIN brain_inbox b USING(event)
+            JOIN graph_visible v ON v.id='m'||d.seq JOIN graph_known k ON k.id=v.id
+            WHERE v.id=@id AND k.run=@run)
+        ORDER BY rowid LIMIT 1 OFFSET @offset
+        """,
+        new { run, id, offset });
+
+    public GraphMemory? LatestSummary(string thread)
+    {
+        string? data = db.Scalar<string>(
+            """
+            SELECT v.data FROM conversation_summaries s JOIN graph_visible v USING(id)
+            WHERE s.thread=@thread ORDER BY s.rowid DESC LIMIT 1
+            """,
+            new { thread });
+        return data == null ? null : Parse(data);
+    }
+
+    public void AddSummary(string thread, string id) => db.Execute(
+        "INSERT INTO conversation_summaries(thread,id) VALUES(@thread,@id)",
+        new { thread, id });
+
     private static GraphMemory Parse(string json) =>
         JsonSerializer.Deserialize<GraphMemory>(json)!;
 
@@ -210,7 +257,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
 
     public long NextMemoryNumber() => db.Scalar<long>("SELECT number FROM next_memory_number");
 
-    public void Save(GraphMemory node)
+    public void Save(GraphMemory node, long[]? direct = null)
     {
         int changed = db.Execute(
             """
@@ -226,7 +273,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             "INSERT INTO graph_versions VALUES(@Id,@Revision,@data)",
             new { node.Id, node.Revision, data = JsonSerializer.Serialize(version) });
         RemoveIndex(node.Id);
-        IndexRelationships(node);
+        IndexRelationships(node, direct ?? node.Sources);
         db.Execute(
             """
             INSERT INTO graph_search(rowid,title,description,content)
@@ -235,12 +282,12 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             new { node.Id, node.Body.Title, node.Body.Description, node.Body.Content });
     }
 
-    private void IndexRelationships(GraphMemory node)
+    private void IndexRelationships(GraphMemory node, long[] direct)
     {
         db.Execute("DELETE FROM graph_edges WHERE source=@Id AND kind='semantic'", new { node.Id });
         foreach (MemoryArc link in node.Body.Links ?? [])
             Connect(new(node.Id, link.Id, "semantic", link.Description));
-        foreach (long sequence in node.Sources)
+        foreach (long sequence in direct)
         {
             if (Find(GraphMemory.Address(sequence), long.MaxValue) is { } source
                 && source.Id != node.Id)

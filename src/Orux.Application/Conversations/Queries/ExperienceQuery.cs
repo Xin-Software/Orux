@@ -5,7 +5,7 @@ namespace Orux.Application.Conversations.Queries;
 /// <summary>Projects recent local operator exchanges within the workflow byte budget.</summary>
 public sealed record ExperienceQuery(BrainReceipt Item, int Bytes) : IQuery<JsonObject>;
 
-internal sealed class ExperienceHandler(IConversationReader reader)
+internal sealed class ExperienceHandler(IConversationReader reader, IGraphReader graph)
     : ISyncQueryHandler<ExperienceQuery, JsonObject>
 {
     /// <inheritdoc />
@@ -13,10 +13,12 @@ internal sealed class ExperienceHandler(IConversationReader reader)
     {
         BrainReceipt item = message.Item;
         string? route = reader.ReadRoute(item.EventId);
+        GraphMemory? summary = route == null ? graph.LatestSummary(item.ConversationId) : null;
         IEnumerable<RecentTurnsProjection> turns = reader.RecentTurns(
             item.ConversationId,
             route,
-            int.MaxValue);
-        return Result<JsonObject>.Success(ImmediateContext.Build(turns, route, message.Bytes));
+            summary?.Sources ?? []);
+        JsonObject result = ImmediateContext.Build(turns, route, message.Bytes);
+        return Result<JsonObject>.Success(result);
     }
 }

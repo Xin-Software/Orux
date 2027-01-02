@@ -33,8 +33,8 @@ public sealed record ContextSections(
         ContextSections size = PreferredTokens == null && PreferredPercent == null
             ? profile ?? this : this;
         int? percent = size.PreferredPercent;
-        if (percent == null && window >= 1000000)
-            percent = 25;
+        if (percent == null && window != null)
+            percent = 80;
         int? tokens = size.PreferredTokens;
         if (tokens == null && percent != null && window != null)
             tokens = Math.Max(1, (int)((long)window.Value * percent.Value / 100));

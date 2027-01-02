@@ -24,8 +24,7 @@ internal static class ExperiencePolicy
         JsonObject dialogue = queries.Get<ExperienceQuery, JsonObject>(
             new ExperienceQuery(item, remaining)).Require();
         view["experience"] = dialogue;
-        if (dialogue["compacted"] != null
-            || dialogue["recent"]!.AsArray().Any(t => t!["memoryId"] != null))
+        if (dialogue["local"] != null)
             RegisterDirectory(commands, item, dialogue);
     }
 

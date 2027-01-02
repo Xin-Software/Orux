@@ -23,11 +23,17 @@ Use memory tools to recover earlier local tool evidence.
 On resumption, Orux supplies separate evidence about interrupted work.
 Live tool calls and results keep their original roles.
 Instructions, available tools and response space reduce the budget for conversation.
-Orux removes the oldest exchanges first when space runs out.
+Under pressure, Orux replaces older tool batches with references and summarises older exchanges.
 Task changes and pauses preserve earlier exchanges that still fit.
 
-Orux lists up to eight IDs before the retained conversation, oldest first.
-It omits excerpts and summaries. Search for older exchanges when necessary.
+Orux reserves an exchange ID before the first model request.
+Only the active run can retrieve its completed calls until the exchange finishes.
+Use `{"ids":["m4/c1"]}` with `read_memory` for the first recorded call and result in `m4`.
+Request one call at a time. Call numbers start at one.
+
+The latest summary contains continuity information and its own memory ID.
+Use `memory_tree` to follow links to the previous summary and the original exchanges.
+If Orux cannot summarise displaced exchanges, it lists up to eight recent IDs for recovery.
 The default coordinator uses visible evidence first.
 For missing details, it can pass up to four known IDs directly to `read_memory`.
 For example, `{"ids":["m4"]}` requests the memory at `m4`.
@@ -145,16 +151,21 @@ For a model default, add this property to the model profile in `ORUX_MODEL_PROFI
 ```
 
 Use `preferredTokens` instead for an absolute preference. A percentage requires a known window.
-Without a size setting, Orux tries 25% on windows of at least one million tokens.
-Smaller or unknown windows use only applicable hard limits by default.
+By default, Orux starts compaction at 80% of a known model window.
+Unknown windows use applicable hard limits unless you set an absolute preference.
 A workflow can override the model preference. Orux ignores older allocation percentages.
 
 New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
 Changing a model profile changes its revision. Review affected workflow pins before adoption.
 
 Orux counts instructions, tools and conversation against one input budget.
-When the request exceeds the preferred size, Orux removes the oldest complete conversation exchanges first.
-It then removes older tool batches from the current request in execution order.
+When a local conversation exceeds the preference, Orux first replaces older tool batches with references.
+It keeps the latest batch together. The target size is half the trigger size.
+If the request still exceeds that target, the same model summarises the oldest complete exchanges.
+This extra request uses the execution budget and has no tools.
+It combines the previous summary with the newly displaced exchanges.
+Orux stores each summary as a protected graph memory. Discovery can remain off.
+A hidden source also hides dependent summaries.
 Orux preserves the newest conversation exchange at the preferred size. A hard limit can remove that exchange.
 The current request and latest tool batch can exceed the preference.
 Orux rejects input that still exceeds a hard limit after reduction and output reservation.
@@ -457,9 +468,9 @@ Waiting between activations does not consume execution time.
 A yield occurs at a workflow boundary. An urgent message cannot safely interrupt an arbitrary command in progress.
 Operator cancellation remains available.
 
-When the default brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
-The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
-Use Investigate to recover authorised evidence from retained receipts.
+[Staged compaction](#set-a-preferred-input-size) keeps the current input, system messages and newest live tool batch together.
+An oversized batch can still prevent inference.
+Use `read_memory` to recover earlier recorded results.
 
 ### Compare effort with progress
 

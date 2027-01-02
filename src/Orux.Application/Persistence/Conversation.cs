@@ -45,7 +45,7 @@ public interface IConversationReader
     IEnumerable<RecentTurnsProjection> RecentTurns(
         string conversationId,
         string? route,
-        int limit);
+        long[] covered);
     /// <summary>Returns relationship history for dialogue turns.</summary>
     List<RelationshipHistoryProjection> RelationshipHistory(
         string newer,

@@ -94,6 +94,105 @@ def batch_history(state, capture):
         assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (len(results),)
 
 
+def prefer(config, tokens):
+    profiles = Path(config["ORUX_MODEL_PROFILES"])
+    profile, = json.loads(profiles.read_text())
+    profile.update(ContextTokens=32768, Sections=dict(preferredTokens=tokens))
+    profiles.write_text(json.dumps([profile]))
+
+
+def summary_fallback(state, last_call):
+    def chat(request):
+        if not request.get("tools"):
+            return dict(role="assistant", content=" ")
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat, window=32768) as (config, requests):
+        prefer(config, 6000)
+        if last_call:
+            policy = state / "limits.json"
+            policy.write_text(json.dumps(dict(calls=1)))
+            config["ORUX_LIMITS"] = str(policy)
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            for i in range(3):
+                reply = send(api, f"turn-{i}", "project", f"Decision {i} " + "a!" * 1800)
+                assert reply["reply"] == "OK"
+            assert len(requests) == (3 if last_call else 4)
+            assert any(m["content"] == "Earlier memories: m1" for m in requests[-1])
+            assert requests[-1][-1]["content"].startswith("Decision 2 ")
+
+
+def tool_recovery(state):
+    recovered = []
+
+    def chat(request):
+        messages = request["messages"]
+        last = messages[-1]
+        if last.get("content") == "Search":
+            return call("search_memory", query="Larch")
+        if last.get("content") == "Again":
+            return call("read_memory", ids=["m1/c1"])
+        if last["role"] == "tool":
+            if last["tool_call_id"] == "call_search_memory":
+                other = call("search_memory", query="Birch")
+                other["tool_calls"][0]["id"] = "second"
+                return other
+            if last["tool_call_id"] == "second":
+                return call("read_memory", ids=["m1/c1"])
+            recovered.append(json.loads(json.loads(last["content"])["value"]))
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat, window=32768) as (config, requests):
+        prefer(config, 256)
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            send(api, "a", "project", "Search")
+            assert any("m1/c1" in m.get("content", "") for m in requests[2])
+            assert [m["tool_call_id"] for m in requests[2] if m["role"] == "tool"] == [
+                "second"]
+            send(api, "b", "project", "Again")
+            assert len(recovered) == 2 and recovered[0] == recovered[1]
+            document, = recovered[0]["documents"]
+            evidence = json.loads(document["content"])
+            assert evidence["arguments"] == dict(query="Larch") and "result" in evidence
+
+
+def rolling_history(state):
+    summaries = []
+
+    def chat(request):
+        if request["messages"][0]["content"].startswith("Summarise earlier exchanges"):
+            assert not request.get("tools")
+            summaries.append(request["messages"][-1]["content"])
+            return dict(role="assistant", content=f"Keep decision {len(summaries)} from m1")
+        if request["messages"][-1].get("content") == "Read original":
+            return call("read_memory", ids=["m1"])
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat, window=32768) as (config, requests):
+        prefer(config, 6000)
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
+            for i in range(5):
+                send(api, f"turn-{i}", "project", f"Decision {i} " + "a!" * 1800)
+            assert len(summaries) >= 2
+            assert "Keep decision 1" in summaries[1]
+        with host(state, True, configuration=config) as api:
+            send(api, "again", "project", "Continue")
+            assert any(f"Keep decision {len(summaries)}" in m.get("content", "")
+                       for m in requests[-1] if m["role"] == "assistant")
+            assert not any("Decision 0 " in m.get("content", "") for m in requests[-1])
+            send(api, "original", "project", "Read original")
+            result = json.loads(json.loads(requests[-1][-1]["content"])["value"])
+            assert result["documents"][0]["content"].startswith("Decision 0 ")
+            send(api, "separate", "another", "Continue")
+            assert all("Keep decision" not in m.get("content", "") for m in requests[-1])
+    with closing(sqlite3.connect(state / "orux.db")) as db:
+        links = db.execute("SELECT count(*) FROM graph_edges WHERE label='previous summary'")
+        assert links.fetchone() == (len(summaries) - 1,)
+
+
 def preferred_size(state):
     def chat(request):
         last = request["messages"][-1]
@@ -102,10 +201,7 @@ def preferred_size(state):
         return dict(role="assistant", content="OK")
 
     with provider(state, chat=chat, window=32768) as (config, requests):
-        profiles = Path(config["ORUX_MODEL_PROFILES"])
-        profile, = json.loads(profiles.read_text())
-        profile.update(ContextTokens=32768, Sections=dict(preferredTokens=256))
-        profiles.write_text(json.dumps([profile]))
+        prefer(config, 256)
         with host(state, True, configuration=config) as api:
             api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
             send(api, "a", "project", "Search")
@@ -322,6 +418,13 @@ if __name__ == "__main__":
     for capture in (True, False):
         with tempfile.TemporaryDirectory() as folder:
             batch_history(Path(folder), capture)
+    with tempfile.TemporaryDirectory() as folder:
+        tool_recovery(Path(folder))
+    for last_call in (True, False):
+        with tempfile.TemporaryDirectory() as folder:
+            summary_fallback(Path(folder), last_call)
+    with tempfile.TemporaryDirectory() as folder:
+        rolling_history(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         preferred_size(Path(folder))
     with tempfile.TemporaryDirectory() as folder:

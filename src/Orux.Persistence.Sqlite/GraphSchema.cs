@@ -4,6 +4,11 @@ internal sealed partial class SchemaInitialization
 {
     private void InitializeGraph() => writer.Execute(
         """
+        CREATE TABLE IF NOT EXISTS conversation_slots(
+            event TEXT PRIMARY KEY REFERENCES brain_inbox(event),seq INTEGER UNIQUE NOT NULL);
+        CREATE TABLE IF NOT EXISTS conversation_summaries(
+            thread TEXT NOT NULL,id TEXT PRIMARY KEY REFERENCES graph_nodes(id));
+        CREATE INDEX IF NOT EXISTS summary_thread ON conversation_summaries(thread);
         CREATE TABLE IF NOT EXISTS conversation_calls(
             run TEXT REFERENCES runs(id),visit TEXT,round INTEGER,position INTEGER,
             body TEXT NOT NULL, PRIMARY KEY(run,visit,round,position));
@@ -15,6 +20,7 @@ internal sealed partial class SchemaInitialization
         -- Dialogue reserves its number before capture. Retired nodes keep their numbers.
         CREATE TEMP VIEW next_memory_number AS
             SELECT 1 + max(
+                coalesce((SELECT max(seq) FROM conversation_slots),0),
                 coalesce((SELECT max(seq) FROM dialogue_turns),0),
                 coalesce((SELECT max(CAST(substr(id,2) AS INTEGER))
                     FROM graph_nodes WHERE id GLOB 'm[0-9]*'),0)) AS number;

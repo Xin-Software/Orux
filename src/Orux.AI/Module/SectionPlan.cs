@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 namespace Orux.AI;
 
 // Project the durable Context into a single provider request. Never mutate the checkpoint.
-internal sealed class SectionPlan
+internal sealed partial class SectionPlan
 {
     private static readonly HashSet<string> MemoryTools =
         ["recall", "investigate", "explore", "search_memory", "read_memory", "memory_tree"];
@@ -24,7 +24,7 @@ internal sealed class SectionPlan
     private readonly JsonObject? stimulus;
     private int memory;
     private int omittedRecall;
-    private readonly ConversationHistory dialogue = new();
+    private ConversationHistory dialogue = new();
     private ChatMessage[] prefix = [];
     private ChatMessage? input;
     private int limit;
@@ -79,10 +79,7 @@ internal sealed class SectionPlan
         if (source["recent"] is JsonArray recent && recent.All(IsExchange))
         {
             this.recent = recent;
-            HashSet<string> used = messages.SelectMany(m => m.Contents)
-                .OfType<FunctionCallContent>().Select(c => c.CallId).ToHashSet();
-            foreach (JsonNode? turn in recent)
-                dialogue.Add(turn!, used);
+            Rebuild();
         }
         ReplaceInput(ref cost);
     }
@@ -129,12 +126,26 @@ internal sealed class SectionPlan
 
     internal ChatMessage[] Render(int bytes, int ceiling, ref RequestCost cost)
     {
+        Fit(bytes, ceiling, ref cost);
+        ChatMessage[] result = omitted.Count == 0 ? messages : RequestCost.Omit(messages, omitted);
+        if (input == null)
+            return result;
+        if (result == messages)
+            result = messages.ToArray();
+        result[current] = input;
+        return dialogue.Insert(result, current, prefix);
+    }
+
+    private void Fit(int bytes, int ceiling, ref RequestCost cost)
+    {
         limit = ceiling;
         int target = Math.Min(policy.PreferredTokens ?? ceiling, ceiling);
         while (cost.Tokens > target || cost.Bytes > bytes)
         {
             bool hard = cost.Tokens > ceiling || cost.Bytes > bytes;
-            if (dialogue.Count > 1 || (dialogue.Count == 1 && hard && batches.Count <= 1))
+            if (hard && summary != null && dialogue.Count <= 1)
+                DropSummary(ref cost);
+            else if (dialogue.Count > 1 || (dialogue.Count == 1 && hard && batches.Count <= 1))
             {
                 JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
                 ConversationCompaction.PreserveAddress(source, recent![dialogue.Start]!);
@@ -146,13 +157,6 @@ internal sealed class SectionPlan
             else
                 break;
         }
-        ChatMessage[] result = omitted.Count == 0 ? messages : RequestCost.Omit(messages, omitted);
-        if (input == null)
-            return result;
-        if (result == messages)
-            result = messages.ToArray();
-        result[current] = input;
-        return dialogue.Insert(result, current, prefix);
     }
 
     private RequestCost? lastInput;
@@ -175,6 +179,10 @@ internal sealed class SectionPlan
     {
         var result = new List<ChatMessage>();
         JsonObject source = stimulus!["experience"] as JsonObject ?? stimulus!;
+        if (summary != null)
+            result.Add(summary);
+        if (reference != null)
+            result.Add(reference);
         if (source["compacted"]?["memories"] is JsonArray { Count: > 0 } ids)
         {
             string[] keys = ids.Select(id => id!.GetValue<string>()).ToArray();

@@ -174,7 +174,7 @@ internal sealed partial class SqliteConversationStore
     public IEnumerable<RecentTurnsProjection> RecentTurns(
         string conversationId,
         string? route,
-        int limit) =>
+        long[] covered) =>
         db.Stream<RecentTurnsProjection>(
             $"""
             SELECT d.seq,d.event,b.message,b.reply,({Calls}) AS Calls
@@ -183,9 +183,16 @@ internal sealed partial class SqliteConversationStore
             AND b.reply IS NOT NULL AND b.run IS NOT NULL AND instr(d.event,' ')=0
             AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
             AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
-                m.revision>1) ORDER BY d.seq DESC LIMIT @limit
+                m.revision>1)
+            AND d.seq NOT IN (SELECT value FROM json_each(@excluded))
+            ORDER BY d.seq DESC
             """,
-            new { conversationId, route, limit });
+            new
+            {
+                conversationId,
+                route,
+                excluded = System.Text.Json.JsonSerializer.Serialize(covered),
+            });
 
     public List<RelationshipHistoryProjection> RelationshipHistory(
         string newer,
@@ -217,7 +224,8 @@ internal sealed partial class SqliteConversationStore
         db.Execute(
             """
             INSERT OR IGNORE INTO dialogue_turns(seq,event,thread,route)
-            SELECT (SELECT number FROM next_memory_number),event,@thread,
+            SELECT coalesce((SELECT seq FROM conversation_slots WHERE event=@eventId),
+                (SELECT number FROM next_memory_number)),event,@thread,
                 CASE WHEN routed THEN focus END FROM focus_pins
             WHERE event=@eventId AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions WHERE
                 event=@eventId)

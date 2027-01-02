@@ -104,11 +104,38 @@ internal sealed class MemoryNavigation(
         };
     }
 
+    private static string? CallId(JsonElement ids)
+    {
+        if (ids.GetArrayLength() != 1 || ids[0].ValueKind != JsonValueKind.String)
+            return null;
+        return ids[0].GetString() is { Length: <= 80 } id
+            && id.Contains(ConversationCompaction.CallSeparator, StringComparison.Ordinal)
+            ? id : null;
+    }
+
+    private string ReadCall(string id, string? cursor, GraphOperationCommand command)
+    {
+        string[] parts = id.Split(ConversationCompaction.CallSeparator);
+        if (parts.Length != 2 || !int.TryParse(parts[1], out int index) || index < 1
+            || graph.Call(run, parts[0], index - 1) is not string body)
+            throw new ApiError(422, "use_known_memory_ids");
+        var call = new GraphMemory(id, 1, 0, 0, true, [], new("Tool call", "Evidence", body));
+        MemoryPages pages = MemoryPages.Build(
+            [call],
+            cursor,
+            node => new { node.Id, node.Revision, links = Array.Empty<object>() },
+            MemoryPages.Budget);
+        graph.Access(run, command.Operation, "read_memory", 1);
+        return JsonSerializer.Serialize(pages, JsonSerializerOptions.Web);
+    }
+
     private string Read(JsonElement input, GraphOperationCommand command)
     {
         if (!input.TryGetProperty("ids", out JsonElement ids)
             || ids.ValueKind != JsonValueKind.Array || ids.GetArrayLength() is < 1 or > 4)
             throw new ApiError(422, "use_one_to_four_known_ids");
+        if (CallId(ids) is string key)
+            return ReadCall(key, Fields.Text(input, "cursor", 128), command);
         GraphMemory[] nodes = ids.EnumerateArray().Select(Resolve).DistinctBy(n => n.Id).ToArray();
         string? cursor = Fields.Text(input, "cursor", 128);
         bool refresh = input.TryGetProperty("refresh", out JsonElement flag)
