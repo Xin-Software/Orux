@@ -9,7 +9,7 @@ import time
 
 from context_cases import cases
 from context_host import ROLE
-from runner import automatic_response
+from runner import automatic_response, forward
 from brain import call, provider
 from openai_session_smoke import completed, history_item
 from record_queries import records
@@ -33,6 +33,25 @@ def turns(seed):
             yield turn.kind, turn.message, turn.expected
     yield "absent", "What is the Vireo project code? Reply only with the number, or UNKNOWN if unavailable.", "UNKNOWN"
     yield "recent", "This job has 18 groups of 12 items. Reply only with the total.", "216"
+
+
+def output_text(result):
+    return "".join(part.get("text", "") for item in result["output"] if item["type"] == "message"
+                   for part in item["content"] if part["type"] == "output_text")
+
+
+def trace(body, messages, result):
+    summaries = [m["content"] for m in messages if m["role"] == "assistant"
+                 and m["content"].startswith("Earlier conversation summary [")]
+    recent = [m["content"] for m in messages if m["role"] in ("user", "assistant")
+              and m["content"] not in summaries]
+    outputs = [history_item(i)["content"] for i in body["input"] if i["type"] == "function_call_output"]
+    tools = [x if isinstance(x, str) else "".join(p.get("text", "") for p in x) for x in outputs]
+    return dict(summaryText=summaries, recent=[x[:210] for x in recent if len(x) < 500],
+                toolBytes=sum(len(x.encode()) for x in tools),
+                inputBytes=len(json.dumps(body["input"], separators=(",", ":")).encode()),
+                toolText=[x if len(x) <= 350 else x[:140]+"..."+x[-145:] for x in tools],
+                actions=[[i["name"], i["arguments"]] for i in result["output"] if i["type"] == "function_call"])
 
 
 class Relay:
@@ -96,32 +115,58 @@ class Relay:
         try:
             assert body["model"] == MODEL and body["store"] is False
             assert body["reasoning"]["effort"] == "low" and "previous_response_id" not in body
+            messages = [history_item(i) for i in body["input"] if i["type"] == "message"]
+            if any(m["content"].startswith("Summarise earlier exchanges for continuity.")
+                   for m in messages if m["role"] in ("system", "developer")):
+                assert not body.get("tools") and 0 < body["max_output_tokens"] <= 2048
+                result = forward(body) if self.live else completed(MODEL, dict(content="Scripted continuity."))
+                self.observe_response(result)
+                data = json.loads(messages[-1]["content"])
+                self.rounds[-1].update(summary=True, generated=output_text(result),
+                                       previous=data["previous"],
+                                       sources=[t["memoryId"] for t in data["exchanges"]])
+                self.usage.append(result["usage"])
+                return result
             assert "max_output_tokens" not in body
             names = {tool["name"] for tool in body.get("tools", [])}
             assert names <= ({"read_memory", "memory_tree", "search_memory", "progress", "task"}
                              if self.arm == "brain" else set())
             if self.history is None:
-                messages = [history_item(i) for i in body["input"] if i["type"] == "message"]
-                self.history = sum(m["role"] == "assistant" for m in messages)
+                self.history = sum(m["role"] == "user" for m in messages) - 1
                 if self.arm == "brain":
                     assert messages[-1] == dict(role="user", content=self.text)
                     self.displaced = self.number - 1 - self.history
                     refs = [m["content"] for m in messages if m["role"] in ("system", "developer")
                             and m["content"].startswith("Earlier memories: ")]
-                    assert bool(refs) == bool(self.displaced), (refs, self.displaced)
+                    summaries = [m for m in messages if m["content"].startswith("Earlier conversation summary [")]
+                    if not summaries:
+                        assert bool(refs) == bool(self.displaced), (refs, self.displaced)
+                    else:
+                        assert self.displaced > 0 and len(summaries) == 1
                     if refs:
                         keys = refs[0].split()[2:]
-                        assert len(keys) == min(8, self.displaced)
+                        if summaries:
+                            assert 1 <= len(keys) <= min(8, self.displaced)
+                        else:
+                            assert len(keys) == min(8, self.displaced)
                         assert all(k.startswith("m") and k[1:].isdigit() for k in keys)
             self.observe_results(body["input"])
             if self.live:
                 result = automatic_response(body)
             else:
                 answer = dict(content="OK")
-                if self.arm == "brain" and self.displaced and not self.usage:
+                if self.arm == "brain" and self.displaced and all(r.get("summary") for r in self.rounds):
                     answer = call("search_memory", query="Ibis AND (ring OR release)")
                 result = completed(MODEL, answer)
             self.observe_response(result)
+            self.rounds[-1].update(trace(body, messages, result))
+            self.rounds[-1].update(
+                references=sum("m" in str(i["output"]) and "/c" in str(i["output"])
+                               for i in body["input"] if i["type"] == "function_call_output"),
+                visible=[i["name"] for i in body["input"] if i["type"] == "function_call"],
+                cues=[m["content"][:80] for m in messages if m["content"].startswith("Earlier tool results:")],
+                emitted=[i["name"] for i in result["output"] if i["type"] == "function_call"],
+                summaries=sum(m["content"].startswith("Earlier conversation summary [") for m in messages))
             self.usage.append(result["usage"])
             self.tools.extend(i["name"] for i in result["output"] if i["type"] == "function_call")
             if result["status"] != "completed":
@@ -173,7 +218,7 @@ def benchmark(api, relay, seed):
             raise relay.error
         assert relay.usage and relay.history is not None
         if not relay.live and relay.displaced:
-            search, = relay.rounds[0]["searches"]
+            search, = [s for r in relay.rounds for s in r["searches"]]
             assert search["ids"] and not search.get("error"), search
         compactions = [(r["provenance"] or {}).get("compaction") for r in records(api, rid)]
         omitted = sum(c["omittedMessages"] for c in compactions if c)
@@ -185,7 +230,13 @@ def benchmark(api, relay, seed):
                       cached=sum((u.get("input_tokens_details") or {}).get("cached_tokens", 0) for u in relay.usage),
                       output=sum(u["output_tokens"] for u in relay.usage))
         if relay.live:
-            result.update(correct=answer.strip() == target)
+            result.update(correct=answer.strip() == target, answer=answer, expected=target)
+        if relay.live:
+            with open("audit.jsonl", "a") as log:
+                print(json.dumps(result), file=log)
+        for row in relay.rounds:
+            for field in ("recent", "previous", "toolText", "summaryText"):
+                row.pop(field, None)
         print(json.dumps(result), flush=True)
     assert pressure, "No observable history removal"
 
