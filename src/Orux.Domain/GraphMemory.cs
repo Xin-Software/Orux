@@ -50,10 +50,13 @@ public sealed record GraphMemory(
     long[] Sources,
     MemoryBody Body)
 {
-    /// <summary>Requires a current read before an update.</summary>
-    public bool Editable(long expected) => !Protected && expected == Revision;
+    /// <summary>Identifies the original exchange for a source sequence.</summary>
+    public bool IsOriginal() => Sources is [long sequence] && Id == $"m{sequence}";
 
-    /// <summary>Only mature, unprotected memories may be replaced by a different node.</summary>
+    /// <summary>Requires a current read before an update.</summary>
+    public bool Editable(long expected) => !Protected && !IsOriginal() && expected == Revision;
+
+    /// <summary>Only mature, unprotected summaries may be replaced by a different node.</summary>
     public bool Replaceable(string destination, long read, long now) =>
         Id != destination && Editable(read) && Updated <= now - 7 * 86400;
 

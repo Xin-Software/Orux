@@ -82,6 +82,37 @@ def check(root):
     assert not inspect(state,"PRAGMA foreign_key_check")
 
 
+def complete_exchange(root):
+    meter = TestReader(False)
+    state = root / "state"
+
+    def host(fresh=False):
+        return service(root, "host", meter, fresh, role=ROLE, window=32768)
+
+    def verify(api, work, event):
+        meter.begin("script", "foreground")
+        meter.script = [("search_memory", dict(query="Zephyrmark")),
+                        ("memory_tree", dict(id="m1", maxDepth=1)),
+                        ("read_memory", dict(ids=["m1"], sourceOffset=4096))]
+        assert exchange(api, work, meter, event, event, "Inspect") == "OK"
+        search, tree, page = meter.results
+        assert [c["id"] for c in search["cards"]] == ["m1"], search
+        assert [n["id"] for n in tree["nodes"]] == ["m1"], tree
+        assert "Zephyrmark" in page["source"], page
+
+    with host(True) as (api, work):
+        meter.begin("script", "foreground")
+        text = "Marigold " + "word " * 840 + "Zephyrmark"
+        assert exchange(api, work, meter, "seed", "seed", text) == "OK"
+        verify(api, work, "fresh")
+    # Simulate a database from before complete source indexing.
+    inspect(state, "UPDATE graph_search SET content=substr(content,1,4096)")
+    inspect(state, "DROP VIEW exchange_evidence")
+    with host() as (api, work):
+        verify(api, work, "upgraded")
+    assert inspect(state, "SELECT revision FROM graph_nodes WHERE id='m1'") == [(1,)]
+
+
 def search_syntax(root):
     meter = TestReader(False)
     with service(root, "host", meter, True, role=ROLE, window=32768) as (api, work):
@@ -212,9 +243,13 @@ def maintenance(root):
         if point==8:
             assert inspect(state,"SELECT target FROM graph_edges WHERE kind='semantic'")==[("m2",)]
             age(state)
-    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(meter.doc,)]
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(None,)]
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id=?",(meter.duplicate,))==[(meter.doc,)]
     assert inspect(state,"SELECT revision FROM graph_nodes WHERE id=?",(meter.doc,))==[(2,)]
-    assert not inspect(state,"SELECT 1 FROM graph_edges WHERE source='m1' OR target='m1'")
+    assert not inspect(state,"SELECT 1 FROM graph_edges WHERE source=? OR target=?",
+                       (meter.duplicate,meter.duplicate))
+    assert set(inspect(state,"SELECT target FROM graph_edges WHERE source=? AND kind='provenance'",
+                       (meter.doc,)))=={("m1",),("m9",)}
     assert not inspect(state,"SELECT 1 FROM graph_edges WHERE kind='semantic'")
     assert not inspect(state,"PRAGMA foreign_key_check")
 
@@ -235,6 +270,8 @@ def retention(root):
 
 
 if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        complete_exchange(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         search_syntax(Path(folder))
     with tempfile.TemporaryDirectory() as folder:

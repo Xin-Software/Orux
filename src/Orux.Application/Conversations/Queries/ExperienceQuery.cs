@@ -46,7 +46,6 @@ internal sealed class ExperienceHandler(
         return message.Search switch
         {
             null => new ImmediateContext(reader).Build(message.Item, message.Bytes),
-            _ when ExperienceWindows.KnowledgeOnly => Array.Empty<object>(),
             string query when query.StartsWith("experience:", StringComparison.Ordinal) =>
                 Restore(query, ceiling),
             string query when IsEventAddress(query) =>

@@ -40,6 +40,9 @@ public sealed class GraphMemoryTests
     {
         const long week = 7 * 86400;
         var node = new GraphMemory("a", 2, 0, 70, false, [1], Body);
+        GraphMemory original = node with { Id = "m1", Revision = 1 };
+        Assert.False(original.Editable(1));
+        Assert.False(original.Replaceable("b", 1, week + 70));
         Assert.True(node.Replaceable("b", 2, week + 70));
         Assert.False(node.Replaceable("b", 2, week + 69));
         Assert.False(node.Replaceable("b", 1, week + 70));

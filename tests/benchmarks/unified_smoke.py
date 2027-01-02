@@ -31,7 +31,8 @@ class Writer(Evolution):
         system = " ".join(m["content"] for m in messages if m["role"] == "system")
         assert ROLE not in system and "Do not perform operational work" in system
         evidence = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
-        assert "guidance" not in evidence and isinstance(evidence["eligibleForReplacement"], list)
+        assert not {"guidance","knowledge","eligibleForReplacement"}.intersection(evidence)
+        assert isinstance(evidence["memories"], list)
         names={t["function"]["name"] for t in request.get("tools",[])}
         assert {"encode","recall"} <= names and "remember" not in names,names
         results=[json.loads(json.loads(m["content"])["value"])
@@ -47,9 +48,13 @@ class Writer(Evolution):
             assert results[0]["error"]=="retention_protected", results
             if n==1:
                 action=write(sources=["m1"],extra=dict(links=[dict(id="m2",description="test")]))
-            else:
+            elif n==2:
                 assert results[-1]["persisted"],results
                 self.doc=results[-1]["id"]
+                action=write(sources=["m1"],extra=dict(title="Old summary"))
+            else:
+                assert results[-1]["persisted"],results
+                self.duplicate=results[-1]["id"]
                 return dict(role="assistant",content="Done")
         else:
             if n==0:
@@ -63,6 +68,12 @@ class Writer(Evolution):
             elif n==3:
                 action=write(sources=["m1","m9"],id=self.doc,expectedRevision=1,
                              extra=dict(replace=["m1"]))
+            elif n==4:
+                assert results[-1]["error"]=="retention_protected",results
+                action=call("recall",query="open:"+self.duplicate)
+            elif n==5:
+                action=write(sources=["m1","m9"],id=self.doc,expectedRevision=1,
+                             extra=dict(replace=[self.duplicate]))
             else:
                 assert results[-1].get("revision")==2,results
                 return dict(role="assistant",content="Done")
@@ -90,25 +101,26 @@ def check(root):
         assert sum(m.get("role") == "assistant" for m in history) == point - 1
         assert not meter.error
         nodes=inspect(state,"SELECT id FROM graph_nodes")
-        assert len(nodes)==point+(point>8),nodes
+        assert len(nodes)==point+2*(point>8),nodes
         meter.begin("script","discovery")
         with host() as (api,_):
             drain(api,meter)
             meter.check()
         if point==8:
             age(state)
-    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(meter.doc,)]
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id='m1'")==[(None,)]
+    assert inspect(state,"SELECT redirect FROM graph_nodes WHERE id=?",(meter.duplicate,))==[(meter.doc,)]
     meter.begin("script","foreground")
     meter.query="search:Larch"
     with host() as (api,work):
         exchange(api,work,meter,"ask","fresh","Larch")
     assert meter.reads,meter.retrieved
-    assert inspect(state,"SELECT revision FROM graph_versions WHERE id='m1'")==[(1,)]
-    inspect(state,"UPDATE graph_nodes SET retired=retired-2073600 WHERE id='m1'")
+    assert inspect(state,"SELECT revision FROM graph_versions WHERE id=?",(meter.duplicate,))==[(1,)]
+    inspect(state,"UPDATE graph_nodes SET retired=retired-2073600 WHERE id=?",(meter.duplicate,))
     meter.begin("script","foreground")
     with host() as (api,work):
         exchange(api,work,meter,"cleanup","new","Larch")
-    assert not inspect(state,"SELECT revision FROM graph_versions WHERE id='m1'")
+    assert not inspect(state,"SELECT revision FROM graph_versions WHERE id=?",(meter.duplicate,))
     assert not inspect(state,"PRAGMA foreign_key_check")
     inspect(state,"INSERT INTO dialogue_exclusions VALUES('train-0')")
     meter.begin("script","foreground")

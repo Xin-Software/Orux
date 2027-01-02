@@ -30,6 +30,9 @@ It uses `search_memory` to find evidence across conversations when it lacks the 
 The agent supplies a [SQLite FTS5 expression](https://www.sqlite.org/fts5.html#full_text_query_syntax).
 Spaces between words mean AND. Use uppercase operators and explicit operators beside parentheses.
 Each match must satisfy the expression within one memory.
+Search covers the full eligible message, reply and recorded local tool results.
+For original exchanges, `read_memory` returns up to 4,096 characters of content by default.
+Use `sourceOffset` to read evidence outside that preview.
 
 | Query | Result |
 |---|---|
@@ -243,8 +246,10 @@ Edit **Prepare context** to change the instructions for each workflow.
 Keep foreground duties and personality in the setup instructions.
 Discovery receives the agent name and the shared rules for handling evidence.
 It uses its own maintenance instructions and the `recall` and `encode` tools.
-The experience window lists candidate memory IDs in `eligibleForReplacement`.
-Orux checks eligibility again when Discovery requests a replacement.
+Orux stores original exchanges and Discovery summaries in one memory graph.
+Discovery receives recent exchanges in `window` and related memories in `memories`.
+Each summary links to its source exchanges. Discovery can revise or merge eligible summaries.
+It cannot edit or retire original exchanges. Existing redirects remain in effect.
 
 Orux reads the default instructions and tool contracts directly from the workflow templates.
 Existing installations keep their published templates until you activate new revisions.

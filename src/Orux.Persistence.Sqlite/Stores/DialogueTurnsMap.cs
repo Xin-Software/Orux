@@ -60,11 +60,7 @@ internal sealed partial class SqliteConversationStore
                     ORDER BY j.value DESC LIMIT -1 OFFSET 24))
                 ORDER BY d.seq DESC LIMIT @limit
             )
-            SELECT p.*, (SELECT json_group_array(json_object(
-                'id',c.id,'name',c.tool,'status',c.status,'availability',c.evidence_availability,
-                'result',json(c.result)) ORDER BY c.rowid)
-                FROM local_calls c WHERE c.run=p.run) AS Tools
-            FROM page p ORDER BY p.seq
+            SELECT p.*,e.Tools FROM page p JOIN exchange_evidence e USING(seq) ORDER BY p.seq
             """,
             new { thread, first, last, limit, compact, terms, earliest });
 

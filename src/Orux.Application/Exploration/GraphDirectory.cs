@@ -10,16 +10,6 @@ internal static class GraphDirectory
         "number", "unavailable", "for", "should", "use", "was", "this", "from",
     ];
 
-    internal static string[] Eligible(IGraphReader graph, List<ExperienceProjection> rows)
-    {
-        long now = DiscoveryEvents.DiscoveryTime;
-        long ceiling = rows.Max(r => r.Seq);
-        return rows.Select(r => $"m{r.Seq}")
-            .Where(id => graph.Find(id, ceiling) is { } node && node.Id == id
-                && node.Replaceable("", 1, now) && !graph.InUse(id))
-            .ToArray();
-    }
-
     internal static string Terms(string text) => string.Join(
         " OR ",
         Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\p{N}]{2,}")
@@ -60,7 +50,7 @@ internal static class GraphDirectory
             Clip(turn.Message, 96),
             Clip(turn.Reply, 160),
             Clip(text, 4096));
-        store.Save(new(id, 1, now, now, retain, [sequence], body));
+        store.Save(new(id, 1, now, now, retain, [sequence], body), text);
         foreach (string key in store.Consulted(run))
         {
             if (store.Find(key, sequence) is { } target && target.Id != id)

@@ -7,7 +7,14 @@ public sealed record MemoryNeighbour(
     string Description,
     string Direction,
     string Kind,
-    string Relationship);
+    string Relationship)
+{
+    /// <summary>Allows SQLite to map a query with no rows and untyped JSON columns.</summary>
+    public MemoryNeighbour()
+        : this("", "", "", "", "", "")
+    {
+    }
+}
 
 /// <summary>Reads the local memory graph within an exchange boundary.</summary>
 public interface IGraphReader
@@ -40,8 +47,8 @@ public interface IGraphReader
 /// <summary>Writes one graph transition within the existing command transaction.</summary>
 public interface IGraphStore : IGraphReader
 {
-    /// <summary>Appends one revision and indexes its current text.</summary>
-    void Save(GraphMemory node);
+    /// <summary>Appends one revision and indexes the complete source when supplied.</summary>
+    void Save(GraphMemory node, string? sourceText = null);
 
     /// <summary>Indexes a validated association between active memories.</summary>
     void Connect(MemoryRelationship edge);

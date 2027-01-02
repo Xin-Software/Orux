@@ -142,9 +142,9 @@ internal sealed class MemoryNavigation(
     // A page is not a full revision read and cannot grant an edit receipt.
     private object SourcePage(GraphMemory node, int start, string operation)
     {
-        if (node.Sources is not [long sequence] || node.Id != $"m{sequence}"
-            || node.Revision != 1 || sequence > ceiling)
+        if (!node.IsOriginal() || node.Revision != 1 || node.Sources[0] > ceiling)
             throw new ApiError(422, "source_unavailable");
+        long sequence = node.Sources[0];
         ExperienceProjection? row = conversations.ExperiencePage(null, sequence, sequence, 1)
             .SingleOrDefault();
         if (row == null)

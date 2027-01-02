@@ -70,7 +70,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Eligible memory IDs to retire into this summary. Optional."
+                "description": "Optional IDs of redundant summaries to merge. Open each first. Never replace original exchanges."
               }
             },
             "required": [

@@ -67,7 +67,7 @@ class Evolution(References):
             if last["role"] == "user":
                 view = json.loads(last["content"])
                 self.inputs.append(dict(events=[e["eventId"] for e in view["window"]],
-                                        starters=[c["id"] for c in view["knowledge"]],
+                                        starters=[c["id"] for c in view["memories"]],
                                         retrieval=view.get("retrieval")))
             if not self.live:
                 # Two native writes test both the source and target of a reference.

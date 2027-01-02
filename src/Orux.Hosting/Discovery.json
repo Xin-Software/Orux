@@ -103,7 +103,7 @@
           },
           "instructions": {
             "kind": "literal",
-            "value": "Maintain the memory graph to improve future decisions. Preserve useful facts, decisions, corrections, relationships, scope and uncertainty. Revise outdated summaries. Merge redundant memories only when you can preserve their meaning. Leave the graph unchanged when no update helps.\nDo not perform operational work. Finish with Done."
+            "value": "Maintain the memory graph to improve future decisions. Preserve useful facts, decisions, corrections, relationships, scope and uncertainty. Revise outdated summaries. Link summaries to their source memories. Preserve original exchanges. Merge only redundant summaries. Leave the graph unchanged when no update helps.\nDo not perform operational work. Finish with Done."
           }
         }
       }

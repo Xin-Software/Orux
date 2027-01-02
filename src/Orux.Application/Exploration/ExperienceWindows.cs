@@ -7,9 +7,6 @@ internal static class ExperienceWindows
 
     internal const int Frequency = 8;
 
-    internal static bool KnowledgeOnly =>
-        Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_MEMORY") == "knowledge";
-
     internal static bool Compact =>
         Environment.GetEnvironmentVariable("ORUX_EXPERIMENT_MEMORY") == "compact";
 
@@ -39,14 +36,13 @@ internal static class ExperienceWindows
                 reply = Clip(r.Reply, 512),
                 toolEvidence = Clip(r.Tools, 1024),
             }),
-            knowledge = GraphDirectory.Starters(graph, text, rows.Max(r => r.Seq)),
+            memories = GraphDirectory.Starters(graph, text, rows.Max(r => r.Seq)),
             retrieval = new
             {
                 calls = rows.Sum(r => r.Searches),
                 empty = rows.Sum(r => r.EmptySearches),
                 repeated = rows.Where(r => r.Searches > 1).Select(r => r.Event),
             },
-            eligibleForReplacement = GraphDirectory.Eligible(graph, rows),
         };
     }
 

@@ -180,7 +180,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
         """,
         new { id }) != 0;
 
-    public void Save(GraphMemory node)
+    public void Save(GraphMemory node, string? sourceText = null)
     {
         int changed = db.Execute(
             """
@@ -202,7 +202,13 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             INSERT INTO graph_search(rowid,title,description,content)
             SELECT rowid,@Title,@Description,@Content FROM graph_nodes WHERE id=@Id
             """,
-            new { node.Id, node.Body.Title, node.Body.Description, node.Body.Content });
+            new
+            {
+                node.Id,
+                node.Body.Title,
+                node.Body.Description,
+                Content = sourceText ?? node.Body.Content,
+            });
     }
 
     private void IndexRelationships(GraphMemory node)

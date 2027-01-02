@@ -45,4 +45,29 @@ internal sealed partial class SchemaInitialization
                 OR EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
                 OR EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1));
         """);
+
+    // Upgrade clipped search entries once. Keep the graph bodies and their revisions intact.
+    private void InitializeExchangeEvidence() => writer.Write(
+        () =>
+        {
+            if (writer.Scalar(
+                "SELECT 1 FROM sqlite_master WHERE name='exchange_evidence'") != null)
+                return false;
+            writer.Execute(
+                """
+                CREATE VIEW exchange_evidence AS
+                    SELECT d.seq,b.message,b.reply,
+                    (SELECT json_group_array(json_object(
+                        'id',c.id,'name',c.tool,'status',c.status,
+                        'availability',c.evidence_availability,
+                        'result',json(c.result)) ORDER BY c.rowid)
+                        FROM local_calls c WHERE c.run=b.run) AS Tools
+                    FROM dialogue_turns d JOIN brain_inbox b USING(event);
+                UPDATE graph_search AS f
+                SET content=e.message||char(10)||e.reply||char(10)||e.Tools
+                FROM graph_visible g JOIN exchange_evidence e ON g.id='m'||e.seq
+                WHERE f.rowid=g.num AND length(f.content)=4096;
+                """);
+            return true;
+        });
 }

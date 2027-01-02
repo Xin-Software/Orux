@@ -171,8 +171,6 @@ internal sealed class GraphWriter(IGraphStore graph, IDiscoveryReader discovery,
         GraphMemory? prior = edit.Id == null ? null : Current(id, ceiling, seen);
         if (prior != null && (!prior.Editable(edit.ExpectedRevision) || graph.InUse(id)))
             throw new ApiError(409, "graph_conflict");
-        if (prior != null && id.StartsWith('m'))
-            throw new ApiError(409, "merge_original_instead");
         return prior;
     }
 
