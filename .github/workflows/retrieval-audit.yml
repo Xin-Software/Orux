@@ -1,0 +1,48 @@
+name: Luna retrieval audit
+on:
+  push:
+    branches: [benchmark/luna-summary-audit]
+    paths: [.github/workflows/retrieval-audit.yml, tests/benchmarks/retrieval_audit.py]
+permissions:
+  contents: read
+jobs:
+  retrieval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: true
+          ref: a7f013142b27e001b7e1cd94dfc34e723c5d99b2
+          path: baseline
+      - name: Replay identical calls on dev and the candidate
+        run: |
+          set -eo pipefail
+          python -m pip install -q websocket-client==1.9.0
+          cp tests/benchmarks/{long_session,retrieval_audit}.py baseline/tests/benchmarks/
+          (cd baseline && dotnet build src/Orux.AI && python tests/benchmarks/retrieval_audit.py --baseline | tee ../dev.jsonl)
+          dotnet build src/Orux.AI
+          python tests/benchmarks/retrieval_audit.py | tee stable.jsonl
+      - name: Test autonomous retrieval on Luna
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        run: |
+          set -eo pipefail
+          python tests/benchmarks/retrieval_audit.py --live | tee luna.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrieval-audit
+          path: '*.jsonl'
+          retention-days: 7

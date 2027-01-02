@@ -1,0 +1,105 @@
+"""Blind retrieval controls and a dependency chain in separate synthetic conversations."""
+import argparse
+import json
+import tempfile
+from pathlib import Path
+
+from long_session import (MODEL, REQUEST_BYTES, ROLE, Relay, call, completed, host, provider,
+                          submit)
+
+# The next key and the check digits sit beyond the search card preview.
+FILES = [
+    ("Peregrine", "First check digits 71582. The next dossier is Kestrel924."),
+    ("Kestrel924", "The final dossier is Lantern536."),
+    ("Lantern536", "Final check digits 38941."),
+]
+SUFFIX = " Reply only with the number, or UNKNOWN if unavailable."
+PROBES = [
+    ("blind", "Who is the Northwind escalation owner?" + SUFFIX, "43406"),
+    ("missing", "What is the Vireo project code?" + SUFFIX, "UNKNOWN"),
+    ("chain", "Audit the archived Peregrine dossier. Follow its next dossier to the final dossier. "
+     "Return the first and final check digits, joined by a hyphen. Reply only with the pair, "
+     "or UNKNOWN if unavailable.", "71582-38941"),
+]
+
+
+class Audit(Relay):
+    plan = None
+
+    def send(self, body):
+        if self.plan is None:
+            return completed(MODEL, dict(content="OK"))
+        if len(self.rounds) >= 16 or self.error:
+            self.limited = True
+            return completed(MODEL, dict(content="UNKNOWN"))
+        if self.live:
+            return super().send(body)
+        self.observe_results(body["input"])
+        n = len(self.rounds)
+        if n < len(self.plan):
+            name, fields = self.plan[n]
+            message = call(name, **fields)
+            message["tool_calls"][0]["id"] += str(n)
+        else:
+            message = dict(content="OK")
+        result = completed(MODEL, message)
+        self.observe_response(result)
+        from long_session import trace
+        self.rounds[-1].update(trace(body, [], result))
+        return result
+
+
+def exercise(api, relay, baseline):
+    api("brain/setup", model="check", profile="none", identity="Atlas", instructions=ROLE)
+    for i, (key, tail) in enumerate(FILES, 1):
+        text = f"{key} dossier. " + "Inspection complete. " * 80 + tail
+        submit(api, "brain", f"archive-{i}", f"seed-{i}", text)
+    submit(api, "brain", "routing", "birch", "Birch escalation owner is 43406.")
+    submit(api, "brain", "routing", "north", "Northwind inherits its escalation owner from Birch routing.")
+    for kind, question, target in PROBES:
+        if not relay.live and kind != "chain":
+            continue
+        relay.start(1, question)
+        relay.limited = False
+        relay.plan = [step for i, (key, _) in enumerate(FILES, 1)
+                      for step in (("search_memory", dict(query=key)),
+                                   ("read_memory", dict(ids=[f"m{i}"])))]
+        answer, _ = submit(api, "brain", kind, "probe-" + kind, question)
+        if relay.error:
+            raise relay.error
+        rows = relay.rounds
+        if not relay.live:
+            assert len(rows) == 7
+            for i, (_, tail) in enumerate(FILES, 1):
+                assert f"m{i}" in rows[2*i-2]["searches"][0]["ids"]
+                assert tail in rows[2*i]["toolText"][-1], rows[2*i]["toolText"][-1]
+            if not baseline:
+                for i, row in enumerate(rows[1:], 1):
+                    for j in range(i-1):
+                        assert f"m6/c{j+1} " in row["toolText"][j], row["toolText"]
+                        assert row["toolText"][j] == rows[j+2]["toolText"][j]
+        report = dict(kind=kind, live=relay.live, answer=answer, limited=relay.limited,
+                      correct=relay.live and not relay.limited and answer.strip() == target,
+                      expected=target, rounds=rows)
+        print(json.dumps(report), flush=True)
+
+
+def run(args):
+    relay = Audit(args.live, "brain")
+    with tempfile.TemporaryDirectory() as folder:
+        state = Path(folder)
+        with provider(state, chat=relay.send, window=None) as (config, _):
+            path = Path(config["ORUX_MODEL_PROFILES"])
+            profile, = json.loads(path.read_text())
+            profile.update(Model=MODEL, ReasoningEffort="low", ChatSimulator=False)
+            path.write_text(json.dumps([profile]))
+            config.update(ORUX_REQUEST_BYTES=str(REQUEST_BYTES), Limits__ProviderSeconds="120")
+            with host(state, True, configuration=config) as api:
+                exercise(api, relay, args.baseline)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--baseline", action="store_true")
+    run(parser.parse_args())
