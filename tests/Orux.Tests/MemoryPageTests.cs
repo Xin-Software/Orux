@@ -23,6 +23,7 @@ public sealed class MemoryPageTests
     [Theory]
     [InlineData("m1", 1024)]
     [InlineData("summary", 2049)]
+    [InlineData("m17/c2", 1024)]
     public void LosslessPages(string id, int budget)
     {
         string content = string.Concat(Enumerable.Repeat("A🌎漢\n\"\\&", 500));
@@ -31,7 +32,7 @@ public sealed class MemoryPageTests
         string? cursor = null;
         do
         {
-            MemoryPages result = MemoryPages.Build(nodes, cursor, Describe, budget, []);
+            MemoryPages result = MemoryPages.Build(nodes, cursor, Describe, budget);
             Assert.InRange(Size(result), 1, budget);
             MemoryRange range = Assert.Single(result.Ranges(nodes, cursor));
             Assert.Equal(actual.Length, range.Start);
@@ -58,7 +59,7 @@ public sealed class MemoryPageTests
             Memory("m3", "third"),
             Memory("m4", "fourth"),
         ];
-        MemoryPages result = MemoryPages.Build(nodes, null, Describe, 2048, []);
+        MemoryPages result = MemoryPages.Build(nodes, null, Describe, 2048);
         Assert.True(Size(result) <= 2048);
         Assert.Equal(
             nodes[1..].Select(n => n.Id),
