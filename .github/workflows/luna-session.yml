@@ -1,8 +1,8 @@
-name: Luna session pressure
+name: Luna memory search probes
 on:
   push:
     branches: [experiment/luna-session-pressure]
-    paths: [.github/workflows/luna-session.yml, tests/benchmarks/long_session.py]
+    paths: [.github/workflows/luna-session.yml, tests/benchmarks/fts5_luna.py]
 permissions:
   contents: read
 jobs:
@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [neutral, original]
+        variant: [forward, reverse]
     env:
-      ARM: brain
+      ORDER: ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,23 +26,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build and verify compaction with scripted responses
+      - name: Verify expected matches on an isolated graph
         run: |
-          # Present the same log as data, without asking for an external archive action.
-          grep -q 'Archive diagnostics for batch' tests/benchmarks/long_session.py
-          if [ "${{ matrix.variant }}" = neutral ]; then
-            sed -i 's/Archive diagnostics for batch/Service diagnostics for batch/' tests/benchmarks/long_session.py
-          fi
           python -m pip install -q websocket-client==1.9.0
           dotnet build src/Orux.AI
-          python tests/immediate_context.py
-          python tests/benchmarks/long_session.py --arm "$ARM" > smoke.jsonl
+          python tests/benchmarks/fts5_luna.py --order "$ORDER" > smoke.jsonl
       - name: Evaluate Luna
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
         run: |
           set -eo pipefail
-          python tests/benchmarks/long_session.py --arm "$ARM" --live | tee "$ARM.jsonl"
+          python tests/benchmarks/fts5_luna.py --order "$ORDER" --live | tee brain.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
