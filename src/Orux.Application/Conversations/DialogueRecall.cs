@@ -14,8 +14,6 @@ internal sealed class DialogueRecall(
     ConversationReader conversationReader,
     IConversationReader conversationData)
 {
-    internal sealed record DialogueMatch(long Seq, string EventId, string Message, int Strength);
-
     internal sealed record Exchange(
         long Sequence,
         string EventId,

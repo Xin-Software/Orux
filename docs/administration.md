@@ -4,7 +4,7 @@
 
 Use [Get started with Orux](getting-started.md#install-on-linux) for the first installation. The server installer defaults to the AI profile. For a server that runs workflows without AI activities, pass `--profile core` to `install.sh`. Run the installer and commands on the server as its dedicated, non-root Linux account. The examples below use `orux` for the installed command. If your terminal cannot find it, use `"$HOME/.local/bin/orux"`.
 
-Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Earlier builds with different ledger owners require fresh state. Preserve the original state and workspaces.
+This build requires a [fresh installation](environments.md#upgrading). Preserve the original state and workspaces.
 
 ## Linux sandbox packages
 
@@ -102,7 +102,7 @@ orux update --check
 orux-web update --check
 ```
 
-The first checks the server, the second checks the workstation. Run `orux update` on the server and `orux-web update` on the workstation to install the verified packages. Restart Orux Web after its update. The server installer checks the existing database pair and restarts an active managed service. A foreground server needs a manual restart.
+The first checks the server, the second checks the workstation. Run `orux update` on the server and `orux-web update` on the workstation to install the verified packages. Restart Orux Web after its update. The server installer checks the existing state and restarts an active managed service. A foreground server needs a manual restart.
 
 If an update fails, inspect `orux doctor` and `orux logs` before retrying. A successful update retains the previous binaries. If recovery requires an earlier version, restore a compatible backup with the matching binaries and profile.
 
@@ -110,23 +110,23 @@ If an update fails, inspect `orux doctor` and `orux logs` before retrying. A suc
 
 ## Back up and restore
 
-Stop the server and wait for it to exit. Copy the entire server data and configuration directories, including both databases, SQLite sidecar files, workflows, skills and workspaces. Include externally configured workflow, skill and contract directories. Preserve ownership and permissions. Then restart the original server.
+Stop the server and wait for it to exit. Copy the entire server data and configuration directories, including the database and SQLite sidecar files. Include workflows, skills and workspaces. Include externally configured workflow, skill and contract directories. Preserve ownership and permissions. Then restart the original server.
 
 | Default directory | Contents |
 | --- | --- |
 | `~/.config/orux` | Server configuration and credentials |
-| `~/.local/share/orux` | Server data, including `orux.db` and `elsa.db` |
+| `~/.local/share/orux` | Server data, including `orux.db` |
 | `~/.config/orux-web` | Workstation connections and credentials |
 | `~/.local/state/orux` | Server installation metadata |
 
 The defaults follow the respective `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` settings. `ORUX_STATE` can override the server data directory. The server installer supports `ORUX_INSTALL_ROOT` and `ORUX_BIN_DIR` for custom binary locations. Reuse the same overrides for maintenance.
 
-Restore into a separate private directory with compatible binaries, configuration and the matching database pair. Use isolated provider and tool endpoints during recovery checks if live calls would affect production. Check readiness, published workflows, recent executions and pending requests before putting the restore into use. For an interrupted external operation, verify its actual effect before retrying it.
+Restore into a separate private directory with compatible binaries, configuration and the matching database. Use isolated provider and tool endpoints during recovery checks if live calls would affect production. Check readiness, published workflows, recent executions and pending requests before putting the restore into use. For an interrupted external operation, verify its actual effect before retrying it.
 
 ## Start with current development state
 
-This build uses application database schema 11. It does not import previous databases or environment files.
-Stop the previous server. Keep its binaries, configuration, credentials and paired databases together for inspection.
+This build requires an empty state directory. Orux does not import previous databases or environment files.
+Stop the previous server. Keep its binaries, configuration, credentials and data together for inspection.
 Select a new private directory with `ORUX_STATE`. Run `orux setup` with a fresh configuration directory.
 Use `orux config reference` to review supported settings. Configure credentials with `orux auth`.
 Run `orux config validate` before starting the service.

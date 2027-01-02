@@ -5,12 +5,10 @@ public interface IConversationReader
 {
     /// <summary>Reads prior call arguments for a visible original exchange.</summary>
     string? ToolActions(long sequence);
-    /// <summary>Reads only eligible local operator evidence in the specified range.</summary>
-    List<ExperienceProjection> ExperiencePage(
-        string? thread,
-        long first,
-        long last,
-        int limit);
+    /// <summary>Reads an eligible operator exchange with its tool evidence.</summary>
+    ExperienceProjection? Experience(long sequence);
+    /// <summary>Lists eligible summary sources in conversation order.</summary>
+    List<long> ExperienceSequences(string thread, long first, long last, int limit);
     /// <summary>Returns limits for attention for attention limits.</summary>
     List<LimitsForAttentionProjection> LimitsForAttention();
     /// <summary>Returns activate dialogue for dialogue turns.</summary>
@@ -60,13 +58,7 @@ public interface IConversationReader
         string thread,
         string? route,
         long start,
-        long nextPosition,
-        long middle,
         long end);
-    /// <summary>Reads dialogue turns data for blocks.</summary>
-    long ReadBlocks(string thread, string? route);
-    /// <summary>Reads dialogue turns data for closed block.</summary>
-    bool IsBlockClosed(string origin, int blockSize);
     /// <summary>Gets focus by event.</summary>
     string? GetFocusByEvent(string eventId);
     /// <summary>Gets objective by event.</summary>

@@ -30,8 +30,6 @@ public interface IDispatchReader
     long ReadDirectUsage(string run);
     /// <summary>Reads local calls data for execution pressure.</summary>
     string? ReadExecutionPressure(string run);
-    /// <summary>Has command.</summary>
-    bool HasCommand(string? runId, bool failedOnly);
     /// <summary>Reads local calls data for operation uncertain.</summary>
     bool HasUncertainCall(string run, string visit);
     /// <summary>Reads local calls data for request.</summary>

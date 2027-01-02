@@ -112,7 +112,7 @@ internal sealed class MemoryNavigation(
         if (key.ValueKind != JsonValueKind.String || key.GetString() is not { Length: <= 80 } id)
             throw new ApiError(422, "use_known_memory_ids");
         if (!IsCall(id))
-            return GraphDirectory.Restore(conversations, Resolve(key));
+            return GraphDirectory.WithToolActions(conversations, Resolve(key));
         string[] parts = id.Split(ConversationCompaction.CallSeparator);
         if (parts.Length != 2 || !ValidIndex(parts[1], out int index)
             || graph.Call(run, parts[0], index - 1) is not string body)

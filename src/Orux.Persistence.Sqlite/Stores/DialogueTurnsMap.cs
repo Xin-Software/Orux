@@ -4,17 +4,6 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DialogueTurns")]
 internal sealed partial class SqliteConversationStore
 {
-    private const string EligibleExchanges = """
-        FROM dialogue_turns d
-        JOIN brain_inbox b USING(event)
-        WHERE d.seq BETWEEN @first AND @last AND d.route IS NULL
-        AND (@thread IS NULL OR d.thread=@thread) AND instr(d.event,' ')=0
-        AND b.state='handled' AND b.run IS NOT NULL AND b.reply IS NOT NULL
-        AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
-        AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
-            m.revision>1)
-        """;
-
     public string? ToolActions(long sequence) => db.Scalar<string>(
         """
         SELECT json_group_array(json_remove(c.body,'$.result') ORDER BY c.rowid)
@@ -33,19 +22,23 @@ internal sealed partial class SqliteConversationStore
             """,
             new { run, visit, round, position, body });
 
-    public List<ExperienceProjection> ExperiencePage(
-        string? thread,
-        long first,
-        long last,
-        int limit) =>
+    public ExperienceProjection? Experience(long sequence) =>
         db.Query<ExperienceProjection>(
-            $"""
-            WITH page AS (
-                SELECT d.seq,d.event,d.thread,b.run,b.message,b.reply
-                {EligibleExchanges}
-                ORDER BY d.seq DESC LIMIT @limit
-            )
-            SELECT p.*,e.Tools FROM page p JOIN exchange_evidence e USING(seq) ORDER BY p.seq
+            """
+            SELECT e.*,(SELECT json_group_array(json_object(
+                'id',c.id,'name',c.tool,'status',c.status,
+                'availability',c.evidence_availability,
+                'result',json(c.result)) ORDER BY c.rowid)
+                FROM local_calls c WHERE c.run=e.run) AS Tools
+            FROM eligible_exchanges e WHERE e.seq=@sequence
+            """,
+            new { sequence }).SingleOrDefault();
+
+    public List<long> ExperienceSequences(string thread, long first, long last, int limit) =>
+        db.Query<long>(
+            """
+            SELECT seq FROM eligible_exchanges
+            WHERE thread=@thread AND seq BETWEEN @first AND @last ORDER BY seq LIMIT @limit
             """,
             new { thread, first, last, limit });
 
@@ -55,10 +48,8 @@ internal sealed partial class SqliteConversationStore
         long seq) =>
         db.Query<ActivateDialogueProjection>(
             """
-            SELECT d.seq,d.event, substr(b.message,1,384) AS Message, EXISTS(SELECT 1 FROM
-                exchange_links l
-                       WHERE l.active AND (l.newer=d.seq OR l.older=d.seq)) AS Linked FROM
-                dialogue_turns d JOIN brain_inbox b USING(event)
+            SELECT d.seq,substr(b.message,1,384) AS Message
+            FROM dialogue_turns d JOIN brain_inbox b USING(event)
             WHERE d.thread=@thread AND d.route IS @route AND b.state='handled'
             AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
             AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
@@ -231,36 +222,17 @@ internal sealed partial class SqliteConversationStore
         string thread,
         string? route,
         long start,
-        long nextPosition,
-        long middle,
         long end) =>
         db.Query<ExtractBlockProjection>(
             """
             SELECT d.event, substr(b.message,1,97) AS Message, substr(b.reply,1,65) AS Reply
                 FROM dialogue_turns d
             JOIN brain_inbox b USING(event)
-            WHERE d.position IN (@start,@nextPosition,
-                @middle,@end)
+            WHERE d.position BETWEEN @start AND @end
                 AND d.thread=@thread AND d.route IS @route AND b.state='handled'
             AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
             AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1)
             ORDER BY d.position
             """,
-            new { thread, route, start, nextPosition, middle, end });
-
-    public long ReadBlocks(string thread, string? route) =>
-        db.Scalar<long>(
-            """
-            SELECT coalesce(max(position),0) FROM dialogue_turns
-            WHERE thread=@thread AND route IS @route
-            """,
-            new { thread, route });
-
-    public bool IsBlockClosed(string origin, int blockSize) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM dialogue_turns d
-            WHERE d.event=@origin AND d.position % @blockSize=0
-            """,
-            new { origin, blockSize }) != null;
+            new { thread, route, start, end });
 }

@@ -99,7 +99,7 @@ def complete_exchange(root):
         assert [c["id"] for c in search["cards"]] == ["m1"], search
         expected = ["m1"] if event == "fresh" else ["m1", "m2"]
         assert [n["id"] for n in tree["nodes"]] == expected, tree
-        if event == "upgraded":
+        if event == "restarted":
             assert tree["nodes"][1]["kind"] == "consultation"
         doc, = page["documents"]
         assert doc["content"] == text + "\nOK\n[]" and doc["nextCursor"] is None, doc
@@ -109,39 +109,11 @@ def complete_exchange(root):
         text = "Marigold " + "word " * 840 + "Zephyrmark"
         assert exchange(api, work, meter, "seed", "seed", text) == "OK"
         verify(api, work, "fresh")
-    # Simulate a database from before complete source indexing.
-    inspect(state, "UPDATE graph_search SET content=substr(content,1,4096)")
     original = "SELECT json_extract(data,'$.Body.Content') FROM graph_versions WHERE id='m1'"
     assert inspect(state, original) == [(text + "\nOK\n[]",)]
-    inspect(state, """UPDATE graph_versions SET data=json_set(data,'$.Body.Content',
-            substr(json_extract(data,'$.Body.Content'),1,4096)) WHERE id='m1'""")
-    inspect(state, "DROP VIEW exchange_evidence")
     with host() as (api, work):
-        verify(api, work, "upgraded")
+        verify(api, work, "restarted")
     assert inspect(state, "SELECT revision FROM graph_nodes WHERE id='m1'") == [(1,)]
-
-
-def legacy_ids(root):
-    state = root / "state"
-    meter = TestReader(False)
-    meter.begin("script", "foreground")
-    with service(root, "host", meter, True, role=ROLE, window=32768) as (api, work):
-        assert exchange(api, work, meter, "seed", "seed", "Original") == "OK"
-    # Older installations assigned GUIDs to summaries. Preserve both IDs and relationships.
-    legacy = "1d8bb70204134a5bae6c32231fae37e1"
-    inspect(state, "INSERT INTO graph_nodes(id,revision,created) VALUES(?,1,1)", (legacy,))
-    inspect(state, """INSERT INTO graph_versions SELECT ?,1,
-        json_set(data,'$.Id',?,'$.Body.Content','Legacy summary')
-        FROM graph_versions WHERE id='m1'""", (legacy, legacy))
-    inspect(state, "INSERT INTO graph_edges VALUES(?,'m1','provenance','source')", (legacy,))
-    meter.begin("script", "foreground")
-    meter.script = [("search_memory", dict(query="Original")),
-                    ("read_memory", dict(ids=["m1"])), ("read_memory", dict(ids=[legacy]))]
-    with service(root, "host", meter, False, role=ROLE, window=32768) as (api, work):
-        assert exchange(api, work, meter, "check", "other", "Inspect") == "OK"
-    assert meter.results[1]["documents"][0]["links"][0]["id"] == legacy
-    assert meter.results[2]["documents"][0]["content"] == "Legacy summary"
-    assert inspect(state, "SELECT id FROM graph_nodes ORDER BY rowid") == [("m1",), (legacy,), ("m2",)]
 
 
 def search_syntax(root):
@@ -304,8 +276,6 @@ def retention(root):
 
 
 if __name__=="__main__":
-    with tempfile.TemporaryDirectory() as folder:
-        legacy_ids(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         complete_exchange(Path(folder))
     with tempfile.TemporaryDirectory() as folder:

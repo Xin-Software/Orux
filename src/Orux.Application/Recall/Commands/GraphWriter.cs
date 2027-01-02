@@ -21,8 +21,7 @@ internal sealed class GraphWriter(
 
     internal void Capture(long sequence, string run, bool retain)
     {
-        ExperienceProjection? turn = conversations.ExperiencePage(null, sequence, sequence, 1)
-            .SingleOrDefault();
+        ExperienceProjection? turn = conversations.Experience(sequence);
         if (turn == null)
             return;
         MemoryBody body = MemoryBody.FromExchange(turn.Message, turn.Reply, turn.Tools);
@@ -36,13 +35,12 @@ internal sealed class GraphWriter(
 
     internal GraphMemory Summarise(string text, GraphMemory? previous, long[] direct)
     {
-        long[] sources = [.. previous?.Sources ?? [], .. direct];
         var body = new MemoryBody(
             "Conversation summary",
             $"Earlier exchanges from {GraphMemory.Address(direct[0])} to " +
                 GraphMemory.Address(direct[^1]),
             text);
-        GraphMemory node = Save(body, sources, true, direct: direct);
+        GraphMemory node = Save(body, direct, true);
         if (previous != null)
             graph.Connect(new(node.Id, previous.Id, "provenance", "previous summary"));
         return node;
@@ -100,8 +98,7 @@ internal sealed class GraphWriter(
         bool protect,
         long? sequence = null,
         GraphMemory? prior = null,
-        Action<GraphMemory>? authorize = null,
-        long[]? direct = null)
+        Action<GraphMemory>? authorize = null)
     {
         string id = prior?.Id ?? GraphMemory.Address(sequence ?? graph.NextMemoryNumber());
         if (!body.Valid(id))
@@ -117,7 +114,7 @@ internal sealed class GraphWriter(
             sources,
             body);
         authorize?.Invoke(node);
-        graph.Save(node, direct);
+        graph.Save(node);
         return node;
     }
 

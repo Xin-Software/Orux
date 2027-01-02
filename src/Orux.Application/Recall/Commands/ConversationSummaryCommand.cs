@@ -36,8 +36,9 @@ internal sealed class ConversationSummaryHandler(
             && command.Sources is { Length: > 0 } sources
             && Eligible(thread, summary, sources))
         {
-            summary = writer.Summarise(command.Text, summary, sources);
-            graph.AddSummary(thread, summary.Id);
+            GraphMemory next = writer.Summarise(command.Text, summary, sources);
+            graph.AddSummary(thread, next.Id);
+            summary = graph.LatestSummary(thread);
         }
         if (summary != null)
             Expose(command.Run, summary);
@@ -65,7 +66,8 @@ internal sealed class ConversationSummaryHandler(
     {
         if (previous != null && previous.Sources.Intersect(sources).Any())
             return false;
-        return conversations.ExperiencePage(thread, sources[0], sources[^1], sources.Length + 1)
-            .Select(turn => turn.Seq).SequenceEqual(sources);
+        return conversations
+            .ExperienceSequences(thread, sources[0], sources[^1], sources.Length + 1)
+            .SequenceEqual(sources);
     }
 }

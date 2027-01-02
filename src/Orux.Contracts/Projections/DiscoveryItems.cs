@@ -132,12 +132,3 @@ public sealed class InvestigationCostsProjection
     [JsonPropertyName("outputTokens")]
     public long OutputTokens { get; init; }
 }
-
-/// <summary>Projects opportunities data from discovery items.</summary>
-public sealed class DiscoveryItemsOpportunitiesProjection
-{
-    /// <summary>Gets the key.</summary>
-    public string Key { get; init; } = null!;
-    /// <summary>Gets the reply.</summary>
-    public string Reply { get; init; } = null!;
-}

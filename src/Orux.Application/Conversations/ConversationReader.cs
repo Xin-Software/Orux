@@ -1,5 +1,4 @@
 using static Orux.Application.Conversations.WorkCheckpoints;
-using static Orux.Application.Conversations.ConversationBlocks;
 
 namespace Orux.Application.Conversations;
 
@@ -11,22 +10,8 @@ internal sealed class ConversationReader(
     internal string? Route(string eventId) =>
         conversationData.ReadRoute(eventId);
 
-    // Leaf summaries excerpt each exchange. Older pairs retain the edges of both children.
-    internal List<Extract> ExtractBlock(string thread, string? route, long end, long size)
-    {
-        long start = end - size + 1;
-        long middle = start + size / 2;
-        return conversationData.ExtractBlock(
-                   thread,
-                   route,
-                   start,
-                   middle - 1,
-                   middle,
-                   end).Select(r => new Extract(
-                       r.Event,
-                       FocusHistory.Excerpt(r.Message, 96),
-                       FocusHistory.Excerpt(r.Reply, 64))).ToList();
-    }
+    private const int BlockSize = 4;
+    internal sealed record Extract(string EventId, string Message, string Reply);
 
     internal List<Extract>? DiscoveryBlock(BrainReceipt item)
     {
@@ -37,8 +22,17 @@ internal sealed class ConversationReader(
                 Route = r.Route,
                 End = r.Position,
             }).SingleOrDefault();
-        return scope == null ? null
-            : ExtractBlock(scope.Thread, scope.Route, scope.End, BlockSize);
+        if (scope == null)
+            return null;
+        long start = scope.End - BlockSize + 1;
+        return conversationData.ExtractBlock(
+            scope.Thread,
+            scope.Route,
+            start,
+            scope.End).Select(r => new Extract(
+                r.Event,
+                FocusHistory.Excerpt(r.Message, 96),
+                FocusHistory.Excerpt(r.Reply, 64))).ToList();
     }
 
     internal CheckpointNote? CurrentCheckpoint(BrainReceipt item)

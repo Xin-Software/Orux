@@ -49,12 +49,6 @@ public sealed class DiscoverySignals
             new SignalCommand(item, request, id, relevance)).Require();
     }
 
-    internal sealed record OpportunityCue(
-        string Origin,
-        string Reason,
-        string? Review,
-        string? Subject);
-
     private static void AssessInterest(JsonObject request)
     {
         string decision = (string?)request["decision"] ?? "discover";

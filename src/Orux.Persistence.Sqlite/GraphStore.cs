@@ -257,7 +257,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
 
     public long NextMemoryNumber() => db.Scalar<long>("SELECT number FROM next_memory_number");
 
-    public void Save(GraphMemory node, long[]? direct = null)
+    public void Save(GraphMemory node)
     {
         int changed = db.Execute(
             """
@@ -273,7 +273,7 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             "INSERT INTO graph_versions VALUES(@Id,@Revision,@data)",
             new { node.Id, node.Revision, data = JsonSerializer.Serialize(version) });
         RemoveIndex(node.Id);
-        IndexRelationships(node, direct ?? node.Sources);
+        IndexRelationships(node);
         db.Execute(
             """
             INSERT INTO graph_search(rowid,title,description,content)
@@ -282,12 +282,12 @@ internal sealed class GraphStore(SqliteWriteContext db) : IGraphStore
             new { node.Id, node.Body.Title, node.Body.Description, node.Body.Content });
     }
 
-    private void IndexRelationships(GraphMemory node, long[] direct)
+    private void IndexRelationships(GraphMemory node)
     {
         db.Execute("DELETE FROM graph_edges WHERE source=@Id AND kind='semantic'", new { node.Id });
         foreach (MemoryArc link in node.Body.Links ?? [])
             Connect(new(node.Id, link.Id, "semantic", link.Description));
-        foreach (long sequence in direct)
+        foreach (long sequence in node.Sources)
         {
             if (Find(GraphMemory.Address(sequence), long.MaxValue) is { } source
                 && source.Id != node.Id)

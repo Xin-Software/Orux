@@ -7,7 +7,6 @@ internal static class ConversationRegistration
     internal static void Register(IServiceCollection services)
     {
         services.AddSingleton<AttentionCapacity>();
-        services.AddSingleton<ConversationBlocks>();
         services.AddSingleton<ConversationSettlement>();
         services.AddSingleton<DialogueRecall>();
         services.AddSingleton<DialogueRecording>();

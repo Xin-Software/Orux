@@ -45,27 +45,6 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { owner, model });
 
-    public List<PendingDiscoveriesProjection> PendingDiscoveries(
-        string findingType,
-        int pageLimit) =>
-        db.Query<PendingDiscoveriesProjection>(
-            """
-            WITH current AS (
-                SELECT d.rowid AS seq,d.id,d.name,d.revision,v.payload,v.links
-                FROM documents d
-                JOIN document_versions v USING(id,revision)
-                JOIN learned_documents USING(id,revision)
-                WHERE d.owner='local' AND d.personal=1
-            )
-            SELECT id,revision, substr(json_extract(payload,'$.scope'),1,80) AS Content FROM
-                current WHERE name=@findingType AND id NOT IN (
-                SELECT json_extract(link.value,'$.Id') FROM current k,json_each(k.links) link
-                WHERE k.name!=@findingType
-            )
-            ORDER BY seq DESC LIMIT @pageLimit
-            """,
-            new { findingType, pageLimit });
-
     public bool HasProcedureEvidence(
         string procedureMemory,
         string procedureId,

@@ -5,12 +5,8 @@ public sealed class ActivateDialogueProjection
 {
     /// <summary>Gets the sequence number.</summary>
     public long Seq { get; init; }
-    /// <summary>Gets the event.</summary>
-    public string Event { get; init; } = null!;
     /// <summary>Gets the message.</summary>
     public string Message { get; init; } = null!;
-    /// <summary>Indicates whether linked applies.</summary>
-    public bool Linked { get; init; }
 }
 
 /// <summary>Projects exchange data from dialogue turns.</summary>

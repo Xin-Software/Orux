@@ -100,20 +100,6 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { runId });
 
-    public List<DiscoveryItemsOpportunitiesProjection> OpportunitiesDiscoveryItems() =>
-        db.Query<DiscoveryItemsOpportunitiesProjection>(
-            """
-            WITH latest AS (
-                SELECT json_extract(interest,'$.opportunity') AS key,max(rowid) AS seq
-                FROM discovery_items WHERE reason='interest' AND interest IS NOT NULL
-                    AND state IN ('done','pending','running','backlog') GROUP BY key
-            )
-            SELECT key, substr(json_extract(interest,'$.motivation'),1,128) AS Reply FROM
-                latest JOIN discovery_items d ON d.rowid=seq
-            WHERE key IS NOT NULL AND json_extract(interest,'$.decision')='defer'
-            ORDER BY seq DESC LIMIT 2
-            """);
-
     public bool HasDuplicateTopic(string origin, string parent, string text) =>
         db.Scalar<long?>(
             """

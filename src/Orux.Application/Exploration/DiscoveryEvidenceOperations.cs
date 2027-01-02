@@ -1,5 +1,4 @@
 using static Orux.Application.Conversations.FocusHistory;
-using static Orux.Application.Exploration.DiscoverySignals;
 using static Orux.Application.Exploration.DiscoveryEvents;
 using System.Text.Json.Nodes;
 using static Orux.Application.Learning.ReflectionEvidence;
@@ -57,7 +56,6 @@ internal sealed class DiscoveryEvidence(
                 assessments = discoveryReader.Assessments(""),
                 source.Origin,
                 originEffort = effortReader.ExperienceEffort(source.Origin),
-                priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
                 related = discoveryData.DiscoveryViewDiscoveryMembers(
                               source.Id,
@@ -147,23 +145,4 @@ internal sealed class DiscoveryEvidence(
         if (discoveryData.HasDuplicateTopic(origin, parent, text))
             throw new ApiError(409, "interest_cycle");
     }
-
-    // The current event owns admission and spending. Earlier cues supply context only.
-    // Never grant access to an older transcript or tool invocation through a cue.
-    internal void AttachOpportunities(string id, string run) =>
-        discoveryData.AttachOpportunities(id, run);
-
-    private object PriorOpportunities(string id) =>
-        discoveryData.PriorOpportunities(id)
-            .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus))
-                .ToList().Select(CueEvidence).ToArray();
-
-    internal object CueEvidence(OpportunityCue cue) => new
-    {
-        cue.Origin,
-        cue.Subject,
-        cue.Reason,
-        cue.Review,
-        effort = effortReader.ExperienceEffort(cue.Origin),
-    };
 }

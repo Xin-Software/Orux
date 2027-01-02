@@ -11,8 +11,6 @@ public interface IDiscoveryReader
     long? ExperienceSequence(string eventId);
     /// <summary>Reads unclaimed experiences or the eligible members of a sealed window.</summary>
     List<ExperienceProjection> WindowMembers(string? item, int limit);
-    /// <summary>Returns opportunities for opportunity cues.</summary>
-    List<OpportunityCuesOpportunitiesProjection> OpportunitiesOpportunityCues();
     /// <summary>Loads the installed policy, if any.</summary>
     DiscoveryPolicy? LoadPolicy();
     /// <summary>Discovery limit.</summary>
@@ -45,8 +43,6 @@ public interface IDiscoveryReader
     List<InvestigationCostsProjection> InvestigationCosts();
     /// <summary>Returns link turns for discovery items.</summary>
     List<DiscoveryItemsLinkTurnsProjection> LinkTurns(string? runId);
-    /// <summary>Returns opportunities for discovery items.</summary>
-    List<DiscoveryItemsOpportunitiesProjection> OpportunitiesDiscoveryItems();
     /// <summary>Reads discovery items data for check tangent.</summary>
     bool HasDuplicateTopic(string origin, string parent, string text);
     /// <summary>Reads discovery items data for current objective.</summary>
@@ -83,16 +79,12 @@ public interface IDiscoveryReader
     string? ReadRequestInterest(string parent, string? runId);
     /// <summary>Reads discovery items data for resource pressure.</summary>
     long ReadResourcePressure();
-    /// <summary>Returns prior opportunities for discovery cues.</summary>
-    List<PriorOpportunitiesProjection> PriorOpportunities(string id);
     /// <summary>Returns discovery view for discovery members.</summary>
     List<DiscoveryMembersDiscoveryViewProjection> DiscoveryViewDiscoveryMembers(
         string sourceId,
         string origin);
     /// <summary>Is member.</summary>
     bool IsMember(string item, string eventId);
-    /// <summary>Returns discovery signals for discovery signals.</summary>
-    List<DiscoverySignalsProjection> DiscoverySignals();
     /// <summary>Checks for matching item records in discovery signals.</summary>
     bool HasItem(string item);
 }
@@ -100,16 +92,6 @@ public interface IDiscoveryReader
 /// <summary>Persists discovery changes in the command transaction.</summary>
 public interface IDiscoveryStore : IDiscoveryReader
 {
-    /// <summary>Record opportunity.</summary>
-    void RecordOpportunity(string origin);
-    /// <summary>Link origin.</summary>
-    void LinkOrigin(string origin);
-    /// <summary>Record review cue.</summary>
-    void RecordReviewCue(string origin, string reason);
-    /// <summary>Mark presented.</summary>
-    void MarkPresented(string? runId, string origin);
-    /// <summary>Mark seen.</summary>
-    void MarkSeen(string eventId);
     /// <summary>Pin revision.</summary>
     void PinRevision(string revision);
     /// <summary>Applies a policy to an existing installation.</summary>
@@ -147,18 +129,12 @@ public interface IDiscoveryStore : IDiscoveryReader
         string id);
     /// <summary>Request interest.</summary>
     void RequestInterest(string id, string parent);
-    /// <summary>Attach opportunities.</summary>
-    void AttachOpportunities(string item, string run);
-    /// <summary>Record signals.</summary>
-    void RecordSignals(string? run, string item);
     /// <summary>Signal.</summary>
     int Signal(
         string item,
         string document,
         long revision,
         string relevance);
-    /// <summary>Mark signals seen.</summary>
-    void MarkSignalsSeen(string eventId, string? runId);
 
     /// <summary>Stores the pinned revision with its intake policy.</summary>
     int Save(BrainRevision revision, DiscoveryPolicy policy);

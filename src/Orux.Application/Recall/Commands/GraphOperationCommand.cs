@@ -77,7 +77,7 @@ internal sealed class GraphOperationHandler(
                 query = query[7..];
             matches = graph.Search(GraphDirectory.Terms(query), ceiling, limit);
         }
-        GraphMemory[] nodes = matches.Select(n => GraphDirectory.Restore(conversations, n))
+        GraphMemory[] nodes = matches.Select(n => GraphDirectory.WithToolActions(conversations, n))
             .ToArray();
         MemoryPages result = MemoryPages.Build(
             nodes,

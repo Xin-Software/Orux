@@ -21,8 +21,9 @@ internal sealed class SqliteLedger : IDisposable
             db.Open();
             db.CreateFunction<string, bool>("orux_active_operation", active.HasOperation);
             Writer = new(db);
+            int schema = CheckSchema(db, owner);
             ConfigureStorage(databaseMiB);
-            new SchemaInitialization(Writer).Initialize(CheckSchema(db, owner));
+            new SchemaInitialization(Writer).Initialize(schema);
         }
         catch
         {
@@ -42,10 +43,12 @@ internal sealed class SqliteLedger : IDisposable
         int schema = connection.ExecuteScalar<int>("PRAGMA user_version");
         if (schema > SchemaInitialization.SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema is not (0 or SchemaInitialization.SupportedSchema))
+        if (schema == 0 && connection.ExecuteScalar("SELECT 1 FROM sqlite_schema LIMIT 1") == null)
+            return 0;
+        if (schema != SchemaInitialization.SupportedSchema)
             throw new InvalidDataException(
                 "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory.");
-        if (schema != 0 && owner != null)
+        if (owner != null)
             CheckOwner(connection, owner);
         return schema;
     }
@@ -61,7 +64,7 @@ internal sealed class SqliteLedger : IDisposable
         if (connection.ExecuteScalar(sql, new { owner }) != null)
         {
             throw new InvalidDataException(
-                "Incompatible ledger ownership. Archive the original database pair "
+                "Incompatible ledger ownership. Archive the original database "
                     + "and start with a fresh ORUX_STATE directory.");
         }
     }

@@ -22,15 +22,6 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run });
 
-    public bool HasCommand(string? runId, bool failedOnly) =>
-        db.Scalar<long?>(
-            """
-            SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
-            WHERE c.run=@runId AND c.tool='shell' AND (NOT @failedOnly OR p.exit_code!=0) LIMIT
-                1
-            """,
-            new { runId, failedOnly }) != null;
-
     public bool HasUncertainCall(string run, string visit) =>
         db.Scalar<long?>(
             """

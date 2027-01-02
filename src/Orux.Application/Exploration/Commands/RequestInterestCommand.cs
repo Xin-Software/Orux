@@ -39,8 +39,6 @@ internal sealed class RequestInterestHandler(
             throw new ApiError(409, "interest_conflict");
         if (parent != null)
             discoveryStore.RequestInterest(id, parent);
-        else if (discoveryQueue.AgentIntake())
-            discoveryEvidence.AttachOpportunities(id, item.RunId!);
         return Result<object>.Success(new { itemId = id });
     }
 }

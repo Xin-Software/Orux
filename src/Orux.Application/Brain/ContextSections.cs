@@ -1,6 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace Orux.Application.Brain;
 
 /// <summary>Configures a preferred input size for brain requests.</summary>
@@ -10,15 +7,6 @@ public sealed record ContextSections(
     int? PreferredTokens = null,
     int? PreferredPercent = null)
 {
-    /// <summary>Accepts obsolete allocation data from installed workflows on read only.</summary>
-    [JsonPropertyName("shares")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public JsonElement? LegacyShares
-    {
-        get => null;
-        init { }
-    }
-
     /// <summary>Checks that the size preference is within bounds.</summary>
     public bool Valid()
     {

@@ -39,6 +39,43 @@ public sealed class StoreTests : IDisposable
         null,
         key));
 
+    /// <summary>Exclusion withdraws the exchange and every summary that depends on it.</summary>
+    [Fact]
+    public void ExchangeVisibility()
+    {
+        string run = Admit().RunId;
+        string path = Path.Combine(dir.FullName, "store.db");
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        var db = new SqliteWriteContext(connection);
+        db.Execute(
+            """
+            INSERT INTO brain_inbox(event,thread,message,remember,created,state,run,reply)
+            VALUES('seed','thread','question',0,'now','handled',@run,'answer');
+            INSERT INTO dialogue_turns(seq,event,thread) VALUES(1,'seed','thread');
+            """,
+            new { run });
+        var conversations = new SqliteConversationStore(db);
+        var discovery = new SqliteDiscoveryStore(db);
+        var graph = new GraphStore(db);
+        graph.Save(new("m1", 1, 0, 0, false, [1], new("title", "description", "original")));
+        graph.Save(new("m2", 1, 0, 0, true, [1], new("title", "description", "summary")));
+        graph.AddSummary("thread", "m2");
+        Assert.Equal("answer", conversations.Experience(1)?.Reply);
+        Assert.Equal(1, Assert.Single(conversations.ExperienceSequences("thread", 1, 1, 2)));
+        Assert.Equal(1, Assert.Single(discovery.WindowMembers(null, 1)).Seq);
+        Assert.Equal("m2", graph.LatestSummary("thread")?.Id);
+        Assert.Equal(2, graph.Search("title", 2, 3).Count);
+
+        db.Execute("INSERT INTO dialogue_exclusions VALUES('seed')");
+        Assert.Null(conversations.Experience(1));
+        Assert.Empty(conversations.ExperienceSequences("thread", 1, 1, 2));
+        Assert.Empty(discovery.WindowMembers(null, 1));
+        Assert.Null(graph.Find("m1", 2));
+        Assert.Null(graph.LatestSummary("thread"));
+        Assert.Empty(graph.Search("title", 2, 3));
+    }
+
     /// <summary>Only delivered ranges from the same revision can complete a read.</summary>
     [Fact]
     public void PageCoverage()
@@ -905,6 +942,7 @@ admitted++)
 
     /// <summary>Checks that an obsolete database requires a reset.</summary>
     [Theory]
+    [InlineData(0)]
     [InlineData(1)]
     [InlineData(7)]
     [InlineData(8)]
@@ -912,6 +950,8 @@ admitted++)
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(12)]
+    [InlineData(13)]
+    [InlineData(14)]
     public void ObsoleteDevelopmentDatabaseRequiresExplicitReset(int version)
     {
         string path = Path.Combine(dir.FullName, "old.db");
@@ -919,7 +959,7 @@ admitted++)
         {
             old.Open();
             using SqliteCommand command = old.CreateCommand();
-            command.CommandText = $"PRAGMA user_version={version}";
+            command.CommandText = $"CREATE TABLE prior(id INTEGER); PRAGMA user_version={version}";
             command.ExecuteNonQuery();
         }
         InvalidDataException error =

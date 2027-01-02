@@ -25,10 +25,6 @@ public interface IDocumentReader
         string query);
     /// <summary>Returns next embedding for documents.</summary>
     List<NextEmbeddingProjection> NextEmbedding(string owner, string model);
-    /// <summary>Returns pending discoveries for documents.</summary>
-    List<PendingDiscoveriesProjection> PendingDiscoveries(
-        string findingType,
-        int pageLimit);
     /// <summary>Reads documents data for check forecast procedure.</summary>
     bool HasProcedureEvidence(
         string procedureMemory,

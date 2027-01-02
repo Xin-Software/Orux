@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Draw foreground attention to one material conclusion you have read. Give its document ID, revision and relevance. No direct user delivery.",
+    "description": "Record one supported conclusion as Discovery progress. Give its document ID, revision and relevance. This does not notify the foreground.",
     "input": {
       "type": "schema",
       "contract": {

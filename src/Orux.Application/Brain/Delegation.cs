@@ -47,11 +47,6 @@ public sealed partial class EventIngressStore
     public void ExternalFailed(string run) => _ = commands.Send<ExternalFailedCommand, int>(
             new ExternalFailedCommand(run)).Require();
 
-    /// <summary>Returns whether a remote failure is recorded for the run.</summary>
-    public bool KnownRemoteFailure(string run) =>
-        queries.Get<KnownRemoteFailureQuery, bool>(
-            new KnownRemoteFailureQuery(run)).Require();
-
     /// <summary>Persists a delegated result and marks a suspended run ready to resume.</summary>
     public void ExternalReady(string run, string value) =>
         _ = commands.Send<ExternalReadyCommand, int>(

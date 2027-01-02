@@ -1,11 +1,11 @@
 # Let the agent learn between conversations
 
 **Discovery** is a second editable workflow for the same agent.
-An individual **discovery** is a personal document that records a finding.
+The supplied workflow maintains the same memory graph as the foreground.
 [Explore](explore.md) is a callable workflow for consulting approved references.
 
 The [foreground](brain.md) can answer an operator without waiting for Discovery.
-A routine acknowledgement creates no background job unless another trigger applies.
+Automatic review groups eligible operator exchanges into batches of eight.
 An empty Discovery queue causes no model requests.
 
 Discovery uses the same [editable context manager](brain.md#manage-inference-context) as the foreground by default.
@@ -40,10 +40,8 @@ python3 clients/orux.py brain/resources '{"layer":"discovery"}'
 They require a revision with **Route experiment**. This branch evaluates the prediction without tools.
 Normal Discovery still decides whether a retained experience warrants further investigation.
 
-Installation does not queue earlier experiences. Raise an interest to revisit older findings.
-
 The supplied workflow uses the foreground model settings at installation.
-A restricted model alias must permit `orux-discovery`, `explore`, `reflect` and `consolidate`.
+A restricted model alias must permit the selected Discovery workflow.
 Edit the background graph or replace its callable bindings to change those settings independently.
 Use a separate workflow ID when you want to keep a customised dependency unchanged.
 Pin a reviewed publication through **Workflow and limits**.
@@ -51,13 +49,8 @@ Existing executions keep their original workflow and session.
 To roll back, pause processing and select the earlier exact revision.
 Review its permissions before resuming. Personal knowledge and obligations remain intact.
 
-Use automatic intake with older coordinators that cannot request investigations.
-To let it raise interests, [adopt the current callable template](brain.md#upgrade-or-roll-back) or add the pinned `interest` tool.
-Existing coordinator edits, active sessions and grants stay in place until you change them.
-
-Allow space for new ledger tables and indexes before upgrading a nearly full database.
-New 1 MiB ledgers use smaller SQLite pages. Existing ledgers keep their page size.
-Increase the configured database limit before upgrading if the ledger has insufficient free space.
+Use automatic intake with the supplied coordinator. It has no `interest` tool.
+For agent intake, add the pinned `interest` tool to a custom coordinator.
 
 ## Choose who starts an investigation
 
@@ -74,69 +67,39 @@ python3 clients/orux.py brain/discovery-control '{"action":"automatic"}'
 Changing intake preserves active and queued items. Pause separately to stop new dispatches.
 Review the coordinator and its Interest binding before switching. Publish the new Interest revision to enable assessment fields.
 
-With agent intake, only an explicit Interest request starts Discovery.
-Retention, compaction, findings, failed commands and forecast reviews do not independently start background inference.
-The coordinator can assess current evidence during normal reasoning.
-Later operator turns can receive two outstanding cues about failures or reviews and costs from three recent investigations.
-A handled turn consumes the presented cues. The two most recent keyed deferrals can also appear for reconsideration.
-An explicit investigation receives the earlier cues shown to the requesting turn under `priorOpportunities`.
-Each cue identifies its own event and effort. Check its relevance to the investigation.
-The requesting turn keeps its own `originEffort`. These cues grant no additional transcript or tool access.
-Use Recall for earlier assessments. No separate model request is necessary to screen routine work.
+With agent intake, the coordinator must request an investigation through Interest.
+Deliberate predictions retain their separate review process.
+An investigation receives the requesting event and its effort under `originEffort`.
 
 ## Automatic intake
 
 Automatic intake adds the first three triggers below. Both modes support Interest and deliberate predictions.
-The foreground can finish without calling a learning tool. Settlement records eligible experiences in the durable queue.
-Discovery decides whether to stop, investigate, consolidate, revise knowledge or leave a topic dormant.
-It can use earlier comparable work as a provisional expectation. A deviation alone does not establish a fault.
-It can compare outcomes, verification and effort before deciding whether a recurring pattern warrants a reminder or procedure.
-Use [historical expectations](learning.md#historical-expectations) to judge surprise alongside explicit forecasts.
-Preserve verified details in the cue and use phrases from the original request for matching.
-Review and publish both the coordinator and Discovery templates to adopt the revised guidance.
-Orux computes the new optional evidence fields directly from receipts. No database migration is necessary.
-Only material conclusions warrant a Signal. Background work cannot issue commands or contact users.
+The foreground can finish without calling a learning tool.
+Settlement records each eligible exchange in the memory graph, even when Discovery is off.
+Automatic intake queues a review when eight eligible exchanges accumulate.
+Discovery can leave the graph unchanged.
 
 | Reason | Evidence available to Discovery |
 | --- | --- |
-| `experience` | A handled, retained operator turn, its subject, run and bounded excerpts. Reduction can also enqueue an unprocessed retained turn. |
+| `experience` | Eight eligible local exchanges, their memory IDs, bounded message and tool excerpts, related memories and retrieval counts. |
 | `observation` | A contradiction or late review for a retained originating experience. The original review and prediction remain independent. |
 | `finding` | A newly saved foreground discovery, pinned by ID and revision. Forgetting or replacing the document invalidates that cue. |
 | `prediction` | A [deliberate experiment](commitments.md#inspect-a-review), its criteria and any available observation. |
 | `interest` | A topic, motivation and optional questions. A background item can request one related follow-up. |
 
-A handled operator turn without a retained subject can still produce an `experience`.
-A recorded Shell result qualifies, including a successful first attempt or a recovery after failure.
-With graph review enabled, an inferred correction also qualifies. It gets a separate opportunity even without a Shell command.
-Discovery can inspect that run's receipts. The queue does not create a subject episode.
-The graph can supply excerpts of eligible exchanges that already exist in dialogue history.
-Without a retained message, Discovery receives no automatic text-based comparison for that origin.
+Orux skips explicitly routed exchanges and turns that the operator excluded.
+Revising an operator note also removes its exchange from review.
+Each review keeps its original membership. Later exchanges cannot enter that review.
+The supplied workflow uses **Recall** and **Encode** to inspect and maintain graph memories.
+Graph access requires an active experience window. Its last exchange sets the upper limit for source sequences.
+Orux protects original exchanges and rolling conversation summaries from edits and retirement.
 
-Settlement and learning writes record opportunities in their own SQLite transactions.
-Orux groups up to four ordinary turns on one active subject before claiming the item.
-Each turn keeps its own event and run IDs. Command runs remain separate.
-A later event cannot join a page after admission.
-Retiring a subject preserves retained evidence without reactivating its history.
-A reused subject name cannot merge an archived episode into the new page.
-
-The workflow gets one bounded working view for the item.
-It can consult an originating receipt or a related turn by event ID through **Investigate**.
-It can use **Recall** and **Consolidate** across authorised personal records.
-**Reflect** receives the background evidence page. It cannot advance foreground reflection checkpoints.
-Background session variables and admission attempts belong to the Discovery session.
+Custom workflows can bind **Investigate** to inspect an authorised receipt.
 Discovery has no command environment. Nested calls cannot acquire Shell, delegation, publication or approval rights.
-The runtime supplies the same protected identity and duties to both layers.
-
-The agent can save an interpretation with **Remember**, design a personal type with **Define** or update knowledge with **Encode**.
-A revision conflict requires reconsideration against current evidence.
-Reading a finding or finishing a queue item does not promote the finding.
-An agent can leave it unconsolidated. The operator retains belief approval.
 
 ## Review memory relationships
 
-The supplied **Orient** activity uses `discoveryGraph`. It supplies a small graph for experiences and interests.
-The [Relate workflow](../src/Orux.Hosting/Cognition/relate.json) lets Discovery edit relationships between exchanges.
-An agent can leave the graph unchanged. The foreground does not need to request an edit.
+Custom workflows can use `discoveryGraph` and the [Relate workflow](../src/Orux.Hosting/Cognition/relate.json) to review links between exchanges.
 
 The graph includes the origin and earlier turns from the same conversation and route.
 It prioritises the origin and direct links. It can then include one older term match before filling the remaining places with recent turns.
@@ -149,11 +112,7 @@ Orux omits the graph when the origin is unavailable or fewer than two turns qual
 Excluded exchanges and exchanges with revised or forgotten operator notes cannot participate.
 Discovery cannot use Recall to search arbitrary conversations.
 
-A complete four-exchange conversation block creates an opportunity when Discovery is installed.
-Automatic intake checks the closing exchange for a pending investigation.
-An unstarted root investigation in the queue or backlog receives the block in its graph.
-Otherwise, Orux offers the closing exchange as an experience. Agent intake presents a cue instead.
-For eligible graph reviews, `graph.block` supplies excerpts from the completed block.
+When an eligible review ends on a four-exchange boundary, `graph.block` supplies excerpts from that block.
 The same access checks apply. Only `graph.turns` defines the endpoints available to Relate.
 
 Use event IDs from `graph.turns`. Read the direction and origin of links in `graph.edges`.
@@ -202,7 +161,7 @@ Agent intake still requires an explicit interest. Automatic intake can spend req
 
 ## Control attention and follow-ups
 
-The foreground can request background work with this `interest` input.
+A custom foreground workflow can request background work with this `interest` input.
 
 ```json
 {"topic":"Drain protocol","motivation":"Check the next maintenance window","questions":["Which edition specifies the timeout?"]}
@@ -261,12 +220,10 @@ Priority affects Discovery ordering only. It cannot override operator work, spen
 Existing pins retain their original input fields. Review the updated Interest contract before publishing and rebinding its new revision.
 Review Discovery instructions separately. No update changes existing assessments automatically.
 
-Discovery can call `signal` with a document ID, its read revision and a short `relevance` explanation.
-The document must cite evidence. One item can raise one signal.
-The same document revision cannot raise duplicate signals.
-The next operator activation sees up to three current signals.
-A handled reply acknowledges the presented signals. The agent chooses how to respond.
-Signals never send messages or start an inference on their own.
+Custom Discovery workflows can call `signal` with a document ID, its read revision and a short relevance explanation.
+The document must cite evidence. Each item can record one signal.
+Orux prevents duplicate signals for the same document revision.
+The signal records progress for recovery. It does not notify the foreground or start inference.
 
 ## Diagnose interrupted work
 

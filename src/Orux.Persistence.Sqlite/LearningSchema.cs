@@ -3,16 +3,16 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class SchemaInitialization
 {
     private const string ForecastView = """
-        CREATE TABLE IF NOT EXISTS forecast_links(
+        CREATE TABLE forecast_links(
             id TEXT PRIMARY KEY REFERENCES brain_promises(id),call TEXT,child TEXT,
             rejected INTEGER NOT NULL DEFAULT 0,reported INTEGER
         );
-        CREATE INDEX IF NOT EXISTS forecast_call ON forecast_links(call);
-        CREATE TABLE IF NOT EXISTS forecast_intentions(
+        CREATE INDEX forecast_call ON forecast_links(call);
+        CREATE TABLE forecast_intentions(
             id TEXT PRIMARY KEY REFERENCES brain_promises(id) ON DELETE CASCADE,
             digest TEXT NOT NULL,matched INTEGER
         );
-        CREATE TEMP VIEW action_observations AS
+        CREATE VIEW action_observations AS
         SELECT p.id,c.id AS call,json_extract(p.proposal,'$.action.key') AS task_key,
             f.child,coalesce(f.reported,x.exit_code) AS exit_code,f.reported,x.error,
             CASE t.matched WHEN 1 THEN 'same' WHEN 0 THEN 'different' END AS command_comparison,
@@ -43,51 +43,47 @@ internal sealed partial class SchemaInitialization
     {
         writer.Execute(
             """
-            CREATE TABLE IF NOT EXISTS operator_memories(
+            CREATE TABLE operator_memories(
                 id INTEGER PRIMARY KEY,
                 run TEXT NOT NULL UNIQUE REFERENCES runs(id),
                 revision INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS memory_revisions(
+            CREATE TABLE memory_revisions(
                 memory INTEGER NOT NULL REFERENCES operator_memories(id),
                 revision INTEGER NOT NULL,
                 document TEXT NOT NULL CHECK(json_valid(document)),
                 created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY(memory,revision)
             );
-            CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(content);
+            CREATE VIRTUAL TABLE memory_search USING fts5(content);
             """);
     }
 
-    private void InitializeMemoryGraph() => writer.Write(
-        () =>
-        {
-            writer.Execute(
-                """
-                CREATE TABLE IF NOT EXISTS exchange_links(
-                    newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
-                    older INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
-                    kind TEXT NOT NULL,origin TEXT NOT NULL,active INTEGER NOT NULL,
-                    CHECK(newer>older),PRIMARY KEY(newer,older,kind));
-                CREATE INDEX IF NOT EXISTS incoming_exchange ON exchange_links(older,kind,newer);
-                CREATE TABLE IF NOT EXISTS relationship_changes(
-                    item TEXT,newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
-                    older INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
-                    previous TEXT,kind TEXT,run TEXT,PRIMARY KEY(item,newer,older));
-                CREATE TABLE IF NOT EXISTS graph_cursor(id INTEGER PRIMARY KEY,seq INTEGER);
-                INSERT OR IGNORE INTO graph_cursor VALUES(1,0);
-                CREATE INDEX IF NOT EXISTS followup_origin ON followup_subjects(source);
-                CREATE INDEX IF NOT EXISTS episode_event ON focus_episodes(event);
-                """);
-            InitializeRelationshipHistory();
-            InitializeDocumentGraph();
-            return true;
-        });
+    private void InitializeMemoryGraph()
+    {
+        writer.Execute(
+            """
+            CREATE TABLE exchange_links(
+                newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                older INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                kind TEXT NOT NULL,origin TEXT NOT NULL,active INTEGER NOT NULL,
+                CHECK(newer>older),PRIMARY KEY(newer,older,kind));
+            CREATE INDEX incoming_exchange ON exchange_links(older,kind,newer);
+            CREATE TABLE relationship_changes(
+                item TEXT,newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                older INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                previous TEXT,kind TEXT,run TEXT,PRIMARY KEY(item,newer,older));
+            CREATE TABLE graph_cursor(id INTEGER PRIMARY KEY,seq INTEGER);
+            INSERT INTO graph_cursor VALUES(1,0);
+            CREATE INDEX followup_origin ON followup_subjects(source);
+            CREATE INDEX episode_event ON focus_episodes(event);
+            """);
+        InitializeRelationshipHistory();
+        InitializeDocumentGraph();
+    }
 
     private void InitializeRelationshipHistory()
     {
-        if (writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='relationship_reviews'") != null)
-            return;
         writer.Execute(
             """
             CREATE TABLE relationship_reviews(
@@ -97,10 +93,6 @@ internal sealed partial class SchemaInitialization
                 PRIMARY KEY(newer,older,revision),UNIQUE(item,newer,older),
                 FOREIGN KEY(item,newer,older) REFERENCES relationship_changes(item,newer,older)
                     ON DELETE CASCADE);
-            INSERT INTO relationship_reviews(item,newer,older,revision)
-                SELECT item,newer,older,
-                    row_number() OVER(PARTITION BY newer,older ORDER BY rowid)
-                FROM relationship_changes;
             CREATE TRIGGER record_relationship AFTER INSERT ON relationship_changes BEGIN
                 INSERT INTO relationship_reviews(item,newer,older,revision,created)
                 SELECT NEW.item,NEW.newer,NEW.older,coalesce(max(revision),0)+1,unixepoch()
@@ -111,11 +103,11 @@ internal sealed partial class SchemaInitialization
 
     private void InitializeLearning() => writer.Execute(
         """
-        CREATE TABLE IF NOT EXISTS brain_beliefs(
+        CREATE TABLE brain_beliefs(
             event TEXT PRIMARY KEY REFERENCES brain_inbox(event),topic TEXT NOT NULL,
             events TEXT NOT NULL,decision TEXT
         );
-        CREATE INDEX IF NOT EXISTS belief_topic ON brain_beliefs(topic);
+        CREATE INDEX belief_topic ON brain_beliefs(topic);
         UPDATE brain_beliefs SET topic=lower(topic) WHERE topic!=lower(topic);
         UPDATE brain_beliefs SET decision='superseded'
         WHERE decision='approved' AND rowid NOT IN (
@@ -125,14 +117,14 @@ internal sealed partial class SchemaInitialization
 
     private void InitializePromiseStore() => writer.Execute(
         """
-        CREATE TABLE IF NOT EXISTS brain_promises(
+        CREATE TABLE brain_promises(
             id TEXT PRIMARY KEY,thread TEXT NOT NULL,source TEXT NOT NULL,
             proposal TEXT NOT NULL,created TEXT NOT NULL,
             state TEXT NOT NULL DEFAULT 'open',delivery TEXT,closed TEXT,
             observation TEXT,observed TEXT,evaluation TEXT,evaluated TEXT
         );
-        CREATE INDEX IF NOT EXISTS promise_source ON brain_promises(source);
-        CREATE INDEX IF NOT EXISTS promise_pending ON brain_promises(observation)
+        CREATE INDEX promise_source ON brain_promises(source);
+        CREATE INDEX promise_pending ON brain_promises(observation)
             WHERE state!='released' AND observation IS NULL;
         """ + ForecastView);
 }

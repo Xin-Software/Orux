@@ -473,18 +473,14 @@ Different sessions can edit the same files concurrently. Coordinate changes your
 
 ## Upgrading
 
-The command client changes the Shell runtime revision.
-Review and republish affected computational tool bindings before you resume command workflows.
-Existing brains keep their [edited workflows and permissions](brain.md#control-command-access).
+This build requires a fresh installation. Orux rejects previous database versions.
+Resolve pending work on the previous installation before you stop the server.
+Archive the original state directory and configuration. Back up workspaces separately.
+Keep the matching binaries for recovery.
 
-A server with a single API token cannot merge state from earlier builds with multiple owners.
-Different owners can reuse the same submission key. The host rejects a ledger with another owner before dispatch.
-Resolve pending work on the previous installation. Archive the paired databases and configuration for historical access.
-Start with fresh state and configure a single list of [resource grants](administration.md#protect-and-replace-the-api-token).
-
-For compatible installations, keep the database and registrations. Drain active work before upgrading the runtime. Review and republish definitions pinned to changed computational tool revisions. New sharing settings require an updated environment and a new session. Existing child names cannot be rebound.
-
-For older workflow-pinned sessions, drain existing sessions and resolve uncertain effects on the old server. Archive the state directory and back up workspaces separately. A database containing workflow-pinned sessions requires a fresh state directory because private per-workflow values cannot safely be combined by name. No data is automatically deleted. Register existing directories again. Replace old Bash assignments and grants with Shell, rename the approval setting, and review and republish affected workflows. See [removed command and package capabilities](tools.md#govern-executable-operations).
+Select an empty, private directory with `ORUX_STATE`.
+Follow the [setup instructions](administration.md#start-with-current-development-state).
+Register existing workspaces again. Review [resource grants](administration.md#protect-and-replace-the-api-token) before you publish workflows.
 
 ## Offline builds
 

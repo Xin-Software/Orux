@@ -63,7 +63,7 @@ public interface IGraphStore : IGraphReader
     long NextMemoryNumber();
 
     /// <summary>Appends one revision and indexes its complete content.</summary>
-    void Save(GraphMemory node, long[]? direct = null);
+    void Save(GraphMemory node);
 
     /// <summary>Reserves the final exchange address before the first inference.</summary>
     string OpenExperience(string eventId);

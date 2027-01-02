@@ -8,9 +8,7 @@ namespace Orux.Application.Exploration;
 internal sealed class DiscoveryQueue(
     GraphWriter writer,
     IDiscoveryStore discoveryData,
-    IDispatchReader dispatchData,
     IPromiseReader promiseData,
-    ConversationBlocks Conversation,
     IBrainReader inbox,
     IGraphStore graph)
 {
@@ -68,11 +66,8 @@ internal sealed class DiscoveryQueue(
         }
         if (!IsOperatorEvent(item.EventId))
             return;
-        if (AgentIntake())
-            RecordOpportunity(item);
-        else
+        if (!AgentIntake())
             SealWindow(ExperienceWindows.Frequency);
-        discoveryData.MarkSignalsSeen(item.EventId, item.RunId);
     }
 
     private void Capture(BrainReceipt item)
@@ -108,10 +103,6 @@ internal sealed class DiscoveryQueue(
         discoveryData.WindowMembers(item, ExperienceWindows.MaximumTurns)
             .Select(row => row.Event).ToArray();
 
-    // Preserve the operational receipt without inventing a subject or retaining the dialogue.
-    private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
-        dispatchData.HasCommand(item.RunId, failedOnly);
-
     internal bool DiscoveryMember(string item, string eventId) =>
         discoveryData.IsMember(item, eventId);
 
@@ -120,13 +111,8 @@ internal sealed class DiscoveryQueue(
         if (disposition.Evaluation != "contradicted" && disposition.Reason != "improvement"
             && !Reconsidering(item.EventId))
             return;
-        if (promiseData.ReadOfferReview(ReviewId(item.EventId)) is string origin)
-        {
-            if (AgentIntake())
-                RecordReviewCue(origin, item);
-            else
-                OfferDiscovery(new(origin, "observation", item.EventId));
-        }
+        if (!AgentIntake() && promiseData.ReadOfferReview(ReviewId(item.EventId)) is string origin)
+            OfferDiscovery(new(origin, "observation", item.EventId));
     }
 
     internal string? DiscoveryOrigin(string eventId) =>
@@ -135,18 +121,4 @@ internal sealed class DiscoveryQueue(
 
     internal BrainRevision? DiscoveryRevision() =>
         discoveryData.ReadDiscoveryRevision();
-
-    private void RecordOpportunity(BrainReceipt item)
-    {
-        if (Conversation.ClosedBlock(item.EventId))
-            discoveryData.LinkOrigin(item.EventId);
-        if (HasCommand(item, failedOnly: true))
-            discoveryData.RecordOpportunity(item.EventId);
-        discoveryData.MarkSeen(item.EventId);
-    }
-
-    private void RecordReviewCue(string origin, BrainReceipt item) =>
-        discoveryData.RecordReviewCue(
-                                origin,
-                                item.EventId);
 }

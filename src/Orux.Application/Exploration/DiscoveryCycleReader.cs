@@ -1,7 +1,6 @@
 using static Orux.Application.Exploration.LinkRevision;
 using static Orux.Application.Recall.ExchangeTraversal;
 using static Orux.Application.Exploration.DiscoveryEvents;
-using static Orux.Application.Conversations.DialogueRecall;
 
 namespace Orux.Application.Exploration;
 
@@ -28,7 +27,7 @@ internal sealed class DiscoveryCycleReader(
         }).SingleOrDefault();
         if (scope == null || limit < 2)
             return [];
-        DialogueMatch? related = attentionReader.ActivateDialogue(
+        long? related = attentionReader.RelatedSequence(
             scope.Thread,
             scope.Route,
             scope.Message,
@@ -39,7 +38,7 @@ internal sealed class DiscoveryCycleReader(
                                 scope.Route,
                                 scope.Seq,
                                 limit,
-                                related?.Seq)
+                                related)
                                     .Select(r => new LinkTurn(r.Seq, r.Event, r.Message, r.Reply))
                                         .ToList();
         return turns.FirstOrDefault()?.Seq == scope.Seq ? turns : [];

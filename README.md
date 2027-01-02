@@ -3,8 +3,8 @@
 # Orux
 
 > **Experimental runtime** · This branch runs typed Orux JSON workflows directly.
-> Start with an empty, private state directory. Existing paired databases, compiled
-> extensions and execution fingerprints from `feature/brain` require a separate installation.
+> Start with an empty, private state directory. Existing databases, compiled
+> extensions and execution fingerprints from earlier builds require a separate installation.
 > Keep your original state intact. There is no in-place migration.
 > Release downloads below refer to the published product.
 

@@ -158,7 +158,7 @@ For a model default, add this property to the model profile in `ORUX_MODEL_PROFI
 Use `preferredTokens` instead for an absolute preference. A percentage requires a known window.
 By default, Orux starts compaction at 80% of a known model window.
 Unknown windows use applicable hard limits unless you set an absolute preference.
-A workflow can override the model preference. Orux ignores older allocation percentages.
+A workflow can override the model preference.
 
 New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
 Changing a model profile changes its revision. Review affected workflow pins before adoption.
@@ -170,6 +170,8 @@ If the request still exceeds that target, the same model summarises the oldest c
 This extra request uses the execution budget and has no tools.
 It combines the previous summary with the newly displaced exchanges.
 Orux stores each summary as a protected graph memory. Discovery can remain off.
+Each summary links only to the newly compacted exchanges and the previous summary.
+Orux follows these links to check access and recover earlier exchanges.
 A hidden source also hides dependent summaries.
 Orux preserves the newest conversation exchange at the preferred size. A hard limit can remove that exchange.
 The current request and latest tool batch can exceed the preference.

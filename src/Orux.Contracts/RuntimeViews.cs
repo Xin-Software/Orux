@@ -28,15 +28,6 @@ public sealed record ActivePrediction(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("forecast")] JsonElement Forecast);
 
-/// <summary>Describes a related exchange and its source.</summary>
-public sealed record DialogueCue(
-    int Strength,
-    [property: JsonPropertyName("from")] string From,
-    [property: JsonPropertyName("to")] string To,
-    string Kind,
-    string Origin,
-    [property: JsonPropertyName("source")] string Source);
-
 /// <summary>Reports consumption against one optional limit.</summary>
 public sealed record PressureGauge(
     [property: JsonPropertyName("limit")] int? Limit,

@@ -95,7 +95,7 @@ public sealed record ModelConfig(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CacheBreakpoints { get; init; }
 
-    /// <summary>Gets preferred brain input size and soft section shares.</summary>
+    /// <summary>Gets preferred brain input size.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ContextSections? Sections { get; init; }
 }
