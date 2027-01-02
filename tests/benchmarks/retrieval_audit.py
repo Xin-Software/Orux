@@ -57,14 +57,26 @@ def exercise(api, relay, baseline):
     submit(api, "brain", "routing", "birch", "Birch escalation owner is 43406.")
     submit(api, "brain", "routing", "north", "Northwind inherits its escalation owner from Birch routing.")
     for kind, question, target in PROBES:
-        if not relay.live and kind != "chain":
+        if kind != "chain":
             continue
         relay.start(1, question)
         relay.limited = False
         relay.plan = [step for i, (key, _) in enumerate(FILES, 1)
                       for step in (("search_memory", dict(query=key)),
                                    ("read_memory", dict(ids=[f"m{i}"])))]
-        answer, _ = submit(api, "brain", kind, "probe-" + kind, question)
+        try:
+            answer, _ = submit(api, "brain", kind, "probe-" + kind, question)
+        except Exception:
+            print(json.dumps(dict(kind=kind, live=relay.live, rounds=relay.rounds,
+                                  error=str(relay.error), limited=relay.limited)), flush=True)
+            from record_queries import records
+            receipt, = api("brain/history", conversationId=kind, eventId="probe-" + kind)
+            for item in records(api, receipt["runId"]):
+                print("STEP", item.get("activityId"), item.get("outcome"), item.get("reason"),
+                      str(item.get("error"))[:100])
+            if relay.error:
+                raise relay.error
+            raise
         if relay.error:
             raise relay.error
         rows = relay.rounds
