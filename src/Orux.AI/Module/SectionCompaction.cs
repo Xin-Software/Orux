@@ -30,7 +30,7 @@ internal sealed partial class SectionPlan
         ConversationState state = rolling.State;
         RestoreSummary(state.Summary, ref cost);
         int trigger = Math.Min(policy.PreferredTokens ?? rolling.Ceiling, rolling.Ceiling);
-        CompactLive(state, ref cost);
+        CompactLive(state, trigger, rolling.Bytes, ref cost);
         if (cost.Tokens <= trigger && cost.Bytes <= rolling.Bytes)
             return cost;
 
@@ -81,7 +81,11 @@ internal sealed partial class SectionPlan
 
     private ConversationState? active;
 
-    private void CompactLive(ConversationState state, ref RequestCost cost)
+    private void CompactLive(
+        ConversationState state,
+        int tokens,
+        int bytes,
+        ref RequestCost cost)
     {
         if (state.Calls == 0)
             return;
@@ -91,6 +95,9 @@ internal sealed partial class SectionPlan
             return;
         foreach (Range batch in batches.Take(batches.Count - 1))
         {
+            // Preserve the active turn verbatim until a complete batch must be reduced.
+            if (cost.Tokens <= tokens && cost.Bytes <= bytes)
+                break;
             bool recall = IsMemoryBatch(batch);
             for (int i = batch.Start.Value + 1; i < batch.End.Value; i++)
             {

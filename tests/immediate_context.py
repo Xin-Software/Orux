@@ -65,7 +65,7 @@ def tool_history(state):
         assert not db.execute("SELECT 1 FROM graph_search WHERE graph_search MATCH 'Larix'").fetchall()
 
 
-def batch_history(state, capture):
+def batch_history(state, capture, pressure):
     def chat(request):
         last = request["messages"][-1]
         if last["role"] == "user" and last["content"] == "Search":
@@ -82,17 +82,21 @@ def batch_history(state, capture):
 
     with provider(state, chat=chat) as (config, requests):
         config["ORUX_CAPTURE_EVIDENCE"] = str(capture).lower()
+        if pressure:
+            prefer(config, 256)
         with host(state, True, configuration=config) as api:
             api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
             send(api, "seed", "work", "Larch grows here")
-            for event in ("a", "b"):
+            for event in (("a",) if pressure else ("a", "b")):
                 send(api, event, "work", "Search")
             send(api, "last", "work", "Recap")
             history = requests[-1]
             assert not any(m.get("tool_calls") or m["role"] == "tool" for m in history)
-            assert [m["content"] for m in history if m["role"] != "system"] == [
-                "Larch grows here", "OK", "Search", "OK", "Search", "OK", "Recap"]
-            for i, number in ((2, 2), (5, 3)):
+            expected = ["Search", "OK", "Recap"]
+            if not pressure:
+                expected = ["Larch grows here", "OK", "Search", "OK"] + expected
+            assert [m["content"] for m in history if m["role"] != "system"] == expected
+            for i, number in ([(2, 2)] if pressure else [(2, 2), (5, 3)]):
                 request = requests[i]
                 calls = request[-3]["tool_calls"]
                 assert len(calls) == 2
@@ -102,13 +106,14 @@ def batch_history(state, capture):
                 later = requests[i+1]
                 assert later[:len(request)-2] == request[:-2]
                 assert "cards" in later[-1]["content"]
-                if capture:
+                if capture and pressure:
                     assert f"m{number}/c1 m1" in later[-4]["content"], later[-4]
                     assert f"m{number}/c2 no matches" in later[-3]["content"], later[-3]
                 else:
-                    assert later[-4:-2] == request[-2:]
+                    assert later[:len(request)] == request
     with closing(sqlite3.connect(state / "orux.db")) as db:
-        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (6 if capture else 0,)
+        count = 3 if pressure else 6
+        assert db.execute("SELECT count(*) FROM conversation_calls").fetchone() == (count if capture else 0,)
 
 
 def prefer(config, tokens):
@@ -457,7 +462,9 @@ if __name__ == "__main__":
         tool_history(Path(folder))
     for capture in (True, False):
         with tempfile.TemporaryDirectory() as folder:
-            batch_history(Path(folder), capture)
+            batch_history(Path(folder), capture, False)
+    with tempfile.TemporaryDirectory() as folder:
+        batch_history(Path(folder), True, True)
     with tempfile.TemporaryDirectory() as folder:
         tool_recovery(Path(folder))
     for last_call in (True, False):

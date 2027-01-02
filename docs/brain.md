@@ -23,8 +23,11 @@ Use memory tools to recover earlier local tool evidence.
 On resumption, Orux supplies separate evidence about interrupted work.
 Live tool calls and results keep their original roles.
 Instructions, available tools and response space reduce the budget for conversation.
-Orux keeps the latest live tool batch in full. It keeps earlier calls and their arguments in place.
-Each recorded result becomes a stable call ID and a short outcome, such as `m4/c1 no matches`.
+Orux keeps all tool calls and results in the current turn while the request fits.
+If the request exceeds the token preference or byte limit, Orux reduces the oldest batches first.
+It keeps each call and its arguments in place. It replaces recorded results with IDs and short outcomes.
+For example, `m4/c1 no matches` identifies the first call in exchange m4.
+Orux stops reducing batches when the request fits. It always keeps the latest batch in full.
 With evidence capture disabled, Orux cannot link to those results and keeps them while space permits.
 A hard limit can remove whole older batches. A range identifies omitted recorded calls.
 Task changes and pauses preserve earlier exchanges that still fit.
