@@ -130,8 +130,11 @@ def replay(api, relay):
     relay.start(1, question)
     relay.limited = False
     relay.plan = OBSERVED
-    if relay.replay == "joint":
-        relay.plan = OBSERVED[:7] + [("read_memory", {"ids": ["m1", "m3"]})]
+    if relay.replay in ("joint", "refresh"):
+        fields = {"ids": ["m1", "m3"]}
+        if relay.replay == "refresh":
+            fields["refresh"] = True
+        relay.plan = OBSERVED[:7] + [("read_memory", fields)]
     try:
         submit(api, "brain", kind, "probe-" + kind, question)
     except RuntimeError:
@@ -144,7 +147,8 @@ def replay(api, relay):
             raise
     rows = relay.rounds
     print("REPLAY", relay.replay, len(rows), rows[7]["toolText"], rows[8]["toolText"][-1])
-    if relay.replay == "joint":
+    if relay.replay in ("joint", "refresh"):
+        print("DIGITS", [key in relay.last_tool for key in ("71582", "38941")])
         assert len(rows) == 9
         # Inspect the original response, including content outside the diagnostic excerpt.
         assert all(digit in relay.last_tool for digit in ("71582", "38941"))
@@ -172,5 +176,5 @@ if __name__ == "__main__":
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--chain-only", action="store_true")
-    parser.add_argument("--replay", choices=("observed", "joint"))
+    parser.add_argument("--replay", choices=("observed", "joint", "refresh"))
     run(parser.parse_args())
